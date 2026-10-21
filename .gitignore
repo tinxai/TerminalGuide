@@ -3,3 +3,5 @@ __pycache__/
 .pageguide/
 playwright-report/
 test-results/
+pageguide-output/
+pageguide_output/
