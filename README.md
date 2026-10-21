@@ -10,11 +10,17 @@ The standalone HTML viewer remains available as an optional export.
 
 ## Evidence previews inside Herdr
 
-Requires Herdr 0.9.3+, Python 3.9+, and Linux or macOS. From a clone:
+Requires Herdr 0.9.3+, Python 3.9+, and Linux or macOS. Run this inside a
+Herdr terminal, from your own clone. Installing the Codex skill alone does not
+register the evidence overlay. Links copied from someone else's conversation
+will not work: generate new citations on your own machine.
+
+From a clone:
 
 ~~~sh
 sh install.sh --herdr
 export PATH="$HOME/.local/bin:$PATH"
+herdr plugin list
 pageguide cite examples/terminal.log --annotations examples/annotations.json
 ~~~
 
@@ -29,7 +35,7 @@ bold and marked with `>`; left/right scroll long lines horizontally.
 In Codex, use the same skill invocation:
 
 ~~~text
-$pageguide explain demo_tasks/app.py and demo_tasks/tasks.py
+$pageguide explain examples/terminal.log with evidence citations
 ~~~
 
 When the Herdr plugin is enabled, the skill now produces inline evidence
@@ -44,9 +50,10 @@ handler, opening one in a browser will not work. Test registration with
 `herdr plugin list`. For an existing skill-only install, link the actual folder:
 
 ~~~sh
-herdr plugin link "$HOME/.codex/skills/pageguide"
+herdr plugin link "$HOME/.agents/skills/pageguide"
 ~~~
 
+If you installed with a custom `--skill-dir`, use that directory instead.
 That folder must contain the updated `herdr-plugin.toml` and scripts. For a
 fresh install use `sh install.sh --herdr` instead. You can also register a
 checkout directly with `herdr plugin link /absolute/path/to/skills/pageguide`.
@@ -80,6 +87,27 @@ pane. It does not trust daemon-inherited pane IDs or switch to another project.
 Inspired by [PageGuide's grounded web assistance](https://pageguide.github.io/)
 and adapted from the author's local Claude Code PageGuide pane.
 
+## Citations missing or not opening?
+
+First run the commands in **Evidence previews inside Herdr** above.
+`herdr plugin list` must show `pageguide.evidence` as **enabled**. The `cite`
+command prints fresh URLs backed by snapshots on your machine. Ctrl-click one
+of those URLs in Herdr; press q or Escape to close the evidence overlay.
+
+| Symptom | What to check |
+| --- | --- |
+| No citations in the assistant response | Run Codex inside Herdr with the plugin enabled, then request a fresh `$pageguide` explanation. Existing responses are not rewritten. |
+| `herdr` command unavailable | The native overlay requires Herdr 0.9.3+. A skill installation cannot add the overlay to other terminal apps. |
+| Plugin absent | Run `sh install.sh --herdr`; plain `sh install.sh` installs only the skill and CLI. |
+| Clicking opens a browser or fails | Use Ctrl-click inside Herdr and check that the plugin is enabled. `.invalid` URLs are local plugin links, not websites. |
+| Snapshot missing | Generate a new citation locally. Links from a friend's chat point to files on their machine. Herdr and the helper need the same user and snapshot storage. |
+| `$pageguide` unavailable or old behavior | Restart Codex after installing; check for an older PageGuide copy in a custom skill directory. |
+
+If a freshly generated link still fails, include your Herdr version, operating
+system, `herdr plugin list` output, and the error text in a bug report. You can
+check the snapshot independently with the `show CITATION_URL --plain` command
+above. Do not use another person's citation as an installation test.
+
 ## What you get
 
 - **Find:** literal search across a log or source file, with exact line numbers
@@ -100,6 +128,12 @@ Codex account and model connection.
 
 Supported installer targets: macOS and Linux. Run these commands in your own
 terminal with access to your Codex user directories.
+
+**For clickable terminal evidence, add `--herdr` to the install command in any
+of the methods below**, for example `sh /tmp/pageguide-install.sh --herdr`.
+Without that option, these commands install the skill and CLI only. After
+installation, follow **Evidence previews inside Herdr** to verify registration
+and generate your own test citation.
 
 ### This repository is private
 
@@ -183,8 +217,9 @@ $pageguide walk me through ./src/agent.ts with numbered callouts
 ~~~
 
 Codex reads the source, writes contextual annotations, validates the quoted
-evidence, and generates an HTML report. The skill also tells it to give a useful
-answer directly in the conversation.
+evidence, and generates native evidence citations when the Herdr plugin is
+enabled, or an HTML report otherwise. It also explains the source directly
+in the conversation.
 
 **Compatibility:** the original Claude plugin registers /pageguide and uses
 Claude-specific UI pane APIs. Those APIs do not run inside Codex. This version
@@ -311,11 +346,11 @@ inserted as text, not executable HTML.
 
 ## Update or uninstall
 
-Update the clone, then rerun the installer:
+Update the clone, then rerun the installer (include `--herdr` for terminal overlays):
 
 ~~~sh
 git pull --ff-only
-sh install.sh
+sh install.sh --herdr
 ~~~
 
 To uninstall the default installation, remove only these PageGuide-owned paths:
