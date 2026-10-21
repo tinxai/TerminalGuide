@@ -1,0 +1,5 @@
+[
+  {"action": "click", "target": {"role": "link", "name": "Method & Examples"}, "label": "Navigate to methods"},
+  {"action": "assert_url", "url": "https://pageguide.github.io/#modes"},
+  {"action": "assert_text", "text": "PageGuide offers two interaction modes"}
+]

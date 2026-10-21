@@ -145,7 +145,8 @@ above. Do not use another person's citation as an installation test.
 - **Capture:** explicitly run a command, save its combined output, and preserve
   its exit status.
 
-Runtime: Python **3.9+**, no pip packages, no API key, no background service.
+Terminal runtime: Python **3.9+**, no pip packages, no API key, no background service.
+Website automation optionally requires Playwright and Chromium.
 The optional HTML viewer is an offline file. Codex itself uses your normal
 Codex account and model connection.
 
@@ -294,6 +295,66 @@ reports with the updated renderer to get this feature.
 
 On a remote/headless host, omit --open and download the HTML file to open locally.
 There is no server or port to expose.
+
+## Website FIND and GUIDE with Playwright
+
+PageGuide can browse rendered websites, search their text, and execute browser
+actions while saving evidence. Codex chooses actions from your request; Playwright
+runs them. The CLI itself does not contain an LLM or autonomously invent a plan.
+
+Install the optional browser dependency in an isolated environment:
+
+~~~sh
+python3 -m venv "$HOME/.local/share/pageguide-web-venv"
+. "$HOME/.local/share/pageguide-web-venv/bin/activate"
+python -m pip install playwright==1.51.0
+python -m playwright install chromium
+~~~
+
+Linux hosts may also need Playwright's system dependencies (`python -m playwright
+install --with-deps chromium`). Run the following commands with that environment
+active; the installed `pageguide` launcher uses the active Python interpreter.
+
+**FIND:** open a page and capture literal matches:
+
+~~~sh
+pageguide web find https://pageguide.github.io/ "Guide" -o ./web-find-run
+~~~
+
+**GUIDE:** ask Codex to inspect the website, choose actions, and verify results:
+
+~~~text
+$pageguide find the installation link on https://pageguide.github.io/
+$pageguide use Playwright to navigate https://pageguide.github.io/ to its source repository and verify the destination
+~~~
+
+Codex can use `pageguide web session -o ./web-session` to keep a browser alive,
+inspect each result, and send the next action as a JSON line. It closes the session
+with `{"action":"close"}`. A known sequence can also run from a JSON array:
+
+~~~sh
+pageguide web guide https://pageguide.github.io/ --steps examples/web-guide.json -o ./web-guide-run
+~~~
+
+The sample clicks Method & Examples and checks the destination URL and page text.
+Plans stop on the first failure and must finish with a text or URL assertion.
+A passing assertion proves only the stated check, not arbitrary task completion.
+See [the web skill reference](skills/pageguide/references/web.md) for session
+commands, selectors, adaptive browsing, and evidence handling.
+
+Each run uses a new output folder containing page text, viewport screenshots,
+and `trajectory.json` with steps, URLs, timestamps, links/controls, failures, and
+local evidence citations. Action targets are outlined before interaction.
+Ctrl-click citations in Herdr to inspect captured **text** in the evidence pane;
+screenshots are separate PNG artifacts. A screenshot failure is reported in the
+trajectory and does not become a fabricated image. Previous runs are preserved.
+
+Browser contexts start without your personal cookies or login. Sessions last
+only while the process runs. Login, delivery location, CAPTCHA, or site blocking
+can prevent a task. The helper does not extract text from PDFs, frames, images,
+or canvas; these require additional inspection. No changes to your everyday
+browser profile are made. Browser artifacts can contain private page content;
+they remain local, and citation URLs cannot be used on a friend's machine.
 
 ## Find information in terminal output
 
