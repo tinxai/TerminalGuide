@@ -118,7 +118,11 @@ def handle_link():
     if not isinstance(context, dict):
         raise ValueError('Invalid Herdr link context.')
     url = context.get('clicked_url') or os.environ.get('HERDR_PLUGIN_CLICKED_URL', '')
-    open_overlay(url, context=context)
+    # Action commands receive the pane that originated the click through
+    # HERDR_PANE_ID. Prefer that fresh host context over focused_pane_id, which
+    # can describe the pane focused before the modified click was processed.
+    clicked_pane = context.get('pane_id') or os.environ.get('HERDR_PANE_ID')
+    open_overlay(url, target_pane=clicked_pane, context=context)
 
 
 def plain_excerpt(doc, index):

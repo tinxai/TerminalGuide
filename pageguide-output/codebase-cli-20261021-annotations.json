@@ -1,0 +1,74 @@
+[
+  {
+    "start_line": 13,
+    "end_line": 18,
+    "label": "Runtime setup and safety limits",
+    "note": "The CLI locates its bundled assets relative to this file, makes the sibling helper importable for the runpy-based launcher, caps inputs at 10 MiB, and prepares a pattern that strips terminal control sequences.",
+    "quote": "MAX_BYTES = 10 * 1024 * 1024",
+    "kind": "explanation"
+  },
+  {
+    "start_line": 22,
+    "end_line": 36,
+    "label": "Normalize untrusted source text",
+    "note": "All file or stdin input passes through one boundary. It is size-limited, decoded safely, stripped of ANSI/control characters, and normalized to newline-separated text before later features see it.",
+    "quote": "return clean(raw.decode(\"utf-8\", errors=\"replace\"))",
+    "kind": "evidence"
+  },
+  {
+    "start_line": 47,
+    "end_line": 70,
+    "label": "Validate grounded annotations",
+    "note": "A callout is accepted only when its inclusive line range is real, its label and note are nonempty, its kind is known, and any quoted evidence literally occurs inside the cited lines. This prevents invented or silently shifted citations.",
+    "quote": "quote does not occur in its cited lines",
+    "kind": "evidence"
+  },
+  {
+    "start_line": 73,
+    "end_line": 85,
+    "label": "Build the shared document model",
+    "note": "Every display mode consumes the same document: normalized source, numbered lines, validated callouts, detected glossary terms, and a SHA-256 fingerprint. That shared model keeps terminal, HTML, and Herdr output consistent.",
+    "quote": "sha256=hashlib.sha256(text.encode()).hexdigest()",
+    "kind": "explanation"
+  },
+  {
+    "start_line": 88,
+    "end_line": 104,
+    "label": "Literal search and safe HTML embedding",
+    "note": "Search escapes the user's phrase, so it is literal rather than a regular expression. HTML generation serializes the document into the static viewer and escapes angle brackets and ampersands so source text cannot close the data script and execute markup.",
+    "quote": "pattern = re.compile(re.escape(query)",
+    "kind": "explanation"
+  },
+  {
+    "start_line": 107,
+    "end_line": 126,
+    "label": "Terminal walkthrough renderer",
+    "note": "The guide command prints either the whole numbered source or selected annotated ranges. TTY output gets rotating colors; non-interactive output stays plain and deterministic.",
+    "quote": "def print_guide(doc):",
+    "kind": "explanation"
+  },
+  {
+    "start_line": 129,
+    "end_line": 162,
+    "label": "Capture a command without overwriting logs",
+    "note": "Capture launches the exact argument array, merges stderr into stdout, streams bytes to both the new log and the terminal, preserves the child exit status, and terminates the child cleanly on interruption. Opening with xb makes accidental replacement fail.",
+    "quote": "with open(args.output, \"xb\") as output:",
+    "kind": "explanation"
+  },
+  {
+    "start_line": 165,
+    "end_line": 191,
+    "label": "Define the public command surface",
+    "note": "argparse exposes six modes: find, view, guide, cite, explain, and capture. View produces the standalone report; cite creates Herdr links; guide prints callouts directly.",
+    "quote": "for name in (\"view\", \"guide\", \"cite\"):",
+    "kind": "explanation"
+  },
+  {
+    "start_line": 193,
+    "end_line": 244,
+    "label": "Dispatch commands and protect outputs",
+    "note": "The main dispatcher sends early-return commands to their handlers, builds a document for display commands, imports the Herdr helper only for cite, refuses to overwrite source or annotation files, and maps expected input or operating-system errors to exit code 2.",
+    "quote": "Output must not overwrite the source or annotations.",
+    "kind": "evidence"
+  }
+]

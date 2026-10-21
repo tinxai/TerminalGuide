@@ -1,0 +1,42 @@
+[
+  {
+    "start_line": 1,
+    "end_line": 2,
+    "label": "Start the worker",
+    "note": "The shell launches worker.py. The program's first reported action is connecting to an API, which is an interface for requesting data or actions from another service.",
+    "quote": "$ python worker.py",
+    "kind": "explanation"
+  },
+  {
+    "start_line": 3,
+    "end_line": 4,
+    "label": "Handle temporary throttling",
+    "note": "The API rejects this attempt with HTTP 429, the standard response for too many requests. The worker applies backoff: it deliberately waits two seconds before trying again, reducing immediate load on the service.",
+    "quote": "HTTP 429 (rate limit)",
+    "kind": "jargon"
+  },
+  {
+    "start_line": 5,
+    "end_line": 6,
+    "label": "Retry and receive data",
+    "note": "The next attempt succeeds. The response is JSON, a structured text format, and it contains an embedding: a numeric representation commonly used to compare or retrieve semantically related content. The log does not identify the represented content.",
+    "quote": "Retry succeeded",
+    "kind": "evidence"
+  },
+  {
+    "start_line": 7,
+    "end_line": 7,
+    "label": "Save a checkpoint",
+    "note": "The worker writes a checkpoint to ./state/latest.bin. A checkpoint is saved program state that may support later reuse or resumption, although this log does not reveal the file's exact contents.",
+    "quote": "Saved checkpoint to ./state/latest.bin",
+    "kind": "jargon"
+  },
+  {
+    "start_line": 8,
+    "end_line": 8,
+    "label": "Finish successfully",
+    "note": "Exit code 0 conventionally means normal success. This confirms that the earlier rate-limit response was handled and did not become the program's final outcome.",
+    "quote": "exit code 0",
+    "kind": "evidence"
+  }
+]

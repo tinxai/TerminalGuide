@@ -10,13 +10,19 @@ The standalone HTML viewer remains available as an optional export.
 
 ## Evidence previews inside Herdr
 
-Requires Herdr 0.9.3+, Python 3.9+, and Linux or macOS. From a clone:
+Requires Herdr 0.9.3+, Python 3.9+, and Linux or macOS. For the complete
+Codex, Pi, Claude Code, CLI, PATH, and Herdr setup from a clone:
 
 ~~~sh
-sh install.sh --herdr
+./setup.sh
 export PATH="$HOME/.local/bin:$PATH"
 pageguide cite examples/terminal.log --annotations examples/annotations.json
 ~~~
+
+The lower-level `sh install.sh --herdr` remains available for a Codex-only
+installation that does not edit shell startup files. See
+[Herdr evidence troubleshooting](docs/troubleshooting.md) if a link is visible
+but its overlay does not open.
 
 The installer registers the `pageguide.evidence` plugin and its link handler.
 **Hold Ctrl and click a generated citation URL** (also Ctrl on macOS).
@@ -44,7 +50,7 @@ handler, opening one in a browser will not work. Test registration with
 `herdr plugin list`. For an existing skill-only install, link the actual folder:
 
 ~~~sh
-herdr plugin link "$HOME/.codex/skills/pageguide"
+herdr plugin link "$HOME/.agents/skills/pageguide"
 ~~~
 
 That folder must contain the updated `herdr-plugin.toml` and scripts. For a
@@ -62,16 +68,18 @@ The viewer checks the source hash and annotation ranges before opening.
 Do not share a citation as though it were a public URL: another machine will
 not have its snapshot. Generate an HTML export when you want a portable file.
 
-For troubleshooting or a terminal without Herdr, print an excerpt directly:
+For troubleshooting or a terminal without Herdr, print an excerpt directly.
+Replace `CITATION_URL` with the complete generated URL; it is not a literal
+command argument:
 
 ~~~sh
-python3 skills/pageguide/scripts/herdr_integration.py show CITATION_URL --plain
+python3 skills/pageguide/scripts/herdr_integration.py show 'CITATION_URL' --plain
 ~~~
 
 For an explicitly requested direct open, focus the intended Herdr pane and run:
 
 ~~~sh
-python3 skills/pageguide/scripts/herdr_integration.py open CITATION_URL --target-pane PANE_ID
+python3 skills/pageguide/scripts/herdr_integration.py open 'CITATION_URL' --target-pane "$HERDR_PANE_ID"
 ~~~
 
 The helper verifies the target is focused because Herdr overlays use the active
@@ -311,24 +319,30 @@ inserted as text, not executable HTML.
 
 ## Update or uninstall
 
-Update the clone, then rerun the installer:
+Update the clone, then rerun the complete setup:
 
 ~~~sh
 git pull --ff-only
-sh install.sh
+./setup.sh
 ~~~
 
-To uninstall the default installation, remove only these PageGuide-owned paths:
+Remove all installer-managed skills, CLI files, shell PATH entries, evidence
+snapshots, and PageGuide Herdr state:
 
 ~~~sh
-# If the Herdr integration is installed:
-herdr plugin unlink pageguide.evidence
-rm -r "$HOME/.agents/skills/pageguide"
-rm "$HOME/.local/bin/pageguide"
+./remove.sh
 ~~~
 
-Use your custom paths instead if you changed the installation destinations.
-Generated reports and logs are not removed.
+To test a completely fresh installation in one command:
+
+~~~sh
+./remove.sh --reinstall
+~~~
+
+Use `--keep-evidence`, `--keep-herdr-state`, or `--keep-shell-path` when needed.
+The removal script verifies installer ownership before deleting skill or launcher
+paths. It never removes this checkout or arbitrary generated HTML reports and
+captured logs.
 
 ## Development and tests
 

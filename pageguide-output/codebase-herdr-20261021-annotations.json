@@ -1,0 +1,66 @@
+[
+  {
+    "start_line": 15,
+    "end_line": 18,
+    "label": "Local-only citation address",
+    "note": "The .invalid URL is a routing token, not a website. A strict regular expression accepts only a 32-character snapshot ID and a positive annotation number, preventing arbitrary hosts, paths, queries, or fragments.",
+    "quote": "The reserved .invalid hostname is a local routing marker, never a web service.",
+    "kind": "evidence"
+  },
+  {
+    "start_line": 21,
+    "end_line": 32,
+    "label": "Resolve storage and parse citations",
+    "note": "Snapshots live below the user's state directory. A relative XDG_STATE_HOME is rejected, and citation numbers are converted from the human-facing one-based value to a zero-based list index.",
+    "quote": "return match.group(1), int(match.group(2)) - 1",
+    "kind": "explanation"
+  },
+  {
+    "start_line": 35,
+    "end_line": 53,
+    "label": "Save an immutable evidence snapshot",
+    "note": "Cite stores the complete normalized document with capture time and absolute source path. The random file is created exclusively with owner-only permissions, then one local URL is returned for each annotation.",
+    "quote": "os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600",
+    "kind": "evidence"
+  },
+  {
+    "start_line": 56,
+    "end_line": 85,
+    "label": "Revalidate before displaying evidence",
+    "note": "Opening a citation never trusts the saved JSON blindly. It rejects symlinks, oversized or unsupported snapshots, altered source hashes, terminal controls, invalid annotations, and out-of-range citation indexes.",
+    "quote": "Snapshot hash does not match its source text.",
+    "kind": "evidence"
+  },
+  {
+    "start_line": 88,
+    "end_line": 113,
+    "label": "Open the overlay in the intended Herdr pane",
+    "note": "The integration validates the citation first, checks that it is running inside Herdr, verifies the requested pane is currently focused, and then asks the plugin host to open the evidence entrypoint as an overlay. The URL is passed as environment data and is never fetched.",
+    "quote": "Validate before asking the host to launch anything. No URL is fetched.",
+    "kind": "explanation"
+  },
+  {
+    "start_line": 116,
+    "end_line": 131,
+    "label": "Handle clicks or render a plain excerpt",
+    "note": "The link handler reads Herdr's structured click context and forwards the clicked URL. The plain fallback shows the note, saved metadata, cited lines, and two lines of surrounding context without launching an interactive interface.",
+    "quote": "url = context.get('clicked_url')",
+    "kind": "explanation"
+  },
+  {
+    "start_line": 134,
+    "end_line": 213,
+    "label": "Interactive terminal evidence viewer",
+    "note": "A curses TUI draws the saved source, bolds cited lines, wraps the explanation, and supports scrolling, horizontal movement, citation navigation, evidence recentering, and text search. TUI means a full-screen terminal user interface.",
+    "quote": "q/Esc close | arrows scroll | n/p citation | e evidence | / find",
+    "kind": "jargon"
+  },
+  {
+    "start_line": 216,
+    "end_line": 240,
+    "label": "Integration command dispatcher",
+    "note": "The helper has three entry modes: handle a plugin click, show a citation, or explicitly open one over a verified pane. Interactive display requires a real terminal; automation can request the plain-text form.",
+    "quote": "Interactive evidence needs a terminal; use --plain for text output.",
+    "kind": "explanation"
+  }
+]

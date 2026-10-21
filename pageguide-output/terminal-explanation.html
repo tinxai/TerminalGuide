@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>PageGuide</title>
+<style>
+:root{color-scheme:dark;--bg:#11151c;--panel:#1b222e;--text:#edf1f7;--muted:#aab5c5;--border:#364154;--accent:#ffb86b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,sans-serif}
+header{padding:22px 28px;border-bottom:1px solid var(--border)}.brand{font-size:13px;letter-spacing:.13em;font-weight:750;color:var(--accent)}
+h1{font-size:25px;margin:8px 0}p{margin:8px 0}.muted{color:var(--muted)}.meta{font:12px ui-monospace,monospace;overflow-wrap:anywhere}
+.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:18px}
+input,button{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:8px 12px}
+input{min-width:220px;flex:1}button{cursor:pointer}button:hover{border-color:var(--accent)}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:20px;padding:24px 28px;align-items:start}
+.source-wrap{min-width:0;background:var(--panel);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.source-head{display:flex;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border);gap:10px}
+#source{position:relative;overflow:auto;max-height:72vh;padding:14px 0;scroll-behavior:smooth}
+.line{display:flex;min-width:max-content;min-height:25px;border-left:3px solid transparent}
+.line.has-note{border-left-color:var(--note-color);background:color-mix(in srgb,var(--note-color) 9%,transparent)}
+.line.selected{background:color-mix(in srgb,var(--note-color,#ffb86b) 22%,transparent)}
+.line.search-active{outline:2px solid var(--accent);outline-offset:-2px}
+.number{flex:0 0 60px;text-align:right;padding-right:14px;color:var(--muted);text-decoration:none;font:12px/25px ui-monospace,monospace}
+.code{white-space:pre;padding-right:20px;font:13px/25px ui-monospace,SFMono-Regular,Consolas,monospace;tab-size:4}
+.wrap .line{min-width:0}.wrap .code{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}mark{color:#191508;background:#ffd782;border-radius:2px}
+aside{display:grid;gap:12px;max-height:78vh;overflow:auto;padding:3px}
+.tabs{display:flex;gap:8px;position:sticky;top:0;background:var(--bg);padding-bottom:8px;z-index:1}
+.tabs button[aria-selected=true]{border-color:var(--accent);color:var(--accent)}
+.card{width:100%;text-align:left;padding:15px;border:1px solid var(--note-color,var(--border));border-left:4px solid var(--note-color,var(--border));border-radius:10px;background:var(--panel);margin-bottom:12px}
+.card.selected{box-shadow:0 0 0 2px var(--note-color)}.card strong{display:block;font-size:15px}
+.badge{display:inline-grid;place-items:center;width:25px;height:25px;margin-right:8px;border-radius:50%;color:#11151c;background:var(--note-color)}
+.card p{font-size:14px}.ref{font-size:12px;color:var(--muted);display:block;margin-top:8px}.kind{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--note-color)}
+blockquote{margin:12px 0 0;padding-left:10px;border-left:2px solid var(--border);color:var(--muted);white-space:pre-wrap;font:12px/1.6 ui-monospace,monospace}
+.empty{padding:20px;border:1px dashed var(--border);border-radius:10px}footer{padding:0 28px 24px;font-size:12px;color:var(--muted)}
+@media(max-width:850px){main{grid-template-columns:1fr;padding:16px}header{padding:18px}aside{max-height:none}#source{max-height:55vh}.toolbar input{width:100%}}
+@media print{body{background:white;color:black}.toolbar,.tabs,footer{display:none}main{display:block}#source,aside{max-height:none;overflow:visible}.source-wrap,.card{background:white;color:black}.card{break-inside:avoid}.code{white-space:pre-wrap}.line{min-width:0}.muted,.number,.ref{color:#555}}
+
+.callout-heading{display:block;width:100%;padding:0;border:0;text-align:left;background:none}
+.citation{display:inline-block;color:var(--accent);font-size:12px;margin-top:10px;padding:5px 9px}
+.evidence-preview{position:fixed;z-index:100;max-height:min(440px,calc(100dvh - 24px));width:min(540px,calc(100vw - 24px));overflow:auto;background:#18212e;border:1px solid var(--accent);border-radius:12px;box-shadow:0 16px 60px #0009;padding:16px}
+.evidence-preview[hidden]{display:none}
+.preview-header{display:flex;align-items:start;justify-content:space-between;gap:12px}
+.preview-header h2{font-size:15px;margin:0}.preview-meta{font:12px/1.5 ui-monospace,monospace;color:var(--muted);overflow-wrap:anywhere;margin:8px 0}
+.preview-lines{overflow:auto;max-height:240px;background:var(--bg);border:1px solid var(--border);border-radius:7px;padding:8px 0}
+.preview-line{display:flex;min-width:max-content;font:12px/23px ui-monospace,monospace;white-space:pre}
+.preview-line.cited{background:#ffb86b18;border-left:3px solid var(--accent)}
+.preview-line:not(.cited){border-left:3px solid transparent;color:var(--muted)}
+.preview-number{min-width:44px;text-align:right;padding-right:12px;color:var(--muted);user-select:none}
+.preview-code{padding-right:14px;tab-size:4}.preview-hint{font-size:12px;color:var(--muted);margin:10px 0}
+@media print{.evidence-preview{display:none!important}}
+</style></head><body>
+<header><div class="brand">🍊 PAGEGUIDE / TERMINAL</div><h1 id="title"></h1><p class="muted">Find the evidence. Understand the words. Follow the steps.</p><div class="meta muted" id="meta"></div>
+<div class="toolbar" role="search"><label for="search">Find</label><input id="search" placeholder="Search output, code, or a term…" autocomplete="off">
+<button id="prev" aria-label="Previous matching line">↑</button><button id="next" aria-label="Next matching line">↓</button>
+<span id="count" role="status" aria-live="polite">Search the source</span><button id="wrap" aria-pressed="false">Wrap lines</button></div></header>
+<main><section class="source-wrap" aria-label="Original source"><div class="source-head"><strong>Source evidence</strong><span class="muted" id="line-count"></span></div><div id="source" tabindex="0" aria-label="Source lines"></div></section>
+<aside aria-label="Explanations"><div class="tabs" role="tablist" aria-label="Explanation type"><button id="notes-tab" role="tab" aria-selected="true" aria-controls="notes">Callouts</button><button id="terms-tab" role="tab" aria-selected="false" aria-controls="terms">Jargon</button></div><div id="notes" role="tabpanel" aria-labelledby="notes-tab"></div><div id="terms" role="tabpanel" aria-labelledby="terms-tab" hidden></div></aside></main>
+<footer>Local snapshot · No network requests · / to search · Enter / Shift+Enter for matching lines · Esc to clear<br>Quotes are checked against the cited lines. Explanations are authored by your assistant and still need your judgment. Glossary entries are general definitions.</footer>
+<section id="evidence-preview" class="evidence-preview" role="dialog" aria-labelledby="preview-title" hidden>
+<div class="preview-header"><h2 id="preview-title">Evidence snapshot</h2><button id="preview-close" aria-label="Close evidence preview">×</button></div>
+<p id="preview-meta" class="preview-meta"></p><div id="preview-lines" class="preview-lines" tabindex="0" aria-label="Evidence source excerpt"></div>
+<p id="preview-hint" class="preview-hint"></p><button id="preview-jump">Jump to source</button>
+</section>
+<script id="pageguide-data" type="application/json">{"title": "terminal.log", "path": "examples/terminal.log", "source": "$ python worker.py\nConnecting to the API\nRequest rejected: HTTP 429 (rate limit)\nRetry with backoff: waiting 2 seconds\nRetry succeeded\nReceived JSON with an embedding\nSaved checkpoint to ./state/latest.bin\nProcess finished with exit code 0\n", "lines": ["$ python worker.py", "Connecting to the API", "Request rejected: HTTP 429 (rate limit)", "Retry with backoff: waiting 2 seconds", "Retry succeeded", "Received JSON with an embedding", "Saved checkpoint to ./state/latest.bin", "Process finished with exit code 0"], "annotations": [{"start_line": 1, "end_line": 2, "label": "Worker starts", "note": "The command launches worker.py, which immediately begins contacting an external service through its API.", "quote": "$ python worker.py", "kind": "explanation"}, {"start_line": 3, "end_line": 4, "label": "Temporary throttling", "note": "HTTP 429 means the service is receiving more requests than it currently permits. Backoff is a deliberate pause before retrying; here the worker waits two seconds instead of failing immediately or sending another request at once.", "quote": "Request rejected: HTTP 429 (rate limit)", "kind": "jargon"}, {"start_line": 5, "end_line": 6, "label": "Retry succeeds", "note": "The later attempt works and returns JSON containing an embedding: a numeric representation of content that software can use for similarity search or other machine-learning tasks. The log does not identify what content was embedded.", "quote": "Retry succeeded", "kind": "evidence"}, {"start_line": 7, "end_line": 7, "label": "State saved", "note": "A checkpoint is a saved snapshot of program state. The worker writes one to ./state/latest.bin, which may allow later work to resume, although the log does not say exactly what the file contains.", "quote": "Saved checkpoint to ./state/latest.bin", "kind": "jargon"}, {"start_line": 8, "end_line": 8, "label": "Normal completion", "note": "Exit code 0 conventionally means the process finished successfully. In context, the earlier 429 was handled and did not become a final failure.", "quote": "Process finished with exit code 0", "kind": "evidence"}], "glossary": [{"term": "API", "definition": "A defined way for one program to ask another program for data or an action.", "lines": [2]}, {"term": "JSON", "definition": "A text format for structured data, using objects, lists, strings, numbers, and true/false values.", "lines": [6]}, {"term": "embedding", "definition": "A list of numbers representing features of content, often used to compare meaning.", "lines": [6]}, {"term": "exit code", "definition": "A number a command returns when it finishes; zero usually means success.", "lines": [8]}, {"term": "rate limit", "definition": "A cap on how many requests or how much usage a service accepts in a period.", "lines": [3]}, {"term": "backoff", "definition": "Waiting longer between retries to reduce pressure on a failing or busy service.", "lines": [4]}, {"term": "checkpoint", "definition": "A saved state that can be loaded later to resume work or use a trained model.", "lines": [7]}], "sha256": "4f0f02a0ec52a39da6dafa78bd06c3e8d0aa1eab71bcf25774cda2f4abb0517e"}</script>
+<script>
+"use strict";
+const doc=JSON.parse(document.getElementById("pageguide-data").textContent), $=id=>document.getElementById(id);
+const colors=["#b69aff","#76baff","#70e4a0","#f3d870","#f49bcf","#ffb86b"],source=$("source"),search=$("search");
+let hits=[],cursor=-1;
+function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
+document.title=doc.title+" · PageGuide";$("title").textContent=doc.title;$("meta").textContent=doc.path+" · snapshot "+doc.sha256.slice(0,12);$("line-count").textContent=doc.lines.length+" lines";
+const rows=[],codes=[],cards=[],fragment=document.createDocumentFragment();
+doc.lines.forEach((text,i)=>{const row=el("div",undefined,"line");row.id="L"+(i+1);const a=el("a",String(i+1),"number");a.href="#L"+(i+1);a.setAttribute("aria-label","Line "+(i+1));const code=el("span",text||" ","code");row.append(a,code);fragment.append(row);rows.push(row);codes.push(code);});source.append(fragment);
+function focusLine(n){const row=rows[n-1];if(row)source.scrollTo({top:Math.max(0,row.offsetTop-source.clientHeight/3),behavior:"smooth"});}
+function selectNote(i){rows.forEach(r=>r.classList.remove("selected"));cards.forEach((c,j)=>{c.classList.toggle("selected",i===j);c.querySelector(".callout-heading").setAttribute("aria-pressed",String(i===j));});const a=doc.annotations[i];for(let n=a.start_line;n<=a.end_line;n++){rows[n-1].classList.add("selected");rows[n-1].style.setProperty("--note-color",colors[i%colors.length]);}focusLine(a.start_line);}
+// A shared, non-modal evidence preview works with mouse, keyboard, and touch.
+const preview=$("evidence-preview");
+let previewTrigger=null, previewIndex=-1, previewPinned=false, closeTimer=null, suppressFocus=false;
+function positionPreview(){
+  if(!previewTrigger||preview.hidden)return;
+  const rect=previewTrigger.getBoundingClientRect(), box=preview.getBoundingClientRect();
+  const left=Math.max(12,Math.min(rect.left,window.innerWidth-box.width-12));
+  let top=rect.bottom+8;
+  if(top+box.height>window.innerHeight-12)top=rect.top-box.height-8;
+  top=Math.max(12,Math.min(top,window.innerHeight-box.height-12));
+  preview.style.left=left+"px";preview.style.top=top+"px";
+}
+function closePreview(restoreFocus=false){
+  clearTimeout(closeTimer);
+  const trigger=previewTrigger;
+  if(trigger)trigger.setAttribute("aria-expanded","false");
+  preview.hidden=true;previewTrigger=null;previewIndex=-1;previewPinned=false;
+  if(restoreFocus&&trigger){suppressFocus=true;trigger.focus({preventScroll:true});suppressFocus=false;}
+}
+function schedulePreviewClose(){
+  clearTimeout(closeTimer);
+  closeTimer=setTimeout(()=>{
+    if(previewPinned||!previewTrigger)return;
+    if(preview.matches(":hover")||previewTrigger.matches(":hover")||preview.contains(document.activeElement)||document.activeElement===previewTrigger)return;
+    closePreview();
+  },220);
+}
+function openPreview(index,trigger){
+  clearTimeout(closeTimer);
+  if(previewTrigger===trigger&&!preview.hidden){positionPreview();return;}
+  if(previewTrigger)previewTrigger.setAttribute("aria-expanded","false");
+  previewTrigger=trigger;previewIndex=index;previewPinned=false;
+  const a=doc.annotations[index], first=Math.max(1,a.start_line-2),last=Math.min(doc.lines.length,a.end_line+2,first+99);
+  $("preview-title").textContent="["+(index+1)+"] "+a.label;
+  $("preview-meta").textContent=doc.path+" · Lines "+a.start_line+"–"+a.end_line+" · snapshot "+doc.sha256.slice(0,12);
+  $("preview-lines").replaceChildren();
+  const citedText=doc.lines.slice(a.start_line-1,a.end_line).join("\n");
+  const quoteStart=a.quote?citedText.indexOf(a.quote):-1,quoteEnd=quoteStart+(a.quote?a.quote.length:0);
+  let offset=0;
+  for(let n=first;n<=last;n++){
+    const text=doc.lines[n-1],cited=n>=a.start_line&&n<=a.end_line;
+    const row=el("div",undefined,"preview-line"+(cited?" cited":""));
+    row.dataset.line=String(n);
+    const code=el("span",undefined,"preview-code");
+    const from=Math.max(0,quoteStart-offset),to=Math.min(text.length,quoteEnd-offset);
+    if(cited&&quoteStart>=0&&from<to){code.append(document.createTextNode(text.slice(0,from)),el("mark",text.slice(from,to)),document.createTextNode(text.slice(to)));}
+    else code.textContent=text||" ";
+    row.append(el("span",String(n),"preview-number"),code);$("preview-lines").append(row);
+    if(cited)offset+=text.length+1;
+  }
+  $("preview-hint").textContent="Saved text snapshot with surrounding context. "+(last<a.end_line?"Preview shortened at line "+last+"; jump to see the full range. ":"")+"Click citation to keep open; Esc to close.";
+  trigger.setAttribute("aria-expanded","true");preview.hidden=false;
+  $("preview-lines").scrollTop=0;preview.scrollTop=0;positionPreview();
+}
+preview.addEventListener("pointerenter",()=>clearTimeout(closeTimer));
+preview.addEventListener("pointerleave",schedulePreviewClose);
+preview.addEventListener("focusout",schedulePreviewClose);
+$("preview-close").onclick=()=>closePreview(true);
+$("preview-jump").onclick=()=>{const i=previewIndex;if(i<0)return;closePreview();selectNote(i);const row=rows[doc.annotations[i].start_line-1];row.tabIndex=-1;row.focus({preventScroll:true});};
+document.addEventListener("pointerdown",e=>{if(previewTrigger&&!preview.contains(e.target)&&!previewTrigger.contains(e.target))closePreview();});
+window.addEventListener("resize",positionPreview);
+window.addEventListener("scroll",positionPreview,true);
+doc.annotations.forEach((a,i)=>{
+  const color=colors[i%colors.length];
+  for(let n=a.start_line;n<=a.end_line;n++){rows[n-1].classList.add("has-note");rows[n-1].style.setProperty("--note-color",color);}
+  const c=el("article",undefined,"card");c.style.setProperty("--note-color",color);c.append(el("span",a.kind,"kind"));
+  const heading=el("button",undefined,"callout-heading");heading.setAttribute("aria-pressed","false");
+  const h=el("strong");h.append(el("span",String(i+1),"badge"),document.createTextNode(a.label));heading.append(h);
+  c.append(heading,el("p",a.note));if(a.quote)c.append(el("blockquote",a.quote));
+  const citation=el("button","["+(i+1)+"] Lines "+a.start_line+"–"+a.end_line+" · Preview evidence","citation");
+  citation.setAttribute("aria-haspopup","dialog");citation.setAttribute("aria-controls","evidence-preview");citation.setAttribute("aria-expanded","false");
+  citation.addEventListener("pointerenter",e=>{if(e.pointerType!=="touch")openPreview(i,citation);});
+  citation.addEventListener("pointerleave",schedulePreviewClose);
+  citation.addEventListener("focus",()=>{if(!suppressFocus)openPreview(i,citation);});
+  citation.addEventListener("blur",schedulePreviewClose);
+  citation.onclick=e=>{e.stopPropagation();if(previewTrigger===citation&&previewPinned){closePreview();return;}openPreview(i,citation);previewPinned=true;};
+  citation.addEventListener("keydown",e=>{if(e.key==="ArrowDown"){e.preventDefault();openPreview(i,citation);previewPinned=true;$("preview-close").focus();}});
+  c.append(citation);c.onclick=()=>selectNote(i);cards.push(c);$("notes").append(c);
+});
+if(!cards.length)$("notes").append(el("p","No callouts yet. Ask Codex: $pageguide explain this file, then render it with --annotations.","empty muted"));
+doc.glossary.forEach(e=>{const c=el("button",undefined,"card");c.append(el("strong",e.term),el("p",e.definition),el("span","General definition · "+e.lines.length+" matching lines · Jump to L"+e.lines[0],"ref"));c.onclick=()=>{search.value=e.term;doSearch();};$("terms").append(c);});
+if(!doc.glossary.length)$("terms").append(el("p","No built-in terms found. Ask $pageguide to explain unfamiliar words in context.","empty muted"));
+$("notes-tab").textContent="Callouts ("+doc.annotations.length+")";$("terms-tab").textContent="Jargon ("+doc.glossary.length+")";
+function tab(name){closePreview();for(const n of ["notes","terms"]){$(n).hidden=n!==name;$(n+"-tab").setAttribute("aria-selected",String(n===name));}}
+$("notes-tab").onclick=()=>tab("notes");$("terms-tab").onclick=()=>tab("terms");
+for(const name of ["notes","terms"])$(name+"-tab").addEventListener("keydown",e=>{if(e.key==="ArrowRight"||e.key==="ArrowLeft"){e.preventDefault();const other=name==="notes"?"terms":"notes";tab(other);$(other+"-tab").focus();}});
+function updateCursor(){rows.forEach(r=>r.classList.remove("search-active"));$("count").textContent=!search.value?"Search the source":!hits.length?"No matches":(cursor+1)+" / "+hits.length+" matching lines";$("prev").disabled=$("next").disabled=!hits.length;if(hits.length){rows[hits[cursor]].classList.add("search-active");focusLine(hits[cursor]+1);}}
+function doSearch(){hits=[];cursor=-1;const q=search.value,special=".*+?^$"+"{}()|[]\\",pattern=Array.from(q,c=>special.includes(c)?"\\"+c:c).join("");doc.lines.forEach((line,i)=>{const c=codes[i];c.replaceChildren();if(!q){c.textContent=line||" ";return;}let start=0,found=false;for(const m of line.matchAll(new RegExp(pattern,"gi"))){found=true;c.append(document.createTextNode(line.slice(start,m.index)),el("mark",m[0]));start=m.index+m[0].length;}c.append(document.createTextNode(line.slice(start)||(!line?" ":"")));if(found)hits.push(i);});cursor=hits.length?0:-1;updateCursor();}
+function move(d){if(hits.length){cursor=(cursor+d+hits.length)%hits.length;updateCursor();}}
+search.oninput=doSearch;$("prev").onclick=()=>move(-1);$("next").onclick=()=>move(1);
+$("wrap").onclick=()=>{$("wrap").setAttribute("aria-pressed",String(source.classList.toggle("wrap")));};
+document.addEventListener("keydown",e=>{if(e.key==="/"&&document.activeElement!==search){e.preventDefault();search.focus();}if(e.key==="Enter"&&document.activeElement===search){e.preventDefault();move(e.shiftKey?-1:1);}if(e.key==="Escape"){if(!preview.hidden){e.preventDefault();closePreview(preview.contains(document.activeElement));return;}search.value="";doSearch();search.blur();}});
+function hashJump(){const m=/^#L(\d+)$/.exec(location.hash);if(m)focusLine(Number(m[1]));}
+window.addEventListener("hashchange",hashJump);updateCursor();hashJump();
+</script></body></html>

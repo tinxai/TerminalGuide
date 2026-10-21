@@ -1,0 +1,26 @@
+[
+  {
+    "start_line": 1,
+    "end_line": 2,
+    "label": "Worker starts",
+    "note": "This is saved terminal output from running a Python program named worker.py. The program begins by connecting to an external API.",
+    "quote": "$ python worker.py",
+    "kind": "evidence"
+  },
+  {
+    "start_line": 3,
+    "end_line": 5,
+    "label": "Temporary API throttling",
+    "note": "HTTP 429 means the service temporarily refused the request because too many requests or too much usage occurred. The worker waited two seconds and then retried successfully.",
+    "quote": "Request rejected: HTTP 429 (rate limit)",
+    "kind": "jargon"
+  },
+  {
+    "start_line": 6,
+    "end_line": 8,
+    "label": "Successful result and save",
+    "note": "The worker received an embedding, saved a checkpoint file, and ended successfully. An exit code of 0 conventionally indicates success.",
+    "quote": "Process finished with exit code 0",
+    "kind": "explanation"
+  }
+]

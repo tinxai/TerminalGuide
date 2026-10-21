@@ -1,0 +1,66 @@
+[
+  {
+    "start_line": 22,
+    "end_line": 36,
+    "label": "Normalize and bound the input",
+    "note": "Every source first has terminal escape sequences and problematic control characters removed. Reads are capped at 10 MiB, which limits memory use and prevents an unexpectedly large log from becoming a report.",
+    "quote": "Source exceeds 10 MiB; select a smaller excerpt.",
+    "kind": "explanation"
+  },
+  {
+    "start_line": 47,
+    "end_line": 70,
+    "label": "Validate every annotation",
+    "note": "Callouts must use real, inclusive line ranges and nonempty labels and notes. When a quote is supplied, it must literally occur in the cited range; this prevents a generated explanation from pointing at fabricated evidence.",
+    "quote": "quote does not occur in its cited lines",
+    "kind": "evidence"
+  },
+  {
+    "start_line": 73,
+    "end_line": 85,
+    "label": "Build one portable document model",
+    "note": "The source text, numbered lines, validated notes, matching glossary terms, and a SHA-256 content fingerprint are assembled into one dictionary. All output modes consume this same representation.",
+    "quote": "sha256=hashlib.sha256(text.encode()).hexdigest()",
+    "kind": "explanation"
+  },
+  {
+    "start_line": 88,
+    "end_line": 97,
+    "label": "Literal evidence search",
+    "note": "Find is deliberately deterministic: the query is escaped before becoming a regular expression, so punctuation is treated literally. It returns matching line numbers plus nearby context rather than performing semantic or AI-based retrieval.",
+    "quote": "pattern = re.compile(re.escape(query)",
+    "kind": "jargon"
+  },
+  {
+    "start_line": 100,
+    "end_line": 104,
+    "label": "Render a self-contained HTML report",
+    "note": "The complete document is serialized into the bundled viewer template. Angle brackets and ampersands are escaped in the embedded data to stop source text from breaking out into executable HTML or script markup.",
+    "quote": "Escape the script closing delimiter even in malicious logs/annotations.",
+    "kind": "evidence"
+  },
+  {
+    "start_line": 129,
+    "end_line": 162,
+    "label": "Capture an explicit command safely",
+    "note": "Capture launches only the command supplied by the user, merges its error stream into its normal output, mirrors bytes to the terminal, and saves them using exclusive creation so an existing log is not overwritten.",
+    "quote": "Exclusive create prevents accidental loss of a previous log.",
+    "kind": "explanation"
+  },
+  {
+    "start_line": 165,
+    "end_line": 191,
+    "label": "Expose six command modes",
+    "note": "The command-line interface provides find, view, guide, cite, explain, and capture. View produces HTML, guide prints numbered source callouts, and cite creates local evidence links for the Herdr integration.",
+    "quote": "for name in (\"view\", \"guide\", \"cite\")",
+    "kind": "explanation"
+  },
+  {
+    "start_line": 193,
+    "end_line": 244,
+    "label": "Dispatch outputs and protect files",
+    "note": "The final dispatcher selects the requested mode. HTML output cannot replace the source or annotation file, existing reports require an explicit force flag, and expected input or filesystem failures become a short error with exit status 2.",
+    "quote": "Output must not overwrite the source or annotations.",
+    "kind": "evidence"
+  }
+]
