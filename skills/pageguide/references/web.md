@@ -71,6 +71,27 @@ The plan must end in `assert_text` or `assert_url`. It stops on the first error
 and does not retry. The CLI executes explicit actions; it is not an independent
 LLM planner. Codex supplies reasoning and adapts using session mode.
 
+## Screenshot callouts
+
+FIND and text assertions add a purple label, an arrow, and an outline pointing
+to the actual matching webpage element. Before GUIDE interactions, the same
+annotation points to the control the agent will use. These are visual aids,
+not additional source evidence. Webpage text is captured before adding them.
+
+Use a concise contextual label with `web find URL QUERY --callout "Install here"`,
+or add `"callout":"Quantity is 2"` to a session/plan step. An `inspect` or
+`assert_text` step can also specify a `target` to point at a particular cart row
+or result. Targeted text assertions check that element rather than the whole
+page. Avoid broad body targets: if there is no free space to label the target,
+the helper reports `annotation_error` and keeps a plain screenshot instead.
+
+The label must describe what was observed. An arrow cannot establish that an
+operation succeeded; verify the actual final state. Use **o** inside the evidence
+pane to compare the annotated image with the original unmarked screenshot.
+Both are embedded in the citation. The SVG overlay is removed after capture,
+including on screenshot failure. This annotates webpage content only, not
+browser chrome, other windows, or the desktop.
+
 ## Evidence and scope
 
 Return a concise result summary with local evidence citation URLs beside the
@@ -96,7 +117,7 @@ python3 SKILL_DIR/scripts/pageguide.py cite RUN/FINAL.txt --annotations NOTES.js
 In the evidence pane, the default Image view fits the screenshot without
 stretching it. **i** toggles the image and combined image/text views; a short pane
 keeps the image large. **+/-** zoom, arrows pan the zoomed image, **0** fits it,
-**t** shows text, and **Tab** cycles views. **q/Escape** closes. Images use Kitty
+**t** shows text, **o** compares original/annotated images, and **Tab** cycles views. **q/Escape** closes. Images use Kitty
 graphics and require a compatible outer terminal such as Ghostty or Kitty with
 Herdr graphics enabled. A text-only terminal can use **t** or launch the helper
 with `PAGEGUIDE_IMAGES=off`; a browser is never opened as a fallback. PNGs are

@@ -311,6 +311,7 @@ available in the same pane. The browser can be closed after capturing evidence.
 | **Arrows** | Pan in image view; scroll text in source view |
 | **0** | Fit the screenshot again |
 | **t** | Show the captured text |
+| **o** | Compare original and annotated screenshot when available |
 | **Tab** | Cycle Image, Evidence, Source, Explanation |
 | **q / Escape** | Close the pane and remove its terminal image |
 
@@ -333,10 +334,36 @@ pageguide cite ./run/final.txt --annotations ./notes.json \
 The citation embeds a copy of the PNG, dimensions, and SHA-256, so later edits
 or deletion of the original image do not change the evidence. PNGs are limited
 to 16 MiB and 32 megapixels. Both text and image remain private local snapshots.
-For FIND, the viewport scrolls to the first visible match and outlines it; other
+For FIND, the viewport scrolls to the first visible match and points to it with a callout; other
 matches can be outside that viewport. For GUIDE, cite the final page proving the
 outcome, such as a cart row with the requested item and quantity. The screenshot
 records what was visible; it does not by itself certify task completion.
+
+## Arrows and labels in web evidence
+
+FIND captures and GUIDE controls now get a bold purple label, an arrow pointing
+to the actual webpage element, and a target outline. The style is inspired by
+[this callout example](https://github.com/franzenzenhofer/big-arrow-on-the-screen/blob/main/docs/images/real/chrome.png).
+The overlay is drawn temporarily in the page during capture; it does not require
+an additional desktop application or change the website's saved content.
+
+~~~sh
+pageguide web find https://pageguide.github.io/ "Add to Chrome" \
+  --callout "Install PageGuide here" -o ./install-evidence
+~~~
+
+Each annotated citation keeps **both the annotated and original screenshot**.
+Press **o** in the evidence pane to compare them. The arrow is an explanation
+layer; the original pixels and captured text remain available for verification.
+Older citations are unchanged; capture new evidence to get callouts.
+
+For GUIDE, add `"callout":"Add this item"` to a step or let the helper label the
+control. An `inspect` or `assert_text` step can specify a locator `target`, for
+example a particular cart row with `"callout":"Quantity: 2"`. A targeted text
+assertion checks that element. Callouts use observed DOM geometry; they are not
+drawn on browser tabs, other windows, or desktop UI. If the target cannot be
+labelled without covering it, `annotation_error` explains why a plain screenshot
+was kept. The overlay is removed even when screenshot capture fails.
 
 ## Website FIND and GUIDE with Playwright
 

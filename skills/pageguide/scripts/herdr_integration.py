@@ -32,7 +32,7 @@ def parse_url(url):
     return match.group(1), int(match.group(2)) - 1
 
 
-def save_snapshot(doc, screenshot=None, source_url=None):
+def save_snapshot(doc, screenshot=None, source_url=None, original_screenshot=None):
     if not doc['annotations']:
         raise ValueError('Citations require at least one annotation.')
     root = storage_dir()
@@ -42,6 +42,9 @@ def save_snapshot(doc, screenshot=None, source_url=None):
     if screenshot is not None:
         from evidence_image import read_screenshot
         snapshot['screenshot'] = read_screenshot(screenshot)
+    if original_screenshot is not None:
+        from evidence_image import read_screenshot
+        snapshot['original_screenshot'] = read_screenshot(original_screenshot)
     if source_url is not None:
         snapshot['source_url'] = source_url
     if 'source_url' in snapshot:
@@ -49,6 +52,13 @@ def save_snapshot(doc, screenshot=None, source_url=None):
         parsed = urlsplit(snapshot['source_url'])
         if parsed.scheme not in ('http', 'https') or not parsed.hostname or parsed.username or parsed.password:
             raise ValueError('Evidence source URL must be http(s) without embedded credentials.')
+    if 'original_screenshot' in snapshot:
+        from evidence_image import validate_screenshot
+        validate_screenshot(snapshot['original_screenshot'])
+        if 'screenshot' not in snapshot:
+            raise ValueError('An original screenshot requires its annotated screenshot.')
+        if (snapshot['original_screenshot']['width'], snapshot['original_screenshot']['height']) != (snapshot['screenshot']['width'], snapshot['screenshot']['height']):
+            raise ValueError('Original and annotated screenshots must have the same dimensions.')
     if 'screenshot' in snapshot:
         from evidence_image import validate_screenshot
         validate_screenshot(snapshot['screenshot'])
@@ -93,6 +103,11 @@ def load_snapshot(url):
     if 'screenshot' in doc:
         from evidence_image import validate_screenshot
         validate_screenshot(doc['screenshot'])
+    if 'original_screenshot' in doc:
+        from evidence_image import validate_screenshot
+        validate_screenshot(doc['original_screenshot'])
+        if 'screenshot' not in doc or (doc['original_screenshot']['width'], doc['original_screenshot']['height']) != (doc['screenshot']['width'], doc['screenshot']['height']):
+            raise ValueError('Original and annotated screenshots must have the same dimensions.')
     if 'source_url' in doc:
         from urllib.parse import urlsplit
         if not isinstance(doc['source_url'], str) or pg.clean(doc['source_url']) != doc['source_url']:
@@ -168,14 +183,17 @@ def plain_excerpt(doc, index):
 def view_terminal(doc, index):
     from evidence_image import KittyImage
     graphics = KittyImage(doc['screenshot']) if doc.get('screenshot') and os.environ.get('PAGEGUIDE_IMAGES') != 'off' else None
+    original = KittyImage(doc['original_screenshot']) if graphics and doc.get('original_screenshot') else None
     try:
-        _view_terminal(doc, index, graphics)
+        _view_terminal(doc, index, graphics, original)
     finally:
         if graphics is not None:
             graphics.close()
+        if original is not None:
+            original.close()
 
 
-def _view_terminal(doc, index, graphics=None):
+def _view_terminal(doc, index, graphics=None, original=None):
     """Browse one immutable snapshot; review marks last for this pane only."""
     import curses
     import termios
@@ -186,7 +204,7 @@ def _view_terminal(doc, index, graphics=None):
     except termios.error:
         input_mode = None
     def run(screen):
-        nonlocal index
+        nonlocal index, graphics
         # Some PTY launchers do not provide a controlling TTY, so curses can
         # leave stdin in canonical mode. Ensure single-key commands are read.
         if input_mode is not None:
@@ -215,6 +233,7 @@ def _view_terminal(doc, index, graphics=None):
         modes = ['image', 'evidence', 'source', 'explanation'] if graphics else ['source', 'explanation']
         mode, note_top, compact_list = modes[0], 0, False
         zoom, pan_x, pan_y = 1.0, 0.5, 0.5
+        annotated, showing_original = graphics, False
         def put(y, x, text, attr=0, width=None):
             h, w = screen.getmaxyx()
             if 0 <= y < h and 0 <= x < w - 1:
@@ -242,7 +261,7 @@ def _view_terminal(doc, index, graphics=None):
             put(0, 0, f"PAGEGUIDE  [{index + 1}/{len(marks)}] {a['label']}", curses.A_BOLD | colors.get(1, 0))
             put(1, 0, f"{doc.get('source_url') or doc['path']}  L{a['start_line']}-{a['end_line']}")
             if graphics:
-                put(2, 0, f"Saved {doc['captured_at'][:19]} UTC | {doc['screenshot']['width']}x{doc['screenshot']['height']} | zoom {zoom:.1f}x")
+                put(2, 0, f"Saved {doc['captured_at'][:19]} UTC | {doc['screenshot']['width']}x{doc['screenshot']['height']} | zoom {zoom:.1f}x | {'Original' if showing_original else 'Annotated' if original else 'Screenshot'}")
             else:
                 put(2, 0, f"Unread {marks.count('unread')} | Reviewed {marks.count('reviewed')} | Flagged {marks.count('flagged')}  (marks last until close)")
             wide = w >= 100
@@ -306,6 +325,7 @@ def _view_terminal(doc, index, graphics=None):
                         put(y, x, line)
             help_text = 'Tab views | i image | t text | +/- zoom | r reviewed | f flag | n/p citation' if graphics else 'n/p citation | r reviewed | f flag | c list | Tab view | / search | ]/[ match'
             if graphics and mode == 'image': help_text = '+/- zoom | arrows pan | 0 fit | Tab views | t text | n/p citation'
+            if original: help_text = 'o original/annotated | ' + help_text
             put(h - 2, 0, status or help_text, curses.A_DIM)
             put(h - 1, 0, 'q/Esc close | arrows scroll | e evidence | mouse: select citation / scroll', curses.A_REVERSE)
             screen.refresh()
@@ -341,6 +361,10 @@ def _view_terminal(doc, index, graphics=None):
             elif key == ord('f'): marks[index] = 'unread' if marks[index] == 'flagged' else 'flagged'
             elif key == ord('c'): compact_list = not compact_list
             elif key == 9: mode = modes[(modes.index(mode) + 1) % len(modes)]
+            elif key == ord('o') and original:
+                graphics.hide()
+                showing_original = not showing_original
+                graphics = original if showing_original else annotated
             elif key == ord('i') and graphics:
                 mode, compact_list = ('evidence' if mode == 'image' else 'image'), False
             elif key == ord('t'): mode, compact_list = 'source', False

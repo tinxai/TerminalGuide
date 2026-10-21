@@ -138,6 +138,22 @@ class ImageTests(unittest.TestCase):
         doc, _ = integration.load_snapshot(json.loads(result.stdout)[0]['url'])
         self.assertEqual(images.validate_screenshot(doc['screenshot']), png())
 
+    def test_original_screenshot_toggle_and_cleanup(self):
+        import curses
+        url=integration.save_snapshot(self.doc,screenshot=self.image,original_screenshot=self.image)[0]['url']
+        doc,_=integration.load_snapshot(url)
+        self.image.unlink()
+        self.assertEqual(images.validate_screenshot(doc['original_screenshot']),png())
+        annotated,original=MagicMock(),MagicMock()
+        screen=MagicMock();screen.getmaxyx.return_value=(30,120)
+        screen.getch.side_effect=[ord('o'),ord('o'),ord('q')]
+        with patch.object(images,'KittyImage',side_effect=[annotated,original]),patch.object(curses,'wrapper',side_effect=lambda fn: fn(screen)),patch.object(curses,'curs_set'),patch.object(curses,'mousemask'),patch.object(curses,'has_colors',return_value=False):
+            integration.view_terminal(doc,0)
+        self.assertEqual(annotated.draw.call_count,2)
+        self.assertEqual(original.draw.call_count,1)
+        annotated.close.assert_called_once();original.close.assert_called_once()
+        self.assertTrue(any('Original' in c.args[2] for c in screen.addnstr.call_args_list))
+
     @unittest.skipUnless(os.name == 'posix', 'Requires a Unix pseudoterminal')
     def test_real_terminal_streams_image_and_removes_it_on_close(self):
         import fcntl
