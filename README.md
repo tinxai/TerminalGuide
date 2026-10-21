@@ -298,18 +298,20 @@ There is no server or port to expose.
 
 ## Screenshots inside the evidence pane
 
-Web citations open an **Evidence** view with the saved webpage screenshot above
-the cited text. The explanation and original website URL remain available in the
-same pane. The browser can be closed after capturing evidence.
+Web citations open the larger **Image** view by default. Images keep their
+proportions and fit within the available space. Press **i** for a combined image
+and text view, or **t** for source text. Short panes keep the image large instead
+of squeezing it above the text. The explanation and original website URL remain
+available in the same pane. The browser can be closed after capturing evidence.
 
 | Control | Action |
 | --- | --- |
-| **i** | Larger image view, or return to combined image/text |
+| **i** | Toggle larger image and combined image/text |
 | **+ / -** | Zoom the screenshot |
 | **Arrows** | Pan in image view; scroll text in source view |
 | **0** | Fit the screenshot again |
 | **t** | Show the captured text |
-| **Tab** | Cycle Evidence, Source, Explanation, Image |
+| **Tab** | Cycle Image, Evidence, Source, Explanation |
 | **q / Escape** | Close the pane and remove its terminal image |
 
 This uses the standard Kitty graphics protocol supported by Herdr. Run Herdr

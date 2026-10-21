@@ -212,7 +212,7 @@ def _view_terminal(doc, index, graphics=None):
                 pass
         marks = ['unread'] * len(doc['annotations'])
         top, left, query, status = max(0, doc['annotations'][index]['start_line'] - 3), 0, '', ''
-        modes = ['evidence', 'source', 'explanation', 'image'] if graphics else ['source', 'explanation']
+        modes = ['image', 'evidence', 'source', 'explanation'] if graphics else ['source', 'explanation']
         mode, note_top, compact_list = modes[0], 0, False
         zoom, pan_x, pan_y = 1.0, 0.5, 0.5
         def put(y, x, text, attr=0, width=None):
@@ -241,7 +241,10 @@ def _view_terminal(doc, index, graphics=None):
             a = doc['annotations'][index]
             put(0, 0, f"PAGEGUIDE  [{index + 1}/{len(marks)}] {a['label']}", curses.A_BOLD | colors.get(1, 0))
             put(1, 0, f"{doc.get('source_url') or doc['path']}  L{a['start_line']}-{a['end_line']}")
-            put(2, 0, f"Unread {marks.count('unread')} | Reviewed {marks.count('reviewed')} | Flagged {marks.count('flagged')}  (marks last until close)")
+            if graphics:
+                put(2, 0, f"Saved {doc['captured_at'][:19]} UTC | {doc['screenshot']['width']}x{doc['screenshot']['height']} | zoom {zoom:.1f}x")
+            else:
+                put(2, 0, f"Unread {marks.count('unread')} | Reviewed {marks.count('reviewed')} | Flagged {marks.count('flagged')}  (marks last until close)")
             wide = w >= 100
             sidebar = min(36, w // 3) if wide else 0
             show_list = wide or compact_list
@@ -261,20 +264,20 @@ def _view_terminal(doc, index, graphics=None):
             content_width = w - x - 1
             visible = max(1, h - 10)
             if wide or not compact_list:
-                put(4, x, '  '.join('[' + m.title() + ']' if m == mode else m.title() for m in modes), curses.A_BOLD)
-                put(5, x, f"{a.get('kind', 'explanation')} | {marks[index]} | Tab switches view", colors.get(1, 0))
+                put(3 if graphics else 4, x, '  '.join('[' + m.title() + ']' if m == mode else m.title() for m in modes), curses.A_BOLD)
+                put(4 if graphics else 5, x, f"{a.get('kind', 'explanation')} | {marks[index]} | Tab switches view", colors.get(1, 0))
                 source_row = 8
                 if graphics and mode in ('evidence', 'image'):
-                    put(6, x, f"Saved screenshot | {doc['screenshot']['width']}x{doc['screenshot']['height']} | zoom {zoom:.1f}x | +/- zoom, 0 fit")
-                    put(7, x, f"Saved {doc['captured_at']} | Kitty graphics required; t shows text", curses.A_DIM)
-                    image_rows = max(1, (h - 12) // 2) if mode == 'evidence' else h - 10
-                    image_area = (8, x, image_rows, content_width)
-                    if mode == 'evidence':
-                        source_row = 9 + image_rows
+                    # A short pane cannot fit a readable image plus source.
+                    combined = mode == 'evidence' and h >= 24
+                    image_rows = h - 14 if combined else h - 8
+                    image_area = (5, x, image_rows, content_width)
+                    if combined:
+                        source_row = 6 + image_rows
                         visible = max(1, h - source_row - 2)
-                    else:
-                        put(h - 2, 0, 'Screenshot: +/- zoom | arrows pan | 0 fit | Tab views | t text | n/p citation')
-                if mode in ('source', 'evidence'):
+                    elif mode == 'evidence':
+                        put(h - 3, x, 'Short pane: showing image. Press t for captured text.', curses.A_DIM)
+                if mode == 'source' or (mode == 'evidence' and (not graphics or h >= 24)):
                     if mode == 'source':
                         put(6, x, a['note'].replace('\n', ' ')[:max(1, content_width - 4)] + ' ...', curses.A_DIM)
                     top = min(max(0, top), max(0, len(doc['lines']) - 1))
@@ -317,7 +320,7 @@ def _view_terminal(doc, index, graphics=None):
                     if buttons & (curses.BUTTON1_CLICKED | curses.BUTTON1_PRESSED):
                         if show_list and mx < list_width and my in list_rows:
                             select(list_rows[my])
-                        elif my == 4 and mx >= x:
+                        elif my == (3 if graphics else 4) and mx >= x:
                             mode = modes[(modes.index(mode) + 1) % len(modes)]
                     elif buttons & getattr(curses, 'BUTTON4_PRESSED', 0): delta = -3
                     elif buttons & getattr(curses, 'BUTTON5_PRESSED', 0): delta = 3

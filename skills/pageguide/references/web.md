@@ -93,8 +93,9 @@ image when regenerating citations:
 python3 SKILL_DIR/scripts/pageguide.py cite RUN/FINAL.txt --annotations NOTES.json --screenshot RUN/FINAL.png --source-url https://example.com/cart --json
 ```
 
-In the evidence pane, the default Evidence view shows image and text. **i** opens
-the larger image view, **+/-** zoom, arrows pan the zoomed image, **0** fits it,
+In the evidence pane, the default Image view fits the screenshot without
+stretching it. **i** toggles the image and combined image/text views; a short pane
+keeps the image large. **+/-** zoom, arrows pan the zoomed image, **0** fits it,
 **t** shows text, and **Tab** cycles views. **q/Escape** closes. Images use Kitty
 graphics and require a compatible outer terminal such as Ghostty or Kitty with
 Herdr graphics enabled. A text-only terminal can use **t** or launch the helper

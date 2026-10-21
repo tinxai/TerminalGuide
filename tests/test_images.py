@@ -86,7 +86,7 @@ class ImageTests(unittest.TestCase):
         payload = b''.join(data for control, data in frames if data)
         self.assertEqual(base64.b64decode(payload), raw)  # Uploaded exactly once.
         self.assertTrue(all(len(data) <= 4096 for _, data in frames))
-        self.assertIn(b'x=32,y=32,w=32,h=32,c=40,r=10', output)
+        self.assertIn(b'x=32,y=32,w=32,h=32,c=20,r=10', output)
         self.assertIn(b'a=d,d=I,i=', output)
         self.assertNotIn(b'd=A', output)  # Never delete images owned by others.
 
@@ -106,6 +106,30 @@ class ImageTests(unittest.TestCase):
         with patch.object(images, 'KittyImage') as graphic, patch.object(integration, '_view_terminal', side_effect=RuntimeError('test')):
             with self.assertRaises(RuntimeError): integration.view_terminal(doc, 0)
             graphic.return_value.close.assert_called_once()
+
+    def test_image_fits_terminal_cells_without_wide_strip(self):
+        for rows, cols, cells in [(8, 90, (8, 16)), (24, 90, (10, 20)), (15, 40, (12, 24))]:
+            for width, height in [(1280, 900), (900, 1280), (2000, 200), (200, 2000)]:
+                with self.subTest(rows=rows, cols=cols, width=width, height=height):
+                    fitted_rows, fitted_cols = images.fit_cells(width, height, rows, cols, cells)
+                    self.assertLessEqual(fitted_rows, rows)
+                    self.assertLessEqual(fitted_cols, cols)
+                    scale = min(cols * cells[0] / width, rows * cells[1] / height)
+                    self.assertLess(abs(fitted_cols * cells[0] - width * scale), cells[0] + 1)
+                    self.assertLess(abs(fitted_rows * cells[1] - height * scale), cells[1] + 1)
+        # The reported 1280x900 bug: a 90-column region must not be filled
+        # edge-to-edge while its height is constrained to a handful of rows.
+        self.assertEqual(images.fit_cells(1280, 900, 8, 90), (8, 22))
+
+    def test_short_pane_defaults_to_large_image(self):
+        import curses
+        _, doc = self.save()
+        screen = MagicMock(); screen.getmaxyx.return_value = (16, 100)
+        screen.getch.side_effect = [ord('q')]
+        with patch.object(images, 'KittyImage') as graphic, patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False):
+            integration.view_terminal(doc, 0)
+        self.assertEqual(graphic.return_value.draw.call_args.args[2], 8)
+        self.assertTrue(any('[Image]' in call.args[2] for call in screen.addnstr.call_args_list))
 
     def test_cite_cli_embeds_screenshot(self):
         notes = self.root / 'notes.json'; notes.write_text(json.dumps(self.doc['annotations']))
@@ -134,8 +158,8 @@ class ImageTests(unittest.TestCase):
             while b'a=p,i=' not in output and time.monotonic() < deadline:
                 if select.select([master], [], [], 0.1)[0]: output += os.read(master, 65536)
             self.assertIn(b'a=t,f=100,t=d', output)
-            self.assertIn(b'Bananas: quantity 2', output)
-            os.write(master, b'q')
+            self.assertIn(b'[Image]', output)
+            os.write(master, b'tq')
             while time.monotonic() < deadline:
                 if select.select([master], [], [], 0.1)[0]:
                     try: output += os.read(master, 65536)

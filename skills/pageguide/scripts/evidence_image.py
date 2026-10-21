@@ -1,7 +1,7 @@
 """Immutable PNG evidence and Kitty graphics output. No image viewer process."""
 import base64
 import hashlib
-import os
+import math
 from pathlib import Path
 import struct
 import sys
@@ -11,6 +11,29 @@ import zlib
 MAX_IMAGE_BYTES = 16 * 1024 * 1024
 MAX_IMAGE_PIXELS = 32 * 1024 * 1024
 SIGNATURE = b'\x89PNG\r\n\x1a\n'
+
+
+def terminal_cell_size(stream):
+    """Read pixel geometry where available; use conventional 1:2 cells otherwise."""
+    try:
+        import fcntl
+        import termios
+        rows, cols, width, height = struct.unpack('HHHH', fcntl.ioctl(stream.fileno(), termios.TIOCGWINSZ, b'\0' * 8))
+        if rows and cols and width and height:
+            cell_width, cell_height = width / cols, height / rows
+            if 1 <= cell_width <= 100 and 1 <= cell_height <= 200:
+                return cell_width, cell_height
+    except (AttributeError, OSError, ValueError, ImportError):
+        pass
+    return 8.0, 16.0
+
+
+def fit_cells(width, height, rows, cols, cell_size=(8.0, 16.0)):
+    """Fit pixel aspect ratio into a cell rectangle, rather than stretching it."""
+    cell_width, cell_height = cell_size
+    scale = min(cols * cell_width / width, rows * cell_height / height)
+    return (max(1, min(rows, math.floor(height * scale / cell_height + 1e-9))),
+            max(1, min(cols, math.floor(width * scale / cell_width + 1e-9))))
 
 
 def png_size(data):
@@ -99,9 +122,12 @@ class KittyImage:
         crop_w, crop_h = max(1, int(self.width / zoom)), max(1, int(self.height / zoom))
         crop_x = int((self.width - crop_w) * max(0, min(1, pan_x)))
         crop_y = int((self.height - crop_h) * max(0, min(1, pan_y)))
+        fit_rows, fit_cols = fit_cells(crop_w, crop_h, rows, cols, terminal_cell_size(self.stream))
+        row += (rows - fit_rows) // 2
+        col += (cols - fit_cols) // 2
         # Save/restore cursor around the placement so curses retains ownership.
         self.stream.write(f'\x1b7\x1b[{row + 1};{col + 1}H'.encode('ascii'))
-        self.command(f'a=p,i={self.identifier},p=1,q=2,C=1,x={crop_x},y={crop_y},w={crop_w},h={crop_h},c={cols},r={rows}')
+        self.command(f'a=p,i={self.identifier},p=1,q=2,C=1,x={crop_x},y={crop_y},w={crop_w},h={crop_h},c={fit_cols},r={fit_rows}')
         self.stream.write(b'\x1b8')
         self.stream.flush()
         self.visible = True
