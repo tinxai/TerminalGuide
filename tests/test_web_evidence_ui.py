@@ -103,5 +103,14 @@ class WebEvidenceTests(unittest.TestCase):
             self.assertEqual(browser.call_count,2)
             self.assertEqual(code.call_count,1)
 
+    def test_unsupported_zoom_restores_fit_with_explanation(self):
+        screen=screen_with([ord('+'),ord('q')])
+        image=MagicMock()
+        image.draw.side_effect=[None,ValueError('Unsupported PNG format'),None]
+        state,_=self.run_screen(screen,graphics={'annotated':image})
+        self.assertEqual(state.zoom,1)
+        self.assertEqual(image.draw.call_count,3)
+        self.assertTrue(any('Zoom unavailable:' in call.args[2] for call in screen.addnstr.call_args_list))
+
 
 if __name__=='__main__':unittest.main()

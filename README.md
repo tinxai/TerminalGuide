@@ -307,8 +307,13 @@ review controls; those shortcuts do not change the web viewer's layout.
 The web viewer has clickable toolbar controls. Clicking the screenshot does not
 navigate a live website or switch to another view. Unrelated typing is ignored
 with a control hint. **Image** is always available to restore the full screenshot
-and reset zoom. The viewer reasserts the image after redraws instead of deleting
-it on every keypress.
+and reset zoom. The viewer replaces its image placement after redraws and keeps
+the PNG data available while the viewport is unchanged. Zoom and pan crop the
+pixels locally, then upload the resulting viewport as a complete image. This
+avoids relying on terminal source-rectangle cropping through a multiplexer.
+No additional image library is required. Browser screenshots use the supported
+non-interlaced, 8-bit PNG format; unsupported PNG formats keep the fitted image
+visible and show a message if zoom is requested.
 
 | Web control | Action |
 | --- | --- |

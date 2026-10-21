@@ -192,7 +192,15 @@ def run_web(screen,doc,state,graphics):
         if desired:
             # Refresh the image placement after curses paints the UI. The PNG
             # stays uploaded; a new placement ID forces multiplexer replay.
-            current.draw(*area,zoom=state.zoom,pan_x=state.pan_x,pan_y=state.pan_y)
+            try:
+                current.draw(*area,zoom=state.zoom,pan_x=state.pan_x,pan_y=state.pan_y)
+            except ValueError as exc:
+                state.zoom,state.pan_x,state.pan_y=1.0,.5,.5
+                state.status='Zoom unavailable: '+str(exc)
+                put(h-2,0,state.status,attr=curses.A_DIM)
+                put(body_top-1,0,variant+' | Zoom 1.0x | '+doc['captured_at'][:19])
+                screen.refresh()
+                current.draw(*area)
         # On comparison, place the next image before hiding the old one.
         if old_image: old_image.hide()
         previous=desired

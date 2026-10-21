@@ -83,10 +83,15 @@ class ImageTests(unittest.TestCase):
         viewer.hide(); viewer.draw(8, 3, 10, 40, zoom=2, pan_x=1, pan_y=1); viewer.close()
         output = stream.getvalue()
         frames = re.findall(rb'\x1b_G([^;]*);(.*?)\x1b\\', output, re.S)
-        payload = b''.join(data for control, data in frames if data)
-        self.assertEqual(base64.b64decode(payload), raw)  # Uploaded exactly once.
+        uploads = []
+        for control, data in frames:
+            if control.startswith(b'a=t,'): uploads.append(b'')
+            if data: uploads[-1] += data
+        self.assertEqual(base64.b64decode(uploads[0]), raw)
+        self.assertEqual(images.png_size(base64.b64decode(uploads[1])), (32,32))
         self.assertTrue(all(len(data) <= 4096 for _, data in frames))
-        self.assertIn(b'x=32,y=32,w=32,h=32,c=20,r=10', output)
+        self.assertNotIn(b'x=32,y=32', output)  # Crop pixels, not terminal rectangles.
+        self.assertIn(b'C=1,c=20,r=10', output)
         self.assertIn(b'a=d,d=I,i=', output)
         self.assertNotIn(b'd=A', output)  # Never delete images owned by others.
 
@@ -201,7 +206,7 @@ class ImageTests(unittest.TestCase):
             while b'Bananas: quantity 2' not in output and time.monotonic() < deadline:
                 if select.select([master], [], [], 0.1)[0]: output += os.read(master, 65536)
             self.assertIn(b'Bananas: quantity 2', output)
-            self.assertNotIn(b'a=d,d=I,i=', output)  # Image data is kept until close.
+            self.assertNotIn(b'a=d,d=I,i=', output)  # No viewport change yet.
             os.write(master, b'q')
             while time.monotonic() < deadline:
                 if select.select([master], [], [], 0.1)[0]:
