@@ -1,0 +1,151 @@
+"""Image evidence retention, integrity, protocol framing, and pane controls."""
+import base64
+import io
+import json
+import os
+from pathlib import Path
+import re
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import MagicMock, patch
+import zlib
+
+SCRIPTS = Path(__file__).resolve().parents[1] / 'skills/pageguide/scripts'
+sys.path.insert(0, str(SCRIPTS))
+import evidence_image as images
+import herdr_integration as integration
+import pageguide as pg
+
+
+def png(width=4, height=3):
+    def chunk(kind, data):
+        return struct.pack('!I', len(data)) + kind + data + struct.pack('!I', zlib.crc32(kind + data) & 0xffffffff)
+    return images.SIGNATURE + chunk(b'IHDR', struct.pack('!IIBBBBB', width, height, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress((b'\0' + b'\xff\x80\0' * width) * height)) + chunk(b'IEND', b'')
+
+
+class ImageTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.env = patch.dict(os.environ, XDG_STATE_HOME=str(self.root / 'state'))
+        self.env.start(); self.addCleanup(self.env.stop)
+        self.image = self.root / 'evidence.png'; self.image.write_bytes(png())
+        self.source = self.root / 'source.txt'; self.source.write_text('Cart\nBananas: quantity 2\n')
+        self.doc = pg.make_document(str(self.source))
+        self.doc['annotations'] = pg.validate_notes([dict(start_line=2, label='Cart contents', note='Two bananas in this test fixture.', quote='Bananas: quantity 2')], self.doc['lines'])
+
+    def save(self):
+        url = integration.save_snapshot(self.doc, screenshot=self.image, source_url='https://example.com/cart')[0]['url']
+        return url, integration.load_snapshot(url)[0]
+
+    def test_image_and_text_survive_artifact_deletion(self):
+        url, doc = self.save()
+        self.image.unlink(); self.source.unlink()
+        loaded, _ = integration.load_snapshot(url)
+        self.assertEqual(images.validate_screenshot(loaded['screenshot']), png())
+        self.assertEqual(loaded['source'], 'Cart\nBananas: quantity 2\n')
+        self.assertEqual(loaded['source_url'], 'https://example.com/cart')
+        self.assertEqual(loaded['version'], 2)
+        path = next((self.root / 'state/pageguide/evidence').glob('*.json'))
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        self.assertIn('Screenshot: 4x3 PNG', integration.plain_excerpt(doc, 0))
+
+    def test_invalid_images_and_tampering_rejected(self):
+        url, doc = self.save()
+        for field, value in [('sha256', '0' * 64), ('width', 100), ('png_base64', '!!!')]:
+            bad = dict(doc['screenshot'], **{field: value})
+            with self.subTest(field=field), self.assertRaises(ValueError): images.validate_screenshot(bad)
+        for data in [b'not png', png()[:-4], png() + b'trailing', png().replace(b'IDAT', b'JUNK')]:
+            with self.subTest(data=data[:12]), self.assertRaises(ValueError): images.png_size(data)
+        path = next((self.root / 'state/pageguide/evidence').glob('*.json'))
+        saved = json.loads(path.read_text()); saved['screenshot']['height'] = 999
+        path.write_text(json.dumps(saved))
+        with self.assertRaisesRegex(ValueError, 'dimensions'): integration.load_snapshot(url)
+
+    def test_image_bounds_and_source_url(self):
+        with self.assertRaises(ValueError): images.png_size(images.SIGNATURE + b'\0' * 20)
+        with patch.object(images, 'MAX_IMAGE_PIXELS', 2), self.assertRaises(ValueError): images.png_size(png())
+        for url in ['javascript:alert(1)', 'file:///etc/passwd', 'https://user:secret@example.com']:
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                integration.save_snapshot(self.doc, screenshot=self.image, source_url=url)
+
+    def test_kitty_upload_place_crop_and_cleanup(self):
+        # Use incompressible image pixels to force a multi-chunk upload.
+        def chunk(kind, data): return struct.pack('!I', len(data)) + kind + data + struct.pack('!I', zlib.crc32(kind + data) & 0xffffffff)
+        raw = images.SIGNATURE + chunk(b'IHDR', struct.pack('!IIBBBBB', 64, 64, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(b''.join(b'\0' + os.urandom(192) for _ in range(64)))) + chunk(b'IEND', b'')
+        self.image.write_bytes(raw)
+        stream = io.BytesIO(); viewer = images.KittyImage(images.read_screenshot(self.image), stream)
+        viewer.draw(8, 3, 10, 40)
+        viewer.hide(); viewer.draw(8, 3, 10, 40, zoom=2, pan_x=1, pan_y=1); viewer.close()
+        output = stream.getvalue()
+        frames = re.findall(rb'\x1b_G([^;]*);(.*?)\x1b\\', output, re.S)
+        payload = b''.join(data for control, data in frames if data)
+        self.assertEqual(base64.b64decode(payload), raw)  # Uploaded exactly once.
+        self.assertTrue(all(len(data) <= 4096 for _, data in frames))
+        self.assertIn(b'x=32,y=32,w=32,h=32,c=40,r=10', output)
+        self.assertIn(b'a=d,d=I,i=', output)
+        self.assertNotIn(b'd=A', output)  # Never delete images owned by others.
+
+    def test_pane_image_text_zoom_and_cleanup(self):
+        import curses
+        _, doc = self.save()
+        screen = MagicMock(); screen.getmaxyx.return_value = (30, 120)
+        screen.getch.side_effect = [ord('i'), ord('+'), curses.KEY_RIGHT, ord('t'), ord('q')]
+        with patch.object(images, 'KittyImage') as graphic, patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False):
+            integration.view_terminal(doc, 0)
+        viewer = graphic.return_value
+        self.assertGreaterEqual(viewer.draw.call_count, 3)
+        self.assertGreater(viewer.draw.call_args.kwargs['zoom'], 1)
+        self.assertGreater(viewer.draw.call_args.kwargs['pan_x'], 0.5)
+        viewer.close.assert_called_once()
+        self.assertTrue(any('Bananas: quantity 2' in c.args[2] for c in screen.addnstr.call_args_list))
+        with patch.object(images, 'KittyImage') as graphic, patch.object(integration, '_view_terminal', side_effect=RuntimeError('test')):
+            with self.assertRaises(RuntimeError): integration.view_terminal(doc, 0)
+            graphic.return_value.close.assert_called_once()
+
+    def test_cite_cli_embeds_screenshot(self):
+        notes = self.root / 'notes.json'; notes.write_text(json.dumps(self.doc['annotations']))
+        result = subprocess.run([sys.executable, str(SCRIPTS / 'pageguide.py'), 'cite', str(self.source), '--annotations', str(notes), '--screenshot', str(self.image), '--source-url', 'https://example.com/cart', '--json'], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        doc, _ = integration.load_snapshot(json.loads(result.stdout)[0]['url'])
+        self.assertEqual(images.validate_screenshot(doc['screenshot']), png())
+
+    @unittest.skipUnless(os.name == 'posix', 'Requires a Unix pseudoterminal')
+    def test_real_terminal_streams_image_and_removes_it_on_close(self):
+        import fcntl
+        import pty
+        import select
+        import termios
+        import time
+        url, _ = self.save()
+        master, slave = pty.openpty()
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 30, 120, 0, 0))
+        process = subprocess.Popen([sys.executable, str(SCRIPTS / 'herdr_integration.py'), 'show', url],
+                                   stdin=slave, stdout=slave, stderr=slave,
+                                   env=dict(os.environ, TERM='xterm-256color'))
+        os.close(slave)
+        output = b''
+        try:
+            deadline = time.monotonic() + 5
+            while b'a=p,i=' not in output and time.monotonic() < deadline:
+                if select.select([master], [], [], 0.1)[0]: output += os.read(master, 65536)
+            self.assertIn(b'a=t,f=100,t=d', output)
+            self.assertIn(b'Bananas: quantity 2', output)
+            os.write(master, b'q')
+            while time.monotonic() < deadline:
+                if select.select([master], [], [], 0.1)[0]:
+                    try: output += os.read(master, 65536)
+                    except OSError: break
+                if process.poll() is not None: break
+            self.assertEqual(process.wait(timeout=3), 0)
+            self.assertIn(b'a=d,d=I,i=', output)
+        finally:
+            if process.poll() is None: process.kill(); process.wait()
+            os.close(master)
+
+
+if __name__ == '__main__': unittest.main()

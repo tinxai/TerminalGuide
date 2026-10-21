@@ -13,7 +13,9 @@ and rendering; use your own reasoning for contextual explanations.
 
 For website lookup or automatic browser task completion, read
 [references/web.md](references/web.md). Use Playwright to inspect, act, and
-capture evidence; choose and verify actions from the user’s task. The existing
+capture evidence; choose and verify actions from the user’s task. Web citations
+bundle screenshots and text inside the evidence pane. Summarize the observed
+result and cite the final state that supports it. The existing
 terminal workflow below also works on saved webpage text.
 
 ## Inputs and routing

@@ -58,13 +58,35 @@ class Browser:
                           note=f'Page captured after this step. Source: {url}. Inspect the saved page before inferring task completion.',
                           quote=doc['lines'][0], kind='evidence')]
         doc['annotations'] = pg.validate_notes(notes, doc['lines'])
-        citations = save_snapshot(doc) if notes else []
         screenshot = self.output / (stem + '.png')
         screenshot_error = None
+        highlighted, original_style = None, None
         try:
-            page.screenshot(path=str(screenshot), timeout=10000)
+            if query and hits:
+                # Ground the viewport at a visible matching element. Text is
+                # still saved in full; a single viewport cannot show all hits.
+                for candidate in page.get_by_text(query, exact=False).all()[:100]:
+                    if candidate.is_visible():
+                        candidate.scroll_into_view_if_needed()
+                        original_style = candidate.get_attribute('style')
+                        candidate.evaluate("e => e.style.outline = '3px solid #ff9f1c'")
+                        highlighted = candidate
+                        break
+            page.screenshot(path=str(screenshot), timeout=10000, animations="disabled")
+            if page.url != url:
+                raise ValueError('Page navigated during capture; inspect the destination again.')
         except Exception as exc:
             screenshot_error = pg.clean(str(exc))[:500]
+        finally:
+            if highlighted is not None:
+                try:
+                    highlighted.evaluate("(e, old) => old === null ? e.removeAttribute('style') : e.setAttribute('style', old)", original_style)
+                except Exception:
+                    pass  # Navigation may already have detached the old element.
+        # Bundle the captured PNG with its text; citations never depend on an
+        # artifact path surviving after the browser or output folder is removed.
+        citations = save_snapshot(doc, screenshot=screenshot if screenshot_error is None else None,
+                                  source_url=url) if notes else []
         elements_error = None
         try:
             elements = page.locator('a, button, input:not([type=password]), select, textarea').evaluate_all('''els => els.filter(e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden').slice(0, 150).map(e => ({tag:e.tagName.toLowerCase(), text:(e.innerText || e.getAttribute('aria-label') || e.getAttribute('placeholder') || '').slice(0,200), href:e.tagName === 'A' ? e.href : undefined, type:e.getAttribute('type')}))''')

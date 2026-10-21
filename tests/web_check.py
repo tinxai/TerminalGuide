@@ -49,6 +49,11 @@ class WebChecks(unittest.TestCase):
                 snapshot = next((self.root / 'state/pageguide/evidence').glob('*.json'))
                 docs = [json.loads(p.read_text()) for p in snapshot.parent.glob('*.json')]
                 self.assertTrue(any(any(n.get('quote') == 'Delivery takes two days.' for n in d['annotations']) for d in docs))
+                found = next(d for d in docs if any(n.get('quote') == 'Delivery takes two days.' for n in d['annotations']))
+                self.assertEqual(found['version'], 2)
+                self.assertEqual(found['screenshot']['mime'], 'image/png')
+                self.assertEqual(found['source_url'], self.url + '/')
+                self.assertIn('png_base64', found['screenshot'])
     def test_guide_fill_click_assert(self):
         steps = [dict(action='fill', target={'label':'Search'}, value='shipping'), dict(action='click', target={'role':'button','name':'Search'}), dict(action='assert_text', text='Result: shipping')]
         plan = self.root / 'steps.json'; plan.write_text(json.dumps(steps))

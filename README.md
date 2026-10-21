@@ -296,6 +296,46 @@ reports with the updated renderer to get this feature.
 On a remote/headless host, omit --open and download the HTML file to open locally.
 There is no server or port to expose.
 
+## Screenshots inside the evidence pane
+
+Web citations open an **Evidence** view with the saved webpage screenshot above
+the cited text. The explanation and original website URL remain available in the
+same pane. The browser can be closed after capturing evidence.
+
+| Control | Action |
+| --- | --- |
+| **i** | Larger image view, or return to combined image/text |
+| **+ / -** | Zoom the screenshot |
+| **Arrows** | Pan in image view; scroll text in source view |
+| **0** | Fit the screenshot again |
+| **t** | Show the captured text |
+| **Tab** | Cycle Evidence, Source, Explanation, Image |
+| **q / Escape** | Close the pane and remove its terminal image |
+
+This uses the standard Kitty graphics protocol supported by Herdr. Run Herdr
+inside an image-capable terminal such as **Ghostty or Kitty**, with
+`terminal.kitty_graphics` enabled (Herdr's default). If the image region is blank,
+press **t** to inspect text and check your outer terminal's Kitty graphics support.
+`PAGEGUIDE_IMAGES=off` disables image output when launching the evidence helper.
+No browser or external image viewer is opened as a fallback.
+
+Every new web capture automatically includes its viewport PNG. Existing
+text-only citations stay readable; generate a new citation to add an image.
+For a saved screenshot and contextual annotations:
+
+~~~sh
+pageguide cite ./run/final.txt --annotations ./notes.json \
+  --screenshot ./run/final.png --source-url https://example.com/cart --json
+~~~
+
+The citation embeds a copy of the PNG, dimensions, and SHA-256, so later edits
+or deletion of the original image do not change the evidence. PNGs are limited
+to 16 MiB and 32 megapixels. Both text and image remain private local snapshots.
+For FIND, the viewport scrolls to the first visible match and outlines it; other
+matches can be outside that viewport. For GUIDE, cite the final page proving the
+outcome, such as a cart row with the requested item and quantity. The screenshot
+records what was visible; it does not by itself certify task completion.
+
 ## Website FIND and GUIDE with Playwright
 
 PageGuide can browse rendered websites, search their text, and execute browser
@@ -345,8 +385,9 @@ commands, selectors, adaptive browsing, and evidence handling.
 Each run uses a new output folder containing page text, viewport screenshots,
 and `trajectory.json` with steps, URLs, timestamps, links/controls, failures, and
 local evidence citations. Action targets are outlined before interaction.
-Ctrl-click citations in Herdr to inspect captured **text** in the evidence pane;
-screenshots are separate PNG artifacts. A screenshot failure is reported in the
+Ctrl-click citations in Herdr to inspect the captured **screenshot and text
+together** in the evidence pane. Screenshots are embedded in the saved citation
+and also available as PNG artifacts. A screenshot failure is reported in the
 trajectory and does not become a fabricated image. Previous runs are preserved.
 
 Browser contexts start without your personal cookies or login. Sessions last
