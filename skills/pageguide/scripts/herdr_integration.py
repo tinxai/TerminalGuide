@@ -118,7 +118,11 @@ def handle_link():
     if not isinstance(context, dict):
         raise ValueError('Invalid Herdr link context.')
     url = context.get('clicked_url') or os.environ.get('HERDR_PLUGIN_CLICKED_URL', '')
-    open_overlay(url, context=context)
+    # Action commands receive the pane that originated the click through
+    # HERDR_PANE_ID. Prefer that fresh host context over focused_pane_id, which
+    # can describe the pane focused before the modified click was processed.
+    clicked_pane = context.get('pane_id') or os.environ.get('HERDR_PANE_ID')
+    open_overlay(url, target_pane=clicked_pane, context=context)
 
 
 def plain_excerpt(doc, index):
@@ -134,8 +138,19 @@ def plain_excerpt(doc, index):
 def view_terminal(doc, index):
     """Browse one immutable snapshot; review marks last for this pane only."""
     import curses
+    import termios
+    import tty
+    input_fd = sys.stdin.fileno()
+    try:
+        input_mode = termios.tcgetattr(input_fd) if sys.stdin.isatty() else None
+    except termios.error:
+        input_mode = None
     def run(screen):
         nonlocal index
+        # Some PTY launchers do not provide a controlling TTY, so curses can
+        # leave stdin in canonical mode. Ensure single-key commands are read.
+        if input_mode is not None:
+            tty.setcbreak(input_fd)
         try:
             curses.curs_set(0)
         except curses.error:
@@ -286,7 +301,32 @@ def view_terminal(doc, index):
                 if compact_list and not wide: select(index + delta); compact_list = True
                 elif mode == 'source': top += delta
                 else: note_top += delta
-    curses.wrapper(run)
+    if input_mode is None:
+        curses.wrapper(run)
+        return
+    try:
+        os.tcgetpgrp(input_fd)
+        has_controlling_tty = True
+    except OSError:
+        has_controlling_tty = False
+    if has_controlling_tty:
+        curses.wrapper(run)
+    else:
+        # On macOS, curses.wrapper() blocks in nocbreak()/endwin() while
+        # tearing down a non-controlling PTY if its parent is waiting without
+        # draining output. Restore the terminal immediately instead.
+        screen = curses.initscr()
+        try:
+            curses.noecho()
+            curses.cbreak()
+            screen.keypad(True)
+            run(screen)
+        finally:
+            termios.tcsetattr(input_fd, termios.TCSANOW, input_mode)
+            reset = b''.join(value for value in (curses.tigetstr('sgr0'),
+                              curses.tigetstr('cnorm'), curses.tigetstr('rmcup')) if value)
+            if reset:
+                os.write(sys.stdout.fileno(), reset)
 
 
 def main(argv=None):

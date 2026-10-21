@@ -86,10 +86,11 @@ class HerdrTests(unittest.TestCase):
             run.assert_not_called()
 
     def test_handle_passes_clicked_url_and_context(self):
-        context = {'clicked_url': self.url, 'focused_pane_id': 'w2:pR'}
-        with patch.dict(os.environ, {'HERDR_PLUGIN_CONTEXT_JSON': json.dumps(context)}), patch.object(integration, 'open_overlay') as opened:
+        context = {'clicked_url': self.url, 'focused_pane_id': 'w2:old'}
+        env = {'HERDR_PLUGIN_CONTEXT_JSON': json.dumps(context), 'HERDR_PANE_ID': 'w2:pR'}
+        with patch.dict(os.environ, env), patch.object(integration, 'open_overlay') as opened:
             integration.handle_link()
-            opened.assert_called_once_with(self.url, context=context)
+            opened.assert_called_once_with(self.url, target_pane='w2:pR', context=context)
 
     def test_cite_and_plain_cli(self):
         notes = Path(self.temp.name) / 'notes.json'
