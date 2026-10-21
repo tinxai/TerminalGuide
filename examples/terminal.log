@@ -1,0 +1,8 @@
+$ python worker.py
+Connecting to the API
+Request rejected: HTTP 429 (rate limit)
+Retry with backoff: waiting 2 seconds
+Retry succeeded
+Received JSON with an embedding
+Saved checkpoint to ./state/latest.bin
+Process finished with exit code 0

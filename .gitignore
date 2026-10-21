@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+.pageguide/
+playwright-report/
+test-results/

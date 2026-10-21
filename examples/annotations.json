@@ -1,0 +1,33 @@
+[
+  {
+    "start_line": 3,
+    "end_line": 3,
+    "label": "Why the first request failed",
+    "note": "The service rejected this request because a usage limit was reached. This line alone does not establish the exact quota or reset time.",
+    "quote": "HTTP 429 (rate limit)",
+    "kind": "evidence"
+  },
+  {
+    "start_line": 4,
+    "end_line": 5,
+    "label": "Backoff means waiting before retrying",
+    "note": "The program waited two seconds before trying again. The next line reports that the retry succeeded.",
+    "quote": "Retry with backoff: waiting 2 seconds",
+    "kind": "jargon"
+  },
+  {
+    "start_line": 6,
+    "end_line": 7,
+    "label": "Decode the model's terminology",
+    "note": "JSON is a structured text format. An embedding is a list of numbers representing features of content. A checkpoint is saved state that can be loaded later.",
+    "quote": "Received JSON with an embedding",
+    "kind": "jargon"
+  },
+  {
+    "start_line": 8,
+    "label": "The command completed successfully",
+    "note": "Exit code zero normally signals success. It does not independently verify that every result is correct.",
+    "quote": "exit code 0",
+    "kind": "explanation"
+  }
+]
