@@ -110,6 +110,48 @@ class HerdrTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len(json.loads(result.stdout)), 4)
 
+    def test_dashboard_controls_and_narrow_layout(self):
+        import curses
+        doc, _ = integration.load_snapshot(self.url)
+        doc['annotations'].append(dict(doc['annotations'][0], label='Second citation'))
+        doc['annotations'][0]['note'] = 'Full explanation ' * 60 + 'FINAL DETAIL'
+        class Screen:
+            def __init__(self, width, keys):
+                self.width, self.frames, self.frame = width, [], []
+                self.keys = iter(keys)
+            def keypad(self, value): pass
+            def getmaxyx(self): return (24, self.width)
+            def erase(self): self.frame = []
+            def addnstr(self, y, x, text, width, attr): self.frame.append(text[:width])
+            def refresh(self): self.frames.append('\n'.join(self.frame))
+            def getch(self): return next(self.keys)
+        before = json.dumps(doc, sort_keys=True)
+        for width in (60, 120):
+            keys = [ord('r'), ord('f'), 9, curses.KEY_NPAGE, ord('n'), ord('c'), ord('e'), ord('q')]
+            screen = Screen(width, keys)
+            with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False):
+                integration.view_terminal(doc, 0)
+            self.assertIn('Reviewed 1', screen.frames[1])
+            self.assertIn('Flagged 1', screen.frames[2])
+            self.assertIn('[Explanation]', screen.frames[3])
+            self.assertIn('FINAL DETAIL', screen.frames[4])
+            self.assertIn('[2/2] Second citation', screen.frames[5])
+            self.assertIn('CITATIONS', screen.frames[6])
+            self.assertIn('original evidence', screen.frames[7])
+        self.assertEqual(json.dumps(doc, sort_keys=True), before)
+
+    def test_dashboard_mouse_selects_citation(self):
+        import curses
+        doc, _ = integration.load_snapshot(self.url)
+        doc['annotations'].append(dict(doc['annotations'][0], label='Second citation'))
+        from unittest.mock import MagicMock
+        screen = MagicMock()
+        screen.getmaxyx.return_value = (24, 120)
+        screen.getch.side_effect = [curses.KEY_MOUSE, ord('q')]
+        with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False), patch.object(curses, 'getmouse', return_value=(0, 2, 6, 0, curses.BUTTON1_CLICKED)):
+            integration.view_terminal(doc, 0)
+        self.assertTrue(any('[2/2] Second citation' in call.args[2] for call in screen.addnstr.call_args_list))
+
     @unittest.skipUnless(os.name == 'posix', 'Requires a Unix pseudoterminal')
     def test_terminal_overlay_draws_and_closes(self):
         import fcntl
