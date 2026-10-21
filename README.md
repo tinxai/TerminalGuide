@@ -1,0 +1,269 @@
+# 🍊 PageGuide Terminal
+
+**Find information in terminal output. Understand the jargon in AI answers.**
+PageGuide pairs source lines with numbered, colored explanations so you can
+check what an assistant means without losing the original context.
+
+Inspired by [PageGuide's grounded web assistance](https://pageguide.github.io/)
+and adapted from the author's local Claude Code PageGuide pane.
+
+## What you get
+
+- **Find:** literal search across a log or source file, with exact line numbers
+  and surrounding context. Ask Codex natural-language questions to find and
+  interpret relevant evidence.
+- **Explain:** plain-language, contextual explanations written by Codex, plus
+  a small offline glossary of common programming and AI terms.
+- **Guide:** numbered code callouts in the terminal and a standalone HTML report
+  with colored source regions, clickable notes, search, and a glossary.
+- **Capture:** explicitly run a command, save its combined output, and preserve
+  its exit status.
+
+Runtime: Python **3.9+**, no pip packages, no API key, no background service.
+The generated viewer is an offline HTML file. Codex itself uses your normal
+Codex account and model connection.
+
+## Install in Codex
+
+Supported installer targets: macOS and Linux. Run these commands in your own
+terminal with access to your Codex user directories.
+
+### This repository is private
+
+Authenticate GitHub CLI first, then clone and install:
+
+~~~sh
+gh auth login
+gh repo clone tinxai/pageguide_terminal
+cd pageguide_terminal
+sh install.sh
+~~~
+
+Already authenticated? Skip gh auth login. Alternatively clone with your
+normal authenticated Git credentials and run sh install.sh.
+
+### Install via curl while the repository is private
+
+Requires an authenticated GitHub CLI, curl, git, and Python 3.9+.
+Download the script, review it, then run it:
+
+~~~sh
+curl -fLsS \
+  -H "Authorization: Bearer $(gh auth token)" \
+  -H "Accept: application/vnd.github.raw+json" \
+  https://api.github.com/repos/tinxai/pageguide_terminal/contents/install.sh \
+  -o /tmp/pageguide-install.sh
+less /tmp/pageguide-install.sh
+sh /tmp/pageguide-install.sh
+~~~
+
+The bootstrap clones the same private repository using gh. Do not paste your
+GitHub token into a command, a report, or an issue.
+
+If the repository is made **public**, the shorter command works:
+
+~~~sh
+curl -fLsS https://raw.githubusercontent.com/tinxai/pageguide_terminal/main/install.sh \
+  -o /tmp/pageguide-install.sh
+sh /tmp/pageguide-install.sh
+~~~
+
+The unauthenticated raw URL does **not** work while the repository is private.
+These bootstrap commands track main; for a reproducible installation, clone and
+check out a reviewed commit before running install.sh.
+
+### What the installer changes
+
+- Copies the self-contained skill to ~/.agents/skills/pageguide.
+- Installs the pageguide launcher in ~/.local/bin.
+- Does not change Codex configuration or your shell startup files.
+- Updates an existing installer-managed copy; refuses to replace unrelated files.
+- Does not modify your existing Claude Code plugin.
+
+If pageguide is not found in your shell:
+
+~~~sh
+export PATH="$HOME/.local/bin:$PATH"
+pageguide --version
+~~~
+
+Add that export to your shell configuration if you want it to persist.
+Custom destinations:
+
+~~~sh
+sh install.sh --skill-dir "$HOME/.codex/skills/pageguide" --bin-dir "$HOME/bin"
+~~~
+
+The default uses the user skill location documented in
+[Codex skill discovery](https://developers.openai.com/codex/skills/).
+In Codex, select PageGuide through /skills or type $pageguide.
+If it does not appear, restart Codex.
+
+## Use it in Codex
+
+~~~text
+$pageguide find why the command failed in ./build.log
+
+$pageguide explain the jargon in your last answer, with examples
+
+$pageguide walk me through ./src/agent.ts with numbered callouts
+~~~
+
+Codex reads the source, writes contextual annotations, validates the quoted
+evidence, and generates an HTML report. The skill also tells it to give a useful
+answer directly in the conversation.
+
+**Compatibility:** the original Claude plugin registers /pageguide and uses
+Claude-specific UI pane APIs. Those APIs do not run inside Codex. This version
+uses a Codex skill, terminal output, and a local browser report. It does not
+patch Codex's terminal UI or register a new native slash command. The original
+plugin's code-callout fields (start_line, end_line, label, note) are accepted.
+The original PNG image pane is not included in this first Codex version.
+
+## Try the included example
+
+From a clone of this repository:
+
+~~~sh
+pageguide guide examples/terminal.log --annotations examples/annotations.json
+
+pageguide view examples/terminal.log \
+  --annotations examples/annotations.json \
+  --title "Understand a retry" \
+  -o /tmp/pageguide-demo.html --open
+~~~
+
+Or run the helper without installing:
+
+~~~sh
+python3 skills/pageguide/scripts/pageguide.py view examples/terminal.log \
+  --annotations examples/annotations.json -o /tmp/pageguide-demo.html --open
+~~~
+
+The report shows the source on the left and colored explanation cards on the
+right. Click a card to highlight its lines. Use the Jargon tab to find definitions
+and jump to their occurrences. Search with /, then Enter or Shift+Enter to move
+through matching lines. Esc clears search. On narrow screens the panels stack.
+
+On a remote/headless host, omit --open and download the HTML file to open locally.
+There is no server or port to expose.
+
+## Find information in terminal output
+
+~~~sh
+pageguide find "error" build.log -C 3
+pageguide find "rate limit" examples/terminal.log --json
+some-command 2>&1 | pageguide find "warning" -
+~~~
+
+Search is literal and case-insensitive by default. --case-sensitive changes
+that. Exit status: 0 if found, 1 if no matches, 2 for an input error.
+Use Codex for semantic questions such as “which line explains the failure?”;
+the command-line search does not call a model.
+
+To retain output from a new command:
+
+~~~sh
+pageguide capture -o build.log -- npm run build
+pageguide view build.log -o build.html --open
+~~~
+
+Capture runs the supplied command directly, merges stdout and stderr, streams
+output, and returns the child's exit code. It refuses to overwrite an existing
+log. For shell syntax, explicitly invoke your shell, for example:
+pageguide capture -o run.log -- sh -c 'printf "hello\n"'.
+
+Capture uses pipes, not a PTY. Interactive apps, full-screen TUIs, shell aliases,
+and buffering behavior may differ. It cannot read terminal output from before
+capture started. For existing output, save or paste it into a text file.
+
+## Understand jargon
+
+~~~sh
+pageguide explain MCP
+pageguide explain backoff --source examples/terminal.log
+~~~
+
+The CLI uses a bundled glossary, labels definitions as general, and reports
+unknown terms rather than inventing a definition. For nuanced, domain-specific,
+or contextual meanings, ask $pageguide in Codex. It can write jargon callouts
+next to the exact source phrase.
+
+## Write your own annotations
+
+Annotations are a JSON array (or an object with an annotations array):
+
+~~~json
+[
+  {
+    "start_line": 3,
+    "end_line": 4,
+    "label": "Why it retried",
+    "note": "The service hit a request limit. Backoff means waiting before trying again.",
+    "quote": "rate limit",
+    "kind": "jargon"
+  }
+]
+~~~
+
+- Line numbers are one-based; end_line is inclusive and defaults to start_line.
+- kind is explanation (default), evidence, or jargon.
+- quote is optional for compatibility. The Codex skill includes it in new notes.
+- Out-of-range lines and quotes absent from the cited range are rejected.
+- Quote validation proves a phrase exists, not that the explanation is correct.
+- Line references refer to the normalized snapshot: ANSI escapes are stripped,
+  CRLF becomes LF, and standalone carriage returns become newlines.
+- The HTML embeds a SHA-256 hash of that normalized snapshot, not a live file link.
+- Overlapping callouts remain individually selectable.
+- Inputs are limited to 10 MiB. Select a smaller excerpt for larger logs.
+- Existing reports are preserved unless --force is supplied.
+
+Report files contain the source and notes. The viewer performs no network
+requests, but sharing the HTML shares its embedded contents. Source text is
+inserted as text, not executable HTML.
+
+## Update or uninstall
+
+Update the clone, then rerun the installer:
+
+~~~sh
+git pull --ff-only
+sh install.sh
+~~~
+
+To uninstall the default installation, remove only these PageGuide-owned paths:
+
+~~~sh
+rm -r "$HOME/.agents/skills/pageguide"
+rm "$HOME/.local/bin/pageguide"
+~~~
+
+Use your custom paths instead if you changed the installation destinations.
+Generated reports and logs are not removed.
+
+## Development and tests
+
+~~~sh
+python3 -m unittest discover -s tests -p 'test_*.py' -v
+sh -n install.sh
+
+# Optional real-browser integration checks:
+python3 -m pip install playwright==1.51.0
+python3 -m playwright install chromium
+python3 tests/browser_check.py
+~~~
+
+GitHub Actions runs the Python suite on Linux (3.9 and 3.13) and macOS (3.13),
+plus Chromium checks for search, clickable notes, glossary navigation,
+mobile layout, script-injection resistance, and offline behavior.
+
+Layout: skills/pageguide contains the portable skill, helper, and viewer assets;
+install.py installs it; examples contains a small annotated terminal session;
+tests contains CLI and browser checks.
+
+## Motivation
+
+[PageGuide](https://pageguide.github.io/) makes answers verifiable by locating
+their supporting evidence. This project brings that idea to saved terminal
+output and assistant explanations: show the exact lines, explain unfamiliar
+words beside them, and keep context available.
