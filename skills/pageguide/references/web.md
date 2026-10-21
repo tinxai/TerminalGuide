@@ -114,13 +114,20 @@ image when regenerating citations:
 python3 SKILL_DIR/scripts/pageguide.py cite RUN/FINAL.txt --annotations NOTES.json --screenshot RUN/FINAL.png --source-url https://example.com/cart --json
 ```
 
-In the evidence pane, the default Image view fits the screenshot without
-stretching it. **i** toggles the image and combined image/text views; a short pane
-keeps the image large. **+/-** zoom, arrows pan the zoomed image, **0** fits it,
-**t** shows text, **o** compares original/annotated images, and **Tab** cycles views. **q/Escape** closes. Images use Kitty
-graphics and require a compatible outer terminal such as Ghostty or Kitty with
-Herdr graphics enabled. A text-only terminal can use **t** or launch the helper
-with `PAGEGUIDE_IMAGES=off`; a browser is never opened as a fallback. PNGs are
+Website citations use a dedicated **Web Evidence** workspace. The screenshot
+stays visible while summary, text, or help opens in a side panel (a bottom drawer
+in narrow panes). **V Image** restores the full canvas and resets zoom. **D**
+toggles details; **T/S** selects text/summary in that panel. **Tab** moves focus,
+never cycles away from the screenshot. **+/-** zoom; arrows or the mouse wheel
+pan the image, or scroll details when focused there. **0** fits the image,
+**O** compares original/annotated images, and **Q/Escape** closes. Clicking the
+screenshot has no navigation action. Do not describe the code viewer's review,
+source-mode, or view-cycle shortcuts as web controls.
+
+Images use Kitty graphics and require a compatible outer terminal such as
+Ghostty or Kitty with Herdr graphics enabled. A text-only terminal can use **T**
+or launch the helper with `PAGEGUIDE_IMAGES=off`; no browser opens as a fallback.
+PNGs are
 embedded, size-limited, and hash-checked on load. Legacy text citations remain
 readable but must be regenerated with a screenshot to gain an image.
 

@@ -103,7 +103,8 @@ class ImageTests(unittest.TestCase):
         self.assertGreater(viewer.draw.call_args.kwargs['pan_x'], 0.5)
         viewer.close.assert_called_once()
         self.assertTrue(any('Bananas: quantity 2' in c.args[2] for c in screen.addnstr.call_args_list))
-        with patch.object(images, 'KittyImage') as graphic, patch.object(integration, '_view_terminal', side_effect=RuntimeError('test')):
+        import web_evidence
+        with patch.object(images, 'KittyImage') as graphic, patch.object(web_evidence, 'run_terminal', side_effect=RuntimeError('test')):
             with self.assertRaises(RuntimeError): integration.view_terminal(doc, 0)
             graphic.return_value.close.assert_called_once()
 
@@ -128,8 +129,8 @@ class ImageTests(unittest.TestCase):
         screen.getch.side_effect = [ord('q')]
         with patch.object(images, 'KittyImage') as graphic, patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False):
             integration.view_terminal(doc, 0)
-        self.assertEqual(graphic.return_value.draw.call_args.args[2], 8)
-        self.assertTrue(any('[Image]' in call.args[2] for call in screen.addnstr.call_args_list))
+        self.assertGreaterEqual(graphic.return_value.draw.call_args.args[2], 8)
+        self.assertTrue(any('[V Image]' in call.args[2] for call in screen.addnstr.call_args_list))
 
     def test_cite_cli_embeds_screenshot(self):
         notes = self.root / 'notes.json'; notes.write_text(json.dumps(self.doc['annotations']))
@@ -174,8 +175,18 @@ class ImageTests(unittest.TestCase):
             while b'a=p,i=' not in output and time.monotonic() < deadline:
                 if select.select([master], [], [], 0.1)[0]: output += os.read(master, 65536)
             self.assertIn(b'a=t,f=100,t=d', output)
-            self.assertIn(b'[Image]', output)
-            os.write(master, b'tq')
+            self.assertIn(b'WEB EVIDENCE', output)
+            os.write(master, b'rabc')  # Former code shortcuts must not hide web evidence.
+            while output.count(b'a=p,i=') < 5 and time.monotonic() < deadline:
+                if select.select([master], [], [], 0.1)[0]: output += os.read(master, 65536)
+            self.assertGreaterEqual(output.count(b'a=p,i='), 5)
+            self.assertNotIn(b'a=d,d=i,i=', output)
+            os.write(master, b't')
+            while b'Bananas: quantity 2' not in output and time.monotonic() < deadline:
+                if select.select([master], [], [], 0.1)[0]: output += os.read(master, 65536)
+            self.assertIn(b'Bananas: quantity 2', output)
+            self.assertNotIn(b'a=d,d=I,i=', output)  # Image data is kept until close.
+            os.write(master, b'q')
             while time.monotonic() < deadline:
                 if select.select([master], [], [], 0.1)[0]:
                     try: output += os.read(master, 65536)
