@@ -73,11 +73,35 @@ LLM planner. Codex supplies reasoning and adapts using session mode.
 
 ## Evidence and scope
 
-Return the local evidence citation URLs next to findings, as in the terminal
-workflow; include the real website link too. The evidence pane displays captured
-text. Screenshots remain PNG artifacts with paths in `trajectory.json`; the
-terminal dashboard does not render those images. Reuse the regular annotation
-workflow on captured `.txt` files for richer contextual explanations.
+Return a concise result summary with local evidence citation URLs beside the
+findings; include the real website link too. Each web citation now embeds its
+screenshot with the captured text. Ctrl-click opens both inside the evidence
+pane. Screenshots remain available as PNG artifacts too, but the pane does not
+need the original files or a running browser. No second image link is required.
+
+For task completion, inspect the final page and its screenshot, then cite the
+specific result: for example, the cart row with the item name and quantity 2.
+A before-click image or a recommendation card does not prove that an item is in
+the cart. If the action is blocked or only partially completed, say so and cite
+the observed state. Do not claim to have added the example bananas unless the
+actual cart evidence shows them.
+
+For contextual notes, create annotations against the saved text and retain the
+image when regenerating citations:
+
+```
+python3 SKILL_DIR/scripts/pageguide.py cite RUN/FINAL.txt --annotations NOTES.json --screenshot RUN/FINAL.png --source-url https://example.com/cart --json
+```
+
+In the evidence pane, the default Image view fits the screenshot without
+stretching it. **i** toggles the image and combined image/text views; a short pane
+keeps the image large. **+/-** zoom, arrows pan the zoomed image, **0** fits it,
+**t** shows text, and **Tab** cycles views. **q/Escape** closes. Images use Kitty
+graphics and require a compatible outer terminal such as Ghostty or Kitty with
+Herdr graphics enabled. A text-only terminal can use **t** or launch the helper
+with `PAGEGUIDE_IMAGES=off`; a browser is never opened as a fallback. PNGs are
+embedded, size-limited, and hash-checked on load. Legacy text citations remain
+readable but must be regenerated with a screenshot to gain an image.
 
 Browser sessions use a fresh isolated context, without importing the user's
 cookies or browser profile. Browser state lasts until close; sessions do not
