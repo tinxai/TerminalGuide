@@ -136,7 +136,9 @@ def run_web(screen,doc,state,graphics):
     try: curses.curs_set(0)
     except curses.error: pass
     screen.keypad(True)
-    screen.timeout(250)
+    # Input and terminal resize trigger redraws. An idle timer needlessly
+    # repainted the canvas and could erase the host terminal's image.
+    screen.timeout(-1)
     try: curses.mousemask(curses.ALL_MOUSE_EVENTS)
     except curses.error: pass
     previous=None
@@ -188,11 +190,10 @@ def run_web(screen,doc,state,graphics):
         old_image=previous[0] if previous and (not desired or previous[0] is not current) else None
         screen.refresh()
         if desired:
-            # Reassert placement after every redraw, without deleting it on each
-            # keypress. Data stays uploaded and unknown input cannot hide it.
+            # Refresh the image placement after curses paints the UI. The PNG
+            # stays uploaded; a new placement ID forces multiplexer replay.
             current.draw(*area,zoom=state.zoom,pan_x=state.pan_x,pan_y=state.pan_y)
-        # A placement update moves the same image atomically. On comparison,
-        # place the next image before hiding the old one to avoid a blank frame.
+        # On comparison, place the next image before hiding the old one.
         if old_image: old_image.hide()
         previous=desired
         key=screen.getch()

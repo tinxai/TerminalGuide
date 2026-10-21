@@ -108,6 +108,22 @@ class ImageTests(unittest.TestCase):
             with self.assertRaises(RuntimeError): integration.view_terminal(doc, 0)
             graphic.return_value.close.assert_called_once()
 
+    def test_redraw_replaces_cached_placement_without_reupload(self):
+        stream = io.BytesIO()
+        viewer = images.KittyImage(images.read_screenshot(self.image), stream)
+        # Identical redraws must still reach a multiplexer's placement cache.
+        for _ in range(3): viewer.draw(5, 0, 20, 100)
+        frames = re.findall(rb'\x1b_G([^;]*);(.*?)\x1b\\', stream.getvalue(), re.S)
+        placements = [dict(item.split(b'=', 1) for item in control.split(b','))
+                      for control, _ in frames if control.startswith(b'a=p,')]
+        self.assertEqual([p[b'p'] for p in placements], [b'1', b'2', b'3'])
+        self.assertEqual(sum(control.startswith(b'a=t,') for control, _ in frames), 1)
+        deletes = [control for control, _ in frames if control.startswith(b'a=d,')]
+        self.assertEqual(len(deletes), 2)
+        self.assertIn(b'p=1,', deletes[0]); self.assertIn(b'p=2,', deletes[1])
+        self.assertTrue(all(b'd=i,' in control for control in deletes))
+        viewer.close()
+
     def test_image_fits_terminal_cells_without_wide_strip(self):
         for rows, cols, cells in [(8, 90, (8, 16)), (24, 90, (10, 20)), (15, 40, (12, 24))]:
             for width, height in [(1280, 900), (900, 1280), (2000, 200), (200, 2000)]:
@@ -180,7 +196,7 @@ class ImageTests(unittest.TestCase):
             while output.count(b'a=p,i=') < 5 and time.monotonic() < deadline:
                 if select.select([master], [], [], 0.1)[0]: output += os.read(master, 65536)
             self.assertGreaterEqual(output.count(b'a=p,i='), 5)
-            self.assertNotIn(b'a=d,d=i,i=', output)
+            self.assertIn(b'a=d,d=i,i=', output)  # Replace placements, keep PNG data.
             os.write(master, b't')
             while b'Bananas: quantity 2' not in output and time.monotonic() < deadline:
                 if select.select([master], [], [], 0.1)[0]: output += os.read(master, 65536)

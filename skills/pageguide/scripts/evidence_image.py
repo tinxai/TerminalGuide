@@ -99,6 +99,7 @@ class KittyImage:
         self.identifier = int(uuid.uuid4().hex[:7], 16) or 1
         self.uploaded = False
         self.visible = False
+        self.placement = 0
 
     def command(self, controls, payload=b''):
         self.stream.write(b'\x1b_G' + controls.encode('ascii') + b';' + payload + b'\x1b\\')
@@ -127,7 +128,14 @@ class KittyImage:
         col += (cols - fit_cols) // 2
         # Save/restore cursor around the placement so curses retains ownership.
         self.stream.write(f'\x1b7\x1b[{row + 1};{col + 1}H'.encode('ascii'))
-        self.command(f'a=p,i={self.identifier},p=1,q=2,C=1,x={crop_x},y={crop_y},w={crop_w},h={crop_h},c={fit_cols},r={fit_rows}')
+        # Multiplexers cache placement IDs. Reusing an unchanged ID after a
+        # curses repaint can leave the outer terminal blank: the multiplexer
+        # thinks that placement is still displayed and suppresses its replay.
+        # Replace our placement with a fresh ID while retaining the PNG data.
+        if self.visible:
+            self.command(f'a=d,d=i,i={self.identifier},p={self.placement},q=2')
+        self.placement += 1
+        self.command(f'a=p,i={self.identifier},p={self.placement},q=2,C=1,x={crop_x},y={crop_y},w={crop_w},h={crop_h},c={fit_cols},r={fit_rows}')
         self.stream.write(b'\x1b8')
         self.stream.flush()
         self.visible = True
