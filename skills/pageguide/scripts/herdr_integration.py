@@ -132,6 +132,7 @@ def plain_excerpt(doc, index):
 
 
 def view_terminal(doc, index):
+    """Browse one immutable snapshot; review marks last for this pane only."""
     import curses
     def run(screen):
         nonlocal index
@@ -140,67 +141,137 @@ def view_terminal(doc, index):
         except curses.error:
             pass
         screen.keypad(True)
+        try:
+            curses.mousemask(curses.ALL_MOUSE_EVENTS)
+        except curses.error:
+            pass
+        colors = {}
+        if curses.has_colors():
+            try:
+                curses.start_color()
+                curses.use_default_colors()
+                for pair, color in enumerate((curses.COLOR_CYAN, curses.COLOR_GREEN, curses.COLOR_YELLOW), 1):
+                    curses.init_pair(pair, color, -1)
+                    colors[pair] = curses.color_pair(pair)
+            except curses.error:
+                pass
+        marks = ['unread'] * len(doc['annotations'])
         top, left, query, status = max(0, doc['annotations'][index]['start_line'] - 3), 0, '', ''
-        def put(y, x, text, attr=0):
+        mode, note_top, compact_list = 'source', 0, False
+        def put(y, x, text, attr=0, width=None):
             h, w = screen.getmaxyx()
             if 0 <= y < h and 0 <= x < w - 1:
                 try:
-                    screen.addnstr(y, x, text, w - x - 1, attr)
+                    screen.addnstr(y, x, text, min(w - x - 1, width if width is not None else w), attr)
                 except curses.error:
                     pass
+        def select(i):
+            nonlocal index, top, left, note_top, compact_list
+            index = i % len(doc['annotations'])
+            top, left, note_top = max(0, doc['annotations'][index]['start_line'] - 3), 0, 0
+            compact_list = False
         while True:
             screen.erase()
             h, w = screen.getmaxyx()
-            if h < 9 or w < 30:
-                put(0, 0, 'Resize for evidence; q to close')
+            if h < 12 or w < 40:
+                put(0, 0, 'Resize to 40x12; q/Esc to close')
                 screen.refresh()
                 if screen.getch() in (ord('q'), 27):
                     return
                 continue
             a = doc['annotations'][index]
-            put(0, 0, f"PAGEGUIDE  [{index + 1}/{len(doc['annotations'])}] {a['label']}", curses.A_BOLD)
+            put(0, 0, f"PAGEGUIDE  [{index + 1}/{len(marks)}] {a['label']}", curses.A_BOLD | colors.get(1, 0))
             put(1, 0, f"{doc['path']}  L{a['start_line']}-{a['end_line']}")
-            put(2, 0, f"Saved {doc['captured_at']}  |  snapshot {doc['sha256'][:12]}", curses.A_DIM)
-            note_lines = textwrap.wrap(a['note'], max(1, w - 2)) or ['']
-            note_limit = min(6, max(1, h // 4))
-            for i, line in enumerate(note_lines[:note_limit]):
-                if i == note_limit - 1 and len(note_lines) > note_limit:
-                    line = line[:max(1, w - 6)] + ' ...'
-                put(3 + i, 0, line)
-            start_row = 4 + min(note_limit, len(note_lines))
-            visible = max(1, h - start_row - 2)
-            top = min(max(0, top), max(0, len(doc['lines']) - visible))
-            for y, n in enumerate(range(top, min(len(doc['lines']), top + visible)), start_row):
-                cited = a['start_line'] <= n + 1 <= a['end_line']
-                prefix = f"{'>' if cited else ' '} {n + 1:>5} | "
-                text = doc['lines'][n].expandtabs(4)[left:]
-                put(y, 0, prefix + text, curses.A_BOLD if cited else curses.A_NORMAL)
-                if query:
-                    pos = text.lower().find(query.lower())
-                    if pos >= 0:
-                        put(y, len(prefix) + pos, text[pos:pos + len(query)], curses.A_REVERSE)
-            put(h - 2, 0, status or 'Saved evidence; > marks cited lines. Source file is not re-read.', curses.A_DIM)
-            put(h - 1, 0, 'q/Esc close | arrows scroll | n/p citation | e evidence | / find', curses.A_REVERSE)
+            put(2, 0, f"Unread {marks.count('unread')} | Reviewed {marks.count('reviewed')} | Flagged {marks.count('flagged')}  (marks last until close)")
+            wide = w >= 100
+            sidebar = min(36, w // 3) if wide else 0
+            show_list = wide or compact_list
+            list_width = sidebar - 1 if wide else w - 1
+            list_start = max(0, index - max(0, (h - 7) // 2))
+            list_rows = {}
+            if show_list:
+                put(4, 0, 'CITATIONS  . unread  x reviewed  ! flagged', curses.A_BOLD, list_width)
+                for row, i in enumerate(range(list_start, min(len(marks), list_start + h - 7)), 5):
+                    item = doc['annotations'][i]
+                    symbol = {'unread': '.', 'reviewed': 'x', 'flagged': '!'}[marks[i]]
+                    attr = colors.get({'unread': 1, 'reviewed': 2, 'flagged': 3}[marks[i]], 0)
+                    if i == index: attr |= curses.A_REVERSE
+                    put(row, 0, f"{symbol} {i + 1}. {item['label']}", attr, list_width)
+                    list_rows[row] = i
+            x = sidebar + 1 if wide else 0
+            content_width = w - x - 1
+            visible = max(1, h - 10)
+            if wide or not compact_list:
+                put(4, x, '[Source]  Explanation' if mode == 'source' else 'Source  [Explanation]', curses.A_BOLD)
+                put(5, x, f"{a.get('kind', 'explanation')} | {marks[index]} | Tab switches view", colors.get(1, 0))
+                if mode == 'source':
+                    put(6, x, a['note'].replace('\n', ' ')[:max(1, content_width - 4)] + ' ...', curses.A_DIM)
+                    top = min(max(0, top), max(0, len(doc['lines']) - 1))
+                    for y, n in enumerate(range(top, min(len(doc['lines']), top + visible)), 8):
+                        cited = a['start_line'] <= n + 1 <= a['end_line']
+                        prefix = f"{'>' if cited else ' '} {n + 1:>5} | "
+                        text = doc['lines'][n].expandtabs(4)[left:]
+                        put(y, x, prefix + text, (curses.A_BOLD | colors.get(1, 0)) if cited else 0)
+                        if query:
+                            pos = text.lower().find(query.lower())
+                            if pos >= 0:
+                                put(y, x + len(prefix) + pos, text[pos:pos + len(query)], curses.A_REVERSE)
+                else:
+                    paragraphs = [a['note'], '', 'Exact quote:', a.get('quote') or '(No quote recorded)', '',
+                                  f"Saved {doc['captured_at']}", f"Snapshot SHA256: {doc['sha256']}",
+                                  'Review marks are your reading progress, not a correctness verdict.']
+                    lines = []
+                    for paragraph in paragraphs:
+                        lines.extend(textwrap.wrap(paragraph, max(1, content_width)) or [''])
+                    note_top = min(max(0, note_top), max(0, len(lines) - visible))
+                    for y, line in enumerate(lines[note_top:note_top + visible], 8):
+                        put(y, x, line)
+            put(h - 2, 0, status or 'n/p citation | r reviewed | f flag | c list | Tab view | / search | ]/[ match', curses.A_DIM)
+            put(h - 1, 0, 'q/Esc close | arrows scroll | e evidence | mouse: select citation / scroll', curses.A_REVERSE)
             screen.refresh()
             key = screen.getch()
             status = ''
-            if key in (ord('q'), 27):
-                return
-            if key in (curses.KEY_DOWN, ord('j')): top += 1
-            elif key in (curses.KEY_UP, ord('k')): top -= 1
-            elif key in (curses.KEY_NPAGE, ord(' ')): top += visible
-            elif key == curses.KEY_PPAGE: top -= visible
+            if key in (ord('q'), 27): return
+            delta = 0
+            if key == curses.KEY_MOUSE:
+                try:
+                    _, mx, my, _, buttons = curses.getmouse()
+                    if buttons & (curses.BUTTON1_CLICKED | curses.BUTTON1_PRESSED):
+                        if show_list and mx < list_width and my in list_rows:
+                            select(list_rows[my])
+                        elif my == 4 and mx >= x:
+                            mode = 'explanation' if mode == 'source' else 'source'
+                    elif buttons & getattr(curses, 'BUTTON4_PRESSED', 0): delta = -3
+                    elif buttons & getattr(curses, 'BUTTON5_PRESSED', 0): delta = 3
+                except curses.error:
+                    pass
+            elif key in (curses.KEY_DOWN, ord('j')): delta = 1
+            elif key in (curses.KEY_UP, ord('k')): delta = -1
+            elif key in (curses.KEY_NPAGE, ord(' ')): delta = visible
+            elif key == curses.KEY_PPAGE: delta = -visible
             elif key == curses.KEY_RIGHT: left += 8
             elif key == curses.KEY_LEFT: left = max(0, left - 8)
-            elif key in (ord('n'), ord('p')):
-                index = (index + (1 if key == ord('n') else -1)) % len(doc['annotations'])
-                top, left = max(0, doc['annotations'][index]['start_line'] - 3), 0
+            elif key in (ord('n'), ord('p')): select(index + (1 if key == ord('n') else -1))
+            elif key == ord('r'): marks[index] = 'unread' if marks[index] == 'reviewed' else 'reviewed'
+            elif key == ord('f'): marks[index] = 'unread' if marks[index] == 'flagged' else 'flagged'
+            elif key == ord('c'): compact_list = not compact_list
+            elif key == 9: mode = 'explanation' if mode == 'source' else 'source'
             elif key == ord('e'):
-                top, left = max(0, a['start_line'] - 3), 0
+                top, left, mode, compact_list = max(0, a['start_line'] - 3), 0, 'source', False
+            elif key in (ord(']'), ord('[')):
+                matches = [i for i, line in enumerate(doc['lines']) if query and query.lower() in line.lower()]
+                if matches:
+                    candidates = [i for i in matches if i > top] if key == ord(']') else [i for i in matches if i < top]
+                    top = (candidates[0] if candidates else matches[0]) if key == ord(']') else (candidates[-1] if candidates else matches[-1])
+                    mode, compact_list, left = 'source', False, 0
+                status = f'{len(matches)} matching lines' if query else 'Use / to search first'
             elif key == ord('/'):
                 value = ''
                 while True:
-                    screen.move(h - 2, 0); screen.clrtoeol(); put(h - 2, 0, 'Find: ' + value); screen.refresh()
+                    screen.move(h - 2, 0)
+                    screen.clrtoeol()
+                    put(h - 2, 0, 'Find source: ' + value)
+                    screen.refresh()
                     char = screen.get_wch()
                     if char in ('\n', '\r', curses.KEY_ENTER): break
                     if char == '\x1b': value = ''; break
@@ -209,7 +280,12 @@ def view_terminal(doc, index):
                 query = value
                 matches = [i for i, line in enumerate(doc['lines']) if query and query.lower() in line.lower()]
                 if matches: top, left = matches[0], 0
+                mode, compact_list = 'source', False
                 status = f'{len(matches)} matching lines' if query else 'Search cleared'
+            if delta:
+                if compact_list and not wide: select(index + delta); compact_list = True
+                elif mode == 'source': top += delta
+                else: note_top += delta
     curses.wrapper(run)
 
 

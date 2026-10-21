@@ -32,6 +32,24 @@ Use **n/p** for next/previous callout, arrows or Page Up/Down to scroll,
 **/** to search, and **e** to return to the cited evidence. Cited lines are
 bold and marked with `>`; left/right scroll long lines horizontally.
 
+### Interactive evidence dashboard
+
+The evidence pane combines a citation overview with source and explanation
+views, inspired by the overview and detail interactions in
+[ParallelPilot](https://arxiv.org/abs/2609.33113). It browses the citations in
+one saved snapshot; it does not monitor live agents or infer task status.
+
+- **Select evidence:** click a sidebar row or use **n/p**. The sidebar appears
+  at 100 columns or wider; in narrower panes, **c** toggles the citation list.
+- **Read the explanation:** **Tab** switches between source and the full,
+  scrollable explanation with exact quote and snapshot metadata.
+- **Track your review:** **r** toggles reviewed, **f** toggles flagged. Counts
+  update at the top. Marks last only until the pane closes and represent your
+  reading progress, not a correctness verdict. The saved evidence stays unchanged.
+- **Find text:** **/** searches source; **] / [** move between matching lines.
+- **Navigate:** arrows/Page Up/Page Down scroll; **e** returns to cited source;
+  **q/Esc** closes. Mouse scrolling is available when the terminal forwards it.
+
 In Codex, use the same skill invocation:
 
 ~~~text
