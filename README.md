@@ -145,6 +145,20 @@ right. Click a card to highlight its lines. Use the Jargon tab to find definitio
 and jump to their occurrences. Search with /, then Enter or Shift+Enter to move
 through matching lines. Esc clears search. On narrow screens the panels stack.
 
+**Preview evidence without losing your place:** hover over a numbered
+“Preview evidence” citation to see the saved source excerpt, line numbers,
+highlighted quote, and two nearby context lines on each side. The preview uses
+the report's embedded snapshot, so later edits to the original file do not change
+its evidence. It is a text snapshot, not a screenshot of the terminal.
+
+Click or tap a citation to keep its preview open. Choose **Jump to source** to
+highlight the full range. Keyboard users can Tab to a citation, press Enter to
+keep it open, or press Down Arrow to enter its controls. Escape, the close button,
+or a click outside dismisses it. Large ranges show at most 100 preview lines;
+the full source remains available. These previews work inside PageGuide HTML
+reports, not on native file links in the coding agent's chat UI. Regenerate old
+reports with the updated renderer to get this feature.
+
 On a remote/headless host, omit --open and download the HTML file to open locally.
 There is no server or port to expose.
 
@@ -251,6 +265,7 @@ sh -n install.sh
 python3 -m pip install playwright==1.51.0
 python3 -m playwright install chromium
 python3 tests/browser_check.py
+python3 tests/preview_check.py
 ~~~
 
 GitHub Actions runs the Python suite on Linux (3.9 and 3.13) and macOS (3.13),
