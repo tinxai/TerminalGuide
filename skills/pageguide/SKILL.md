@@ -1,6 +1,6 @@
 ---
 name: pageguide
-description: Find evidence in terminal logs, explain jargon in assistant responses, and create numbered, color-coded code walkthroughs with exact source references. Use for PageGuide requests or requests for an annotated explanation of terminal output or code.
+description: Find evidence in terminal logs, explain jargon in assistant responses, and create numbered, color-coded code walkthroughs with exact source references. Use for PageGuide requests, annotated code or log explanations, and website FIND or GUIDE tasks with Playwright.
 ---
 
 # PageGuide
@@ -8,6 +8,13 @@ description: Find evidence in terminal logs, explain jargon in assistant respons
 Help the user locate evidence and understand unfamiliar language while keeping
 the original text visible. Use the bundled Python tool for deterministic search
 and rendering; use your own reasoning for contextual explanations.
+
+## Websites
+
+For website lookup or automatic browser task completion, read
+[references/web.md](references/web.md). Use Playwright to inspect, act, and
+capture evidence; choose and verify actions from the user’s task. The existing
+terminal workflow below also works on saved webpage text.
 
 ## Inputs and routing
 
