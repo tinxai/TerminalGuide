@@ -137,8 +137,15 @@ def plain_excerpt(doc, index):
 
 def view_terminal(doc, index):
     import curses
+    import termios
+    import tty
+    input_fd = sys.stdin.fileno()
+    input_mode = termios.tcgetattr(input_fd)
     def run(screen):
         nonlocal index
+        # Some PTY launchers do not provide a controlling TTY, so curses can
+        # leave stdin in canonical mode. Ensure single-key commands are read.
+        tty.setcbreak(input_fd)
         try:
             curses.curs_set(0)
         except curses.error:
@@ -214,7 +221,29 @@ def view_terminal(doc, index):
                 matches = [i for i, line in enumerate(doc['lines']) if query and query.lower() in line.lower()]
                 if matches: top, left = matches[0], 0
                 status = f'{len(matches)} matching lines' if query else 'Search cleared'
-    curses.wrapper(run)
+    try:
+        os.tcgetpgrp(input_fd)
+        has_controlling_tty = True
+    except OSError:
+        has_controlling_tty = False
+    if has_controlling_tty:
+        curses.wrapper(run)
+    else:
+        # On macOS, curses.wrapper() blocks in nocbreak()/endwin() while
+        # tearing down a non-controlling PTY if its parent is waiting without
+        # draining output. Restore the terminal immediately instead.
+        screen = curses.initscr()
+        try:
+            curses.noecho()
+            curses.cbreak()
+            screen.keypad(True)
+            run(screen)
+        finally:
+            termios.tcsetattr(input_fd, termios.TCSANOW, input_mode)
+            reset = b''.join(value for value in (curses.tigetstr('sgr0'),
+                              curses.tigetstr('cnorm'), curses.tigetstr('rmcup')) if value)
+            if reset:
+                os.write(sys.stdout.fileno(), reset)
 
 
 def main(argv=None):
