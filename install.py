@@ -4,6 +4,7 @@ import argparse
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import tempfile
 
@@ -28,7 +29,7 @@ def install(skill_dir, bin_dir):
     with tempfile.TemporaryDirectory(prefix=".pageguide-install-", dir=skill_dir.parent) as temp:
         stage = Path(temp) / "skill"
         shutil.copytree(SOURCE, stage, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-        (stage / MARKER).write_text("PageGuide 0.1.0\n", encoding="utf-8")
+        (stage / MARKER).write_text("PageGuide 0.2.0\n", encoding="utf-8")
         backup = Path(temp) / "previous"
         if skill_dir.exists():
             skill_dir.rename(backup)
@@ -56,6 +57,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--skill-dir", default=str(Path.home() / ".agents/skills/pageguide"))
     parser.add_argument("--bin-dir", default=str(Path.home() / ".local/bin"))
+    parser.add_argument("--herdr", action="store_true", help="Also register Ctrl-click evidence overlays in Herdr")
     args = parser.parse_args()
     try:
         skill, launcher = install(args.skill_dir, args.bin_dir)
@@ -65,6 +67,15 @@ def main():
     print(f"Installed skill: {skill}\nInstalled CLI: {launcher}")
     print('In Codex, use $pageguide or select it through /skills. Restart Codex if needed.')
     print(f"Ensure {launcher.parent} is on PATH. No shell startup files were changed.")
+    if args.herdr:
+        try:
+            result = subprocess.run([os.environ.get("HERDR_BIN_PATH", "herdr"), "plugin", "link", str(skill)])
+        except OSError as exc:
+            print(f"Skill installed, but Herdr registration failed: {exc}", file=sys.stderr)
+            return 1
+        if result.returncode:
+            print("Skill installed, but Herdr registration failed. Check herdr plugin link output.", file=sys.stderr)
+            return result.returncode
     return 0
 
 

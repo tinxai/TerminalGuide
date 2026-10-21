@@ -51,21 +51,41 @@ at SKILL_DIR/scripts/pageguide.py using Python 3.9+; do not assume the CLI is on
    Prefer a few useful callouts to a note on every line. Define unfamiliar words
    within the note rather than explaining jargon with more jargon.
 
-4. Render both useful terminal callouts and the visual report:
+4. Render useful terminal callouts:
    python3 SKILL_DIR/scripts/pageguide.py guide SOURCE --annotations NOTES.json
+
+   **Inside Herdr:** if HERDR_ENV=1, inspect `herdr plugin list`. When
+   `pageguide.evidence` is enabled, prefer native evidence citations:
+   python3 SKILL_DIR/scripts/pageguide.py cite SOURCE --annotations NOTES.json --json
+   Put the returned URLs in inline Markdown citations beside your explanation,
+   such as [1](RETURNED_URL). Preserve each URL exactly; its identifier refers to
+   a saved snapshot on this machine. Tell the user to **Ctrl-click** the citation
+   to open a terminal overlay and press q or Escape to close it. No HTML needs
+   to be opened. This is click activation, not hovering. In the overlay, n/p
+   selects another callout, arrows scroll, and / searches the saved source.
+
+   Do not open an overlay automatically while composing an answer. A click
+   supplies the host's pane context. For an explicitly requested direct open,
+   use scripts/herdr_integration.py open URL --target-pane PANE_ID. Verify the
+   intended pane through Herdr's live metadata; daemon-inherited HERDR_PANE_ID
+   can be stale. The target must already be focused. Never pick an unrelated
+   pane or change focus just to satisfy that check.
+
+   **Without the Herdr plugin, or if HTML is requested:** generate a report:
    python3 SKILL_DIR/scripts/pageguide.py view SOURCE --annotations NOTES.json -o REPORT.html
    Use unique report names to preserve earlier work. Add --open only when opening
    a browser is appropriate in the user's environment. For remote/headless hosts,
    provide the file link for download/opening on their own machine.
 
-5. Answer briefly with the finding, exact source references, and a link to the
-   generated report. State which conclusions are uncertain. For jargon questions,
+5. Answer briefly with the finding and generated evidence citations (or a link
+   to the HTML report when that mode was used). State which conclusions are uncertain. For jargon questions,
    give the plain-language explanation directly too; the report supplements it.
 
-The report has a searchable source panel, clickable colored callouts, and a
+The optional HTML report has a searchable source panel, clickable colored callouts, and a
 built-in glossary. General glossary definitions are not contextual model answers.
-The terminal equivalent prints numbered excerpts with notes. A skill cannot use
-the Claude-specific pane API or register that host's /pageguide command in Codex.
+The Herdr integration opens an actual terminal overlay through a declared link
+handler. The skill itself does not patch Codex's UI or add a native /pageguide
+slash command. It cannot add hover handlers to the host's citations.
 
 ## Capture
 

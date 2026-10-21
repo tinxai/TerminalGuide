@@ -1,0 +1,24 @@
+id = "pageguide.evidence"
+name = "PageGuide Evidence"
+version = "0.2.0"
+min_herdr_version = "0.9.3"
+description = "Ctrl-click citations to inspect local evidence in a terminal overlay"
+platforms = ["linux", "macos"]
+
+[[actions]]
+id = "open-evidence"
+title = "Preview PageGuide evidence"
+contexts = ["pane"]
+command = ["python3", "scripts/herdr_integration.py", "handle"]
+
+[[panes]]
+id = "evidence"
+title = "PageGuide Evidence"
+placement = "overlay"
+command = ["python3", "scripts/herdr_integration.py", "show"]
+
+[[link_handlers]]
+id = "evidence-citation"
+title = "Preview saved evidence"
+pattern = '^https://pageguide\.invalid/evidence/[0-9a-f]{32}/[1-9][0-9]{0,5}$'
+action = "open-evidence"

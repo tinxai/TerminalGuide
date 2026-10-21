@@ -4,6 +4,79 @@
 PageGuide pairs source lines with numbered, colored explanations so you can
 check what an assistant means without losing the original context.
 
+**Using Codex inside Herdr? Ctrl-click a PageGuide citation to open its evidence
+in a terminal overlay in the same workspace. No browser or HTML file is needed.**
+The standalone HTML viewer remains available as an optional export.
+
+## Evidence previews inside Herdr
+
+Requires Herdr 0.9.3+, Python 3.9+, and Linux or macOS. From a clone:
+
+~~~sh
+sh install.sh --herdr
+export PATH="$HOME/.local/bin:$PATH"
+pageguide cite examples/terminal.log --annotations examples/annotations.json
+~~~
+
+The installer registers the `pageguide.evidence` plugin and its link handler.
+**Hold Ctrl and click a generated citation URL** (also Ctrl on macOS).
+Herdr intercepts the link and opens the saved source and explanation in an
+overlay. Press **q** or **Escape** to close it and return to your conversation.
+Use **n/p** for next/previous callout, arrows or Page Up/Down to scroll,
+**/** to search, and **e** to return to the cited evidence. Cited lines are
+bold and marked with `>`; left/right scroll long lines horizontally.
+
+In Codex, use the same skill invocation:
+
+~~~text
+$pageguide explain demo_tasks/app.py and demo_tasks/tasks.py
+~~~
+
+When the Herdr plugin is enabled, the skill now produces inline evidence
+citations by default. A citation can appear as `[1]` beside the explanation.
+This uses **Ctrl-click**, not hover; Herdr's plugin API exposes link activation,
+not arbitrary pointer-hover callbacks. It works in Herdr's terminal surface,
+not in every app that can display a Codex conversation.
+
+The `https://pageguide.invalid/evidence/...` URLs are local routing markers,
+not hosted pages. The plugin never fetches them. Without the enabled link
+handler, opening one in a browser will not work. Test registration with
+`herdr plugin list`. For an existing skill-only install, link the actual folder:
+
+~~~sh
+herdr plugin link "$HOME/.codex/skills/pageguide"
+~~~
+
+That folder must contain the updated `herdr-plugin.toml` and scripts. For a
+fresh install use `sh install.sh --herdr` instead. You can also register a
+checkout directly with `herdr plugin link /absolute/path/to/skills/pageguide`.
+Linked directories must remain on disk. To remove the integration without
+deleting snapshots: `herdr plugin unlink pageguide.evidence`.
+
+Snapshots store the normalized source, annotations, capture time, and source
+SHA-256 under `${XDG_STATE_HOME:-$HOME/.local/state}/pageguide/evidence`.
+They are local to this user and machine, written with owner-only permissions,
+and retained until you delete them. Keep the same XDG_STATE_HOME in the agent
+and Herdr server if you customize it. Source edits do not change old citations.
+The viewer checks the source hash and annotation ranges before opening.
+Do not share a citation as though it were a public URL: another machine will
+not have its snapshot. Generate an HTML export when you want a portable file.
+
+For troubleshooting or a terminal without Herdr, print an excerpt directly:
+
+~~~sh
+python3 skills/pageguide/scripts/herdr_integration.py show CITATION_URL --plain
+~~~
+
+For an explicitly requested direct open, focus the intended Herdr pane and run:
+
+~~~sh
+python3 skills/pageguide/scripts/herdr_integration.py open CITATION_URL --target-pane PANE_ID
+~~~
+
+The helper verifies the target is focused because Herdr overlays use the active
+pane. It does not trust daemon-inherited pane IDs or switch to another project.
+
 Inspired by [PageGuide's grounded web assistance](https://pageguide.github.io/)
 and adapted from the author's local Claude Code PageGuide pane.
 
@@ -14,13 +87,13 @@ and adapted from the author's local Claude Code PageGuide pane.
   interpret relevant evidence.
 - **Explain:** plain-language, contextual explanations written by Codex, plus
   a small offline glossary of common programming and AI terms.
-- **Guide:** numbered code callouts in the terminal and a standalone HTML report
+- **Guide:** numbered code callouts, native Herdr evidence overlays, and an optional HTML report
   with colored source regions, clickable notes, search, and a glossary.
 - **Capture:** explicitly run a command, save its combined output, and preserve
   its exit status.
 
 Runtime: Python **3.9+**, no pip packages, no API key, no background service.
-The generated viewer is an offline HTML file. Codex itself uses your normal
+The optional HTML viewer is an offline file. Codex itself uses your normal
 Codex account and model connection.
 
 ## Install in Codex
@@ -115,7 +188,7 @@ answer directly in the conversation.
 
 **Compatibility:** the original Claude plugin registers /pageguide and uses
 Claude-specific UI pane APIs. Those APIs do not run inside Codex. This version
-uses a Codex skill, terminal output, and a local browser report. It does not
+uses a Codex skill, a Herdr terminal plugin, and an optional browser report. It does not
 patch Codex's terminal UI or register a new native slash command. The original
 plugin's code-callout fields (start_line, end_line, label, note) are accepted.
 The original PNG image pane is not included in this first Codex version.
@@ -248,6 +321,8 @@ sh install.sh
 To uninstall the default installation, remove only these PageGuide-owned paths:
 
 ~~~sh
+# If the Herdr integration is installed:
+herdr plugin unlink pageguide.evidence
 rm -r "$HOME/.agents/skills/pageguide"
 rm "$HOME/.local/bin/pageguide"
 ~~~

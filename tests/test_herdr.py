@@ -1,0 +1,146 @@
+import importlib.util
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS = ROOT / 'skills/pageguide/scripts'
+sys.path.insert(0, str(SCRIPTS))
+import pageguide as pg
+import herdr_integration as integration
+
+
+class HerdrTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.env = patch.dict(os.environ, {'XDG_STATE_HOME': self.temp.name, 'HERDR_ENV': '1', 'HERDR_BIN_PATH': 'herdr'})
+        self.env.start()
+        self.addCleanup(self.env.stop)
+        self.source = Path(self.temp.name) / 'source.txt'
+        self.source.write_text('before\noriginal evidence\nafter\n', encoding='utf-8')
+        self.doc = pg.make_document(str(self.source))
+        self.doc['annotations'] = pg.validate_notes([dict(start_line=2, label='Evidence', note='Explanation', quote='original evidence')], self.doc['lines'])
+        self.url = integration.save_snapshot(self.doc)[0]['url']
+
+    def test_snapshot_survives_source_changes_and_has_private_permissions(self):
+        self.source.write_text('changed', encoding='utf-8')
+        doc, index = integration.load_snapshot(self.url)
+        self.assertIn('original evidence', integration.plain_excerpt(doc, index))
+        self.assertNotIn('changed', doc['source'])
+        snapshot = next(integration.storage_dir().glob('*.json'))
+        self.assertEqual(snapshot.stat().st_mode & 0o777, 0o600)
+
+    def test_url_rejects_paths_ports_query_and_other_hosts(self):
+        invalid = ['file:///etc/passwd', self.url + '?path=/etc/passwd', self.url + '#fragment',
+                   self.url.replace('pageguide.invalid', 'example.com'),
+                   self.url.replace('pageguide.invalid', 'pageguide.invalid:80'),
+                   self.url.replace('/1', '/0'), self.url.replace('/evidence/', '/evidence/../')]
+        for url in invalid:
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                integration.parse_url(url)
+
+    def test_missing_and_out_of_range_citations(self):
+        with self.assertRaisesRegex(ValueError, 'missing'):
+            integration.load_snapshot('https://pageguide.invalid/evidence/' + '0' * 32 + '/1')
+        with self.assertRaisesRegex(ValueError, 'outside'):
+            integration.load_snapshot(self.url[:-1] + '2')
+
+    def test_tampered_snapshot_and_symlink_rejected(self):
+        path = next(integration.storage_dir().glob('*.json'))
+        doc = json.loads(path.read_text())
+        doc['source'] = 'edited'
+        path.write_text(json.dumps(doc))
+        with self.assertRaisesRegex(ValueError, 'hash'):
+            integration.load_snapshot(self.url)
+        path.unlink()
+        path.symlink_to(self.source)
+        with self.assertRaisesRegex(ValueError, 'symbolic'):
+            integration.load_snapshot(self.url)
+
+    def test_open_verifies_focus_and_uses_argument_array(self):
+        state = subprocess.CompletedProcess([], 0, json.dumps({'result': {'pane': {'focused': True}}}), '')
+        opened = subprocess.CompletedProcess([], 0, '{"result":{"type":"plugin_pane_opened"}}', '')
+        with patch.object(integration.subprocess, 'run', side_effect=[state, opened]) as run:
+            integration.open_overlay(self.url, context={'focused_pane_id': 'w2:pR'})
+        self.assertEqual(run.call_args_list[0].args[0], ['herdr', 'pane', 'get', 'w2:pR'])
+        command = run.call_args_list[1].args[0]
+        self.assertIn('PAGEGUIDE_CITATION=' + self.url, command)
+        self.assertNotIn('--target-pane', command)  # Host forbids this for overlays.
+        self.assertNotIn('shell', run.call_args_list[1].kwargs)
+
+    def test_wrong_pane_and_outside_herdr_do_not_open(self):
+        state = subprocess.CompletedProcess([], 0, json.dumps({'result': {'pane': {'focused': False}}}), '')
+        with patch.object(integration.subprocess, 'run', return_value=state) as run:
+            with self.assertRaisesRegex(ValueError, 'Focus'):
+                integration.open_overlay(self.url, 'w2:pR')
+            self.assertEqual(run.call_count, 1)
+        with patch.dict(os.environ, {'HERDR_ENV': '0'}), patch.object(integration.subprocess, 'run') as run:
+            with self.assertRaisesRegex(ValueError, 'inside Herdr'):
+                integration.open_overlay(self.url, 'w2:pR')
+            run.assert_not_called()
+
+    def test_handle_passes_clicked_url_and_context(self):
+        context = {'clicked_url': self.url, 'focused_pane_id': 'w2:pR'}
+        with patch.dict(os.environ, {'HERDR_PLUGIN_CONTEXT_JSON': json.dumps(context)}), patch.object(integration, 'open_overlay') as opened:
+            integration.handle_link()
+            opened.assert_called_once_with(self.url, context=context)
+
+    def test_cite_and_plain_cli(self):
+        notes = Path(self.temp.name) / 'notes.json'
+        notes.write_text(json.dumps(self.doc['annotations']))
+        result = subprocess.run([sys.executable, str(SCRIPTS / 'pageguide.py'), 'cite', str(self.source), '--annotations', str(notes), '--json'], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        url = json.loads(result.stdout)[0]['url']
+        shown = subprocess.run([sys.executable, str(SCRIPTS / 'herdr_integration.py'), 'show', url, '--plain'], capture_output=True, text=True)
+        self.assertEqual(shown.returncode, 0, shown.stderr)
+        self.assertIn('original evidence', shown.stdout)
+
+    def test_installed_launcher_can_import_snapshot_helper(self):
+        skill, bin_dir = Path(self.temp.name) / 'skill', Path(self.temp.name) / 'bin'
+        result = subprocess.run([sys.executable, str(ROOT / 'install.py'), '--skill-dir', str(skill), '--bin-dir', str(bin_dir)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        result = subprocess.run([sys.executable, str(bin_dir / 'pageguide'), 'cite', str(ROOT / 'examples/terminal.log'), '--annotations', str(ROOT / 'examples/annotations.json'), '--json'], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(json.loads(result.stdout)), 4)
+
+    @unittest.skipUnless(os.name == 'posix', 'Requires a Unix pseudoterminal')
+    def test_terminal_overlay_draws_and_closes(self):
+        import fcntl
+        import pty
+        import select
+        import struct
+        import termios
+        import time
+        master, slave = pty.openpty()
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 100, 0, 0))
+        env = dict(os.environ, TERM='xterm-256color')
+        process = subprocess.Popen([sys.executable, str(SCRIPTS / 'herdr_integration.py'), 'show', self.url], stdin=slave, stdout=slave, stderr=slave, env=env)
+        os.close(slave)
+        try:
+            output = b''
+            deadline = time.monotonic() + 5
+            while b'q/Esc close' not in output and time.monotonic() < deadline:
+                if select.select([master], [], [], 0.1)[0]:
+                    try:
+                        output += os.read(master, 65536)
+                    except OSError:
+                        break
+            self.assertIn(b'PAGEGUIDE', output)
+            self.assertIn(b'original evidence', output)
+            os.write(master, b'q')
+            self.assertEqual(process.wait(timeout=5), 0)
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+            os.close(master)
+
+
+if __name__ == '__main__':
+    unittest.main()

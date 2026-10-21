@@ -11,6 +11,9 @@ import sys
 import webbrowser
 
 ROOT = Path(__file__).resolve().parent.parent
+# The installed launcher uses runpy, which does not add this helper directory.
+if str(ROOT / "scripts") not in sys.path:
+    sys.path.insert(0, str(ROOT / "scripts"))
 MAX_BYTES = 10 * 1024 * 1024
 ANSI = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-?]*[ -/]*[@-~]|\x1b[@-_]")
 COLORS = [35, 34, 32, 33, 36, 31]
@@ -161,7 +164,7 @@ def capture(args):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--version", action="version", version="PageGuide 0.1.0")
+    parser.add_argument("--version", action="version", version="PageGuide 0.2.0")
     sub = parser.add_subparsers(dest="action", required=True)
     find = sub.add_parser("find", help="Find literal text in a saved log or source, with line references")
     find.add_argument("query")
@@ -169,11 +172,13 @@ def main(argv=None):
     find.add_argument("-C", "--context", type=int, default=2)
     find.add_argument("--case-sensitive", action="store_true")
     find.add_argument("--json", action="store_true")
-    for name in ("view", "guide"):
-        p = sub.add_parser(name, help="Create a local annotated HTML report" if name == "view" else "Print numbered terminal callouts")
+    for name in ("view", "guide", "cite"):
+        p = sub.add_parser(name, help={"view": "Create a local annotated HTML report", "guide": "Print numbered terminal callouts", "cite": "Save evidence and print Herdr citation links"}[name])
         p.add_argument("source", help="File, or - for stdin")
         p.add_argument("--annotations", help="JSON callouts with inclusive line numbers")
         p.add_argument("--title")
+        if name == "cite":
+            p.add_argument("--json", action="store_true", help="Print structured citation data")
         if name == "view":
             p.add_argument("-o", "--output", default="pageguide.html")
             p.add_argument("--open", action="store_true", help="Open the report in your browser")
@@ -211,7 +216,17 @@ def main(argv=None):
                     print(f"{clean(args.source)}:{hit['line']}: {hit['text']}")
             return 0
         doc = make_document(args.source, args.annotations, args.title)
-        if args.action == "guide":
+        if args.action == "cite":
+            from herdr_integration import save_snapshot
+            citations = save_snapshot(doc)
+            if args.json:
+                print(json.dumps(citations, ensure_ascii=True))
+            else:
+                for citation in citations:
+                    print(f"[{citation['number']}] {citation['label']} (L{citation['start_line']}-{citation['end_line']})")
+                    print(citation['url'])
+                print("Ctrl-click a URL in Herdr to open its evidence overlay (PageGuide plugin required).")
+        elif args.action == "guide":
             print_guide(doc)
         else:
             output = Path(args.output).resolve()
