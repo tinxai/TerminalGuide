@@ -111,6 +111,7 @@ class PageGuideTests(unittest.TestCase):
             result = subprocess.run(command, capture_output=True, text=True)
             self.assertNotEqual(result.returncode, 0)
             self.assertTrue((skill / "SKILL.md").exists())
+            self.assertIn("name: pg", (skill / "SKILL.md").read_text(encoding="utf-8"))
 
     def test_source_size_limit(self):
         with tempfile.TemporaryDirectory() as tmp:

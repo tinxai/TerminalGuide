@@ -168,6 +168,49 @@ python3 skills/pageguide/scripts/herdr_integration.py open \
 Use this only as a diagnostic. A normal Ctrl-click supplies the pane context.
 The helper refuses to switch focus or open over an unrelated pane.
 
+## Overlay scrolling inside tmux
+
+### Symptom
+
+In the terminal evidence overlay, the mouse wheel scrolls inconsistently under
+tmux: **wheel-up works but plain wheel-down does not**, or neither plain
+direction works, while **Ctrl + wheel (Ctrl + scroll up/down) works reliably**.
+
+### Why plain scroll does not work
+
+The overlay is an ncurses application. To receive wheel events it turns on
+terminal mouse reporting. Under tmux on macOS, the wheel is delivered in the
+legacy X10 mouse encoding, and Apple's bundled ncurses decodes it unreliably:
+
+- **Wheel-up** decodes to `BUTTON4_PRESSED` (`0x00080000`) and works.
+- **Plain wheel-down** arrives as `BUTTON5_PRESSED` **or'd with**
+  `REPORT_MOUSE_POSITION` (observed `0x0a000000`), or as a malformed state such
+  as `0x1001`, or it makes `getmouse()` return `ERR`. The decoder cannot tell
+  these apart from motion/position reports, so the scroll is dropped.
+- **Ctrl + wheel** carries a modifier bit that nudges the event onto a clean
+  decode path, so it is reported correctly in both directions.
+
+The overlay also requests SGR mouse mode (`1006`), which encodes every wheel
+event unambiguously and is parsed directly by the overlay (ncurses does not
+parse it under this terminfo). When the terminal and tmux honor SGR, plain
+scroll works; when they do not, the request is silently ignored and plain
+wheel-down still fails. This is a terminal/tmux/terminfo limitation, not a bug
+in the decode logic, which is verified against the captured encodings in
+`tests/test_herdr.py`.
+
+### Workaround (current)
+
+Use any of these, which are reliable in every terminal:
+
+- **Ctrl + scroll up / down** — the supported mouse gesture for now.
+- **Keyboard:** `↑`/`↓` or `j`/`k` (line), `Space`/`PageDown` and `PageUp`
+  (page), `Shift+↑`/`Shift+↓` (fast).
+- The on-screen **`[ UP ]` / `[ DOWN ]`** buttons in the footer (click).
+
+Pasting into the overlay is wrapped in bracketed-paste markers and ignored, so a
+paste can no longer be interpreted as commands (which previously opened search
+and exited).
+
 ## HTML fallback
 
 Herdr is optional. A portable offline report can be generated with:

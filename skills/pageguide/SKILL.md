@@ -1,5 +1,5 @@
 ---
-name: pageguide
+name: pg
 description: Find evidence in terminal logs, explain jargon in assistant responses, and create numbered, color-coded code walkthroughs with exact source references. Use for PageGuide requests, annotated code or log explanations, and website FIND or GUIDE tasks with Playwright.
 ---
 
@@ -87,6 +87,21 @@ at SKILL_DIR/scripts/pageguide.py using Python 3.9+; do not assume the CLI is on
 5. Answer briefly with the finding and generated evidence citations (or a link
    to the HTML report when that mode was used). State which conclusions are uncertain. For jargon questions,
    give the plain-language explanation directly too; the report supplements it.
+
+When the user invokes `$pg shortcuts` or asks for controls, return this overlay
+reference accurately: Ctrl-click opens a citation; q/Escape closes; Up/Down or
+j/k scrolls; Shift+Up/Down moves by a page (or five citation-index entries) and
+Shift+Left/Right moves horizontally by half a pane; Page Up/Page Down (or Space for down)
+scrolls by a page; Left/Right scrolls long source lines; Tab/Shift+Tab selects
+the next/previous annotation in the same snapshot (n/p are aliases); v switches
+between source and the complete explanation; e returns to the selected evidence;
+c opens and focuses the citation index, where Up/Down selects evidence and Right returns to
+the source (Left returns to the open index); / searches; ]/[ moves through
+matches; r marks reviewed; f flags; y copies the selected annotation and exact
+source lines. Cards also have a clickable COPY button, and the footer has
+clickable UP/DOWN buttons. Mouse-wheel support depends on the host terminal
+forwarding both wheel directions. Separate source files are
+separate snapshots, so open that file's citation; n/p does not cross files.
 
 The optional HTML report has a searchable source panel, clickable colored callouts, and a
 built-in glossary. General glossary definitions are not contextual model answers.

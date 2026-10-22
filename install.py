@@ -65,7 +65,7 @@ def main():
         print(f"Install failed: {exc}", file=sys.stderr)
         return 1
     print(f"Installed skill: {skill}\nInstalled CLI: {launcher}")
-    print('In Codex, use $pageguide or select it through /skills. Restart Codex if needed.')
+    print('In Codex, use $pg or select it through /skills. Restart Codex if needed.')
     print(f"Ensure {launcher.parent} is on PATH. No shell startup files were changed.")
     if args.herdr:
         try:

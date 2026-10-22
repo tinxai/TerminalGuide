@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import textwrap
@@ -135,6 +136,94 @@ def plain_excerpt(doc, index):
     return '\n'.join(result)
 
 
+def annotation_copy_text(doc, index):
+    """Build clipboard text from the saved annotation and its exact source."""
+    item = doc['annotations'][index]
+    lines = '\n'.join(doc['lines'][item['start_line'] - 1:item['end_line']])
+    return (f"[{index + 1}] {item['label']}\n"
+            f"{doc['path']}:L{item['start_line']}-{item['end_line']}\n\n"
+            f"{item['note']}\n\n{lines}")
+
+
+def copy_to_clipboard(text):
+    """Copy text without a shell; return the clipboard command used."""
+    candidates = ([['pbcopy']] if sys.platform == 'darwin' else
+                  [['wl-copy'], ['xclip', '-selection', 'clipboard'], ['xsel', '--clipboard', '--input']])
+    for command in candidates:
+        if shutil.which(command[0]):
+            result = subprocess.run(command, input=text, text=True, capture_output=True)
+            if result.returncode == 0:
+                return command[0]
+    raise OSError('No supported system clipboard command is available.')
+
+
+def mouse_wheel_delta(buttons, curses_module):
+    """Return a scroll delta across ncurses, tmux, and macOS wheel encodings.
+
+    tmux reports wheel-down as BUTTON5_PRESSED *or'd with* REPORT_MOUSE_POSITION
+    (observed 0x0a000000). That position bit lands inside the button-5 slot the
+    old fallback claimed, so it must be stripped before matching; otherwise a
+    plain motion report looks like a scroll and a real wheel-down is misread.
+    """
+    pos = getattr(curses_module, 'REPORT_MOUSE_POSITION', 0)
+    buttons &= ~pos
+    def mask(button, fallback_shift):
+        names = ('RELEASED', 'PRESSED', 'CLICKED')
+        value = 0
+        for event in names:
+            value |= getattr(curses_module, f'BUTTON{button}_{event}', 0)
+        # macOS Python omits the BUTTON5 constants; fall back to the standard
+        # six-bit slot, but only the press/click bits, never the double/triple
+        # bits that collide with REPORT_MOUSE_POSITION.
+        return value or sum(1 << (fallback_shift + bit) for bit in range(3))
+    up = mask(4, 18)
+    down = mask(5, 24) & ~up & ~pos
+    if buttons & up:
+        return -3
+    if buttons & down:
+        return 3
+    return 0
+
+
+_SYNTAX = (
+    ('comment', re.compile(r'#.*|//.*')),
+    ('string', re.compile(r'"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\'|`(?:[^`\\]|\\.)*`')),
+    ('number', re.compile(r'\b\d[\w.]*\b')),
+    ('keyword', re.compile(r'\b(?:const|let|var|function|async|await|return|if|else|elif|'
+                           r'for|while|do|break|continue|import|from|export|default|class|'
+                           r'def|new|try|except|catch|finally|with|as|in|of|and|or|not|is|'
+                           r'lambda|yield|raise|throw|True|False|None|null|true|false|'
+                           r'undefined|self|this)\b')),
+)
+
+
+def syntax_segments(text):
+    """Split a source line into (substring, token_kind) spans for coloring.
+
+    A deliberately small, language-agnostic lexer (standard library only): it
+    tags comments, strings, numbers and common keywords so the code keeps
+    editor-like colors, and leaves everything else as 'default'.
+    """
+    segments, i, length, buffer = [], 0, len(text), []
+    def flush():
+        if buffer:
+            segments.append((''.join(buffer), 'default'))
+            buffer.clear()
+    while i < length:
+        for kind, pattern in _SYNTAX:
+            match = pattern.match(text, i)
+            if match and match.end() > i:
+                flush()
+                segments.append((match.group(), kind))
+                i = match.end()
+                break
+        else:
+            buffer.append(text[i])
+            i += 1
+    flush()
+    return segments
+
+
 def view_terminal(doc, index):
     """Browse one immutable snapshot; review marks last for this pane only."""
     import curses
@@ -158,21 +247,127 @@ def view_terminal(doc, index):
         screen.keypad(True)
         try:
             curses.mousemask(curses.ALL_MOUSE_EVENTS)
+            # Deliver each wheel tick immediately instead of letting ncurses
+            # coalesce it into a click sequence, which tmux otherwise drops.
+            curses.mouseinterval(0)
         except curses.error:
             pass
-        colors = {}
+        sgr_mouse = False
+        try:
+            # Ask the terminal for SGR (1006) mouse reporting. Under tmux the
+            # legacy X10 encoding misparses plain wheel events, but ncurses does
+            # not parse SGR here either, so the sequences arrive as raw ESC[<...
+            # keystrokes. We parse them ourselves below; a lone ESC still quits.
+            # 1002: report drags, 1006: SGR encoding, 2004: bracketed paste so a
+            # paste arrives wrapped and can be ignored instead of run as keys.
+            os.write(sys.stdout.fileno(), b'\033[?1002h\033[?1006h\033[?2004h')
+            sgr_mouse = True
+        except OSError:
+            pass
+        def read_input_escape():
+            # The ESC was already consumed. Read whatever follows without
+            # blocking and classify it: an SGR mouse report returns
+            # (button, mx, my, pressed) in 0-based coordinates; a bracketed
+            # paste is drained and ignored (so pasted text never runs as
+            # commands); anything else is ignored; only a bare ESC returns
+            # 'quit'. This guarantees a paste or stray sequence cannot exit or
+            # trigger search.
+            screen.nodelay(True)
+            try:
+                chars = []
+                for _ in range(64):
+                    code = screen.getch()
+                    if code == -1:
+                        break
+                    chars.append(code)
+                    text = ''.join(chr(c) for c in chars if 0 <= c < 256)
+                    if text.endswith('[200~'):          # bracketed paste start
+                        tail = ''
+                        for _ in range(100000):
+                            more = screen.getch()
+                            if more == -1:
+                                break
+                            if 0 <= more < 256:
+                                tail += chr(more)
+                            if tail.endswith('[201~'):
+                                break
+                        return 'ignore'
+                    if code in (ord('M'), ord('m')):
+                        break
+            finally:
+                screen.nodelay(False)
+            if not chars:
+                return 'quit'
+            match = re.match(r'\[<(\d+);(\d+);(\d+)([Mm])',
+                             ''.join(chr(c) for c in chars if 0 <= c < 256))
+            if not match:
+                return 'ignore'
+            return (int(match.group(1)), int(match.group(2)) - 1,
+                    int(match.group(3)) - 1, match.group(4) == 'M')
+        colors, panels, syntax = {}, {}, {}
         if curses.has_colors():
             try:
                 curses.start_color()
                 curses.use_default_colors()
-                for pair, color in enumerate((curses.COLOR_CYAN, curses.COLOR_GREEN, curses.COLOR_YELLOW), 1):
+                # Match the web viewer's evidence palette. Use true 24-bit color
+                # where the terminal allows it, fall back to the nearest xterm
+                # 256-color indices, then to the eight base colors.
+                web = ((0xb6, 0x9a, 0xff), (0x76, 0xba, 0xff), (0x70, 0xe4, 0xa0),
+                       (0xf3, 0xd8, 0x70), (0xf4, 0x9b, 0xcf), (0xff, 0xb8, 0x6b))
+                palette = None
+                if getattr(curses, 'COLORS', 0) >= 256 and curses.can_change_color():
+                    try:
+                        for slot, (r, g, b) in enumerate(web, 16):
+                            curses.init_color(slot, r * 1000 // 255, g * 1000 // 255, b * 1000 // 255)
+                        palette = tuple(range(16, 22))
+                    except curses.error:
+                        palette = None
+                if palette is None:
+                    palette = ((141, 75, 114, 222, 218, 215) if getattr(curses, 'COLORS', 0) >= 256
+                               else (curses.COLOR_MAGENTA, curses.COLOR_CYAN, curses.COLOR_GREEN,
+                                     curses.COLOR_YELLOW, curses.COLOR_BLUE, curses.COLOR_RED))
+                for pair, color in enumerate(palette, 1):
                     curses.init_pair(pair, color, -1)
                     colors[pair] = curses.color_pair(pair)
+                # Dark 256-color backgrounds keep white callout text readable.
+                # Basic terminals receive the closest dark built-in colors.
+                dark_backgrounds = ((54, 24, 22, 58, 17, 52) if getattr(curses, 'COLORS', 0) >= 256
+                                    else (curses.COLOR_MAGENTA, curses.COLOR_BLUE,
+                                          curses.COLOR_GREEN, curses.COLOR_RED) * 2)
+                for offset, background in enumerate(dark_backgrounds[:6], 7):
+                    curses.init_pair(offset, curses.COLOR_WHITE, background)
+                    panels[offset - 6] = curses.color_pair(offset)
+                # Editor syntax palette so the source keeps its own colors while
+                # the evidence color is reserved for the region bracket.
+                syn_rgb = {'keyword': (0xc7, 0x92, 0xea), 'string': (0xec, 0xc4, 0x8d),
+                           'comment': (0x7f, 0x84, 0x8e), 'number': (0xd1, 0x9a, 0x66)}
+                syn_256 = {'keyword': 176, 'string': 180, 'comment': 243, 'number': 173}
+                syn_basic = {'keyword': curses.COLOR_MAGENTA, 'string': curses.COLOR_YELLOW,
+                             'comment': curses.COLOR_BLUE, 'number': curses.COLOR_GREEN}
+                truecolor = getattr(curses, 'COLORS', 0) >= 256 and curses.can_change_color()
+                for syn_pair, key in enumerate(('keyword', 'string', 'comment', 'number'), 20):
+                    try:
+                        if truecolor:
+                            slot = syn_pair + 20
+                            r, g, b = syn_rgb[key]
+                            curses.init_color(slot, r * 1000 // 255, g * 1000 // 255, b * 1000 // 255)
+                            curses.init_pair(syn_pair, slot, -1)
+                        elif getattr(curses, 'COLORS', 0) >= 256:
+                            curses.init_pair(syn_pair, syn_256[key], -1)
+                        else:
+                            curses.init_pair(syn_pair, syn_basic[key], -1)
+                        syntax[key] = curses.color_pair(syn_pair)
+                    except curses.error:
+                        pass
             except curses.error:
                 pass
         marks = ['unread'] * len(doc['annotations'])
         top, left, query, status = max(0, doc['annotations'][index]['start_line'] - 3), 0, '', ''
-        mode, note_top, compact_list = 'source', 0, False
+        mode, note_top, compact_list, focus = 'source', 0, False, 'source'
+        # copied: annotation index whose [copy] button shows a check. sel_anchor
+        # / sel_cur: (line_index, char_offset) endpoints of a drag selection.
+        copied, sel_anchor, sel_cur = None, None, None
+        PREFIX_LEN = 11  # width of "NN NNNNN | " before the code column
         def put(y, x, text, attr=0, width=None):
             h, w = screen.getmaxyx()
             if 0 <= y < h and 0 <= x < w - 1:
@@ -181,10 +376,9 @@ def view_terminal(doc, index):
                 except curses.error:
                     pass
         def select(i):
-            nonlocal index, top, left, note_top, compact_list
+            nonlocal index, top, left, note_top
             index = i % len(doc['annotations'])
             top, left, note_top = max(0, doc['annotations'][index]['start_line'] - 3), 0, 0
-            compact_list = False
         while True:
             screen.erase()
             h, w = screen.getmaxyx()
@@ -199,38 +393,155 @@ def view_terminal(doc, index):
             put(1, 0, f"{doc['path']}  L{a['start_line']}-{a['end_line']}")
             put(2, 0, f"Unread {marks.count('unread')} | Reviewed {marks.count('reviewed')} | Flagged {marks.count('flagged')}  (marks last until close)")
             wide = w >= 100
-            sidebar = min(36, w // 3) if wide else 0
-            show_list = wide or compact_list
-            list_width = sidebar - 1 if wide else w - 1
+            # The source is the main canvas. The citation index is available on
+            # demand with c; otherwise wide panes use the right side for colored
+            # callouts connected directly to their source ranges.
+            sidebar = min(36, w // 3) if wide and compact_list else 0
+            show_list = compact_list
+            list_width = sidebar - 1 if sidebar else w - 1
             list_start = max(0, index - max(0, (h - 7) // 2))
-            list_rows = {}
+            list_rows, callout_rows, copy_targets = {}, {}, {}
             if show_list:
-                put(4, 0, 'CITATIONS  . unread  x reviewed  ! flagged', curses.A_BOLD, list_width)
+                list_heading = '[CITATIONS]' if focus == 'citations' else 'CITATIONS'
+                put(4, 0, list_heading + '  . unread  x reviewed  ! flagged', curses.A_BOLD, list_width)
                 for row, i in enumerate(range(list_start, min(len(marks), list_start + h - 7)), 5):
                     item = doc['annotations'][i]
                     symbol = {'unread': '.', 'reviewed': 'x', 'flagged': '!'}[marks[i]]
-                    attr = colors.get({'unread': 1, 'reviewed': 2, 'flagged': 3}[marks[i]], 0)
+                    attr = colors.get((i % 6) + 1, 0)
                     if i == index: attr |= curses.A_REVERSE
                     put(row, 0, f"{symbol} {i + 1}. {item['label']}", attr, list_width)
                     list_rows[row] = i
-            x = sidebar + 1 if wide else 0
-            content_width = w - x - 1
+            x = sidebar + 1 if sidebar else 0
+            panel_width = min(42, max(30, w // 3)) if wide and mode == 'source' and not show_list else 0
+            panel_x = w - panel_width - 1
+            content_width = (panel_x - x - 8) if panel_width else w - x - 1
             visible = max(1, h - 10)
-            if wide or not compact_list:
-                put(4, x, '[Source]  Explanation' if mode == 'source' else 'Source  [Explanation]', curses.A_BOLD)
-                put(5, x, f"{a.get('kind', 'explanation')} | {marks[index]} | Tab switches view", colors.get(1, 0))
+            if not show_list or sidebar:
+                source_label = '[Source]' if mode == 'source' else 'Source'
+                explanation_label = '[Explanation]' if mode == 'explanation' else 'Explanation'
+                focus_marker = ' ◀ focus' if focus == 'source' and show_list else ''
+                put(4, x, f'{source_label}  {explanation_label}{focus_marker}', curses.A_BOLD)
+                put(5, x, f"{a.get('kind', 'explanation')} | {marks[index]} | Tab next | v view | c index", colors.get((index % 6) + 1, 0))
                 if mode == 'source':
-                    put(6, x, a['note'].replace('\n', ' ')[:max(1, content_width - 4)] + ' ...', curses.A_DIM)
                     top = min(max(0, top), max(0, len(doc['lines']) - 1))
-                    for y, n in enumerate(range(top, min(len(doc['lines']), top + visible)), 8):
-                        cited = a['start_line'] <= n + 1 <= a['end_line']
-                        prefix = f"{'>' if cited else ' '} {n + 1:>5} | "
+                    source_rows = list(range(top, min(len(doc['lines']), top + visible)))
+                    for y, n in enumerate(source_rows, 8):
+                        owners = [i for i, item in enumerate(doc['annotations'])
+                                  if item['start_line'] <= n + 1 <= item['end_line']]
+                        owner = index if index in owners else (owners[0] if owners else None)
+                        marker = str(owner + 1) if owner is not None else ' '
+                        prefix = f"{marker:>2} {n + 1:>5} | "
                         text = doc['lines'][n].expandtabs(4)[left:]
-                        put(y, x, prefix + text, (curses.A_BOLD | colors.get(1, 0)) if cited else 0)
+                        # The code keeps editor syntax colors; the evidence color
+                        # is used only for the gutter marker and region bracket.
+                        marker_attr = (colors.get((owner % 6) + 1, 0) | curses.A_BOLD) if owner is not None else curses.A_DIM
+                        put(y, x, prefix, marker_attr, content_width)
+                        col, limit = x + len(prefix), x + content_width
+                        for chunk, kind in syntax_segments(text):
+                            if col >= limit:
+                                break
+                            put(y, col, chunk, syntax.get(kind, 0), limit - col)
+                            col += len(chunk)
+                        if sel_anchor is not None and sel_cur is not None:
+                            # Reverse-video the drag selection on this line.
+                            (la, oa), (lb, ob) = sorted([sel_anchor, sel_cur])
+                            if la <= n <= lb:
+                                full = doc['lines'][n].expandtabs(4)
+                                s = max(oa if n == la else 0, left)
+                                e = max(ob if n == lb else len(full), left)
+                                if e > s:
+                                    start_col = x + PREFIX_LEN + (s - left)
+                                    put(y, start_col, full[s:e], curses.A_REVERSE, limit - start_col)
+                        if owner is not None:
+                            # Draw a colored bracket down the left of the owner's
+                            # range (rounded at the first and last line) so each
+                            # evidence region reads as a boxed overlay while the
+                            # code keeps its own text.
+                            item = doc['annotations'][owner]
+                            edge = ('╭' if n + 1 == item['start_line']
+                                    else '╰' if n + 1 == item['end_line'] else '│')
+                            put(y, x + len(f"{marker:>2} {n + 1:>5} "), edge,
+                                colors.get((owner % 6) + 1, 0) | curses.A_BOLD, 1)
                         if query:
                             pos = text.lower().find(query.lower())
                             if pos >= 0:
-                                put(y, x + len(prefix) + pos, text[pos:pos + len(query)], curses.A_REVERSE)
+                                put(y, x + len(prefix) + pos, text[pos:pos + len(query)], curses.A_REVERSE,
+                                    max(1, content_width - len(prefix) - pos))
+                    if panel_width:
+                        panel_header = '  ANNOTATIONS  '.center(panel_width)
+                        put(4, panel_x, panel_header, curses.A_BOLD | curses.A_REVERSE, panel_width)
+                        visible_notes = [i for i, item in enumerate(doc['annotations'])
+                                         if item['end_line'] >= top + 1 and item['start_line'] <= top + visible]
+                        # Always include the active citation. Add other visible
+                        # cards only when their complete, wrapped text fits; note
+                        # text itself is never shortened or given a line cap.
+                        candidates = sorted(visible_notes,
+                                            key=lambda i: (i != index, doc['annotations'][i]['start_line']))
+                        cards, used_rows = [], 0
+                        for i in candidates:
+                            note_lines = textwrap.wrap(doc['annotations'][i]['note'].replace('\n', ' '),
+                                                       max(4, panel_width - 6)) or ['']
+                            card_height = len(note_lines) + 5
+                            if i == index or used_rows + card_height <= h - 8:
+                                cards.append((i, note_lines, card_height))
+                                used_rows += card_height
+                        next_row = 6
+                        cards.sort(key=lambda card: doc['annotations'][card[0]]['start_line'])
+                        for position, (i, note_lines, card_height) in enumerate(cards):
+                            item = doc['annotations'][i]
+                            target = 8 + min(visible - 1, max(0, item['start_line'] - 1 - top))
+                            last_card_start = max(6, h - 2 - card_height)
+                            card_y = min(max(6, target - 1, next_row), last_card_start)
+                            next_row = card_y + card_height
+                            line_attr = colors.get((i % 6) + 1, curses.A_BOLD) | curses.A_BOLD
+                            panel_attr = panels.get((i % 6) + 1, curses.A_REVERSE) | curses.A_BOLD
+                            # Route each arrow through a small gutter so a card
+                            # can move to avoid overlap while still pointing to
+                            # the exact first line of its source range.
+                            source_edge = panel_x - 7
+                            lane = panel_x - 2 - (position % 4)
+                            anchor = card_y + 1
+                            # ASCII keeps every glyph in the user's configured
+                            # terminal font instead of mixing fallback fonts for
+                            # box-drawing and symbol characters.
+                            down_dir = anchor > target
+                            put(target, source_edge, '◀' + '─' * (lane - source_edge), line_attr,
+                                lane - source_edge + 1)
+                            if anchor != target:
+                                put(target, lane, '┐' if down_dir else '┘', line_attr, 1)
+                                for arrow_row in range(min(target, anchor) + 1, max(target, anchor)):
+                                    put(arrow_row, lane, '│', line_attr, 1)
+                                put(anchor, lane, ('└' if down_dir else '┌') + '─' * (panel_x - lane - 1),
+                                    line_attr, panel_x - lane)
+                            else:
+                                put(anchor, lane, '─' * (panel_x - lane), line_attr, panel_x - lane)
+                            # Outlined bubble: a rounded colored border on the default
+                            # background, matching the reference callout cards. The
+                            # border carries the evidence color; the title and body
+                            # text keep their own color underneath.
+                            border = line_attr
+                            inner = panel_width - 2
+                            badges = '①②③④⑤⑥⑦⑧⑨'
+                            badge = badges[i] if i < len(badges) else f'({i + 1})'
+                            def bar(y, text, attr=0):
+                                put(y, panel_x, '│', border, 1)
+                                put(y, panel_x + 1, text[:inner].ljust(inner), attr, inner)
+                                put(y, panel_x + panel_width - 1, '│', border, 1)
+                            put(card_y, panel_x, '╭' + '─' * inner + '╮', border, panel_width)
+                            bar(card_y + 1, f" {badge}  {item['label'].upper()}", border)
+                            bar(card_y + 2, '')
+                            for offset, line in enumerate(note_lines, 3):
+                                bar(card_y + offset, '  ' + line, curses.A_BOLD)
+                            bottom = card_y + card_height - 1
+                            copy_row = bottom - 1
+                            put(copy_row, panel_x, '│', border, 1)
+                            copy_label = ' ✓ copied ' if copied == i else ' ⧉ copy '
+                            put(copy_row, panel_x + 1, copy_label.center(inner), border | curses.A_REVERSE, inner)
+                            put(copy_row, panel_x + panel_width - 1, '│', border, 1)
+                            copy_targets[copy_row] = (i, panel_x)
+                            put(bottom, panel_x, '╰' + '─' * inner + '╯', border, panel_width)
+                            for card_row in range(card_y, card_y + card_height):
+                                callout_rows[card_row] = i
                 else:
                     paragraphs = [a['note'], '', 'Exact quote:', a.get('quote') or '(No quote recorded)', '',
                                   f"Saved {doc['captured_at']}", f"Snapshot SHA256: {doc['sha256']}",
@@ -241,38 +552,134 @@ def view_terminal(doc, index):
                     note_top = min(max(0, note_top), max(0, len(lines) - visible))
                     for y, line in enumerate(lines[note_top:note_top + visible], 8):
                         put(y, x, line)
-            put(h - 2, 0, status or 'n/p citation | r reviewed | f flag | c list | Tab view | / search | ]/[ match', curses.A_DIM)
-            put(h - 1, 0, 'q/Esc close | arrows scroll | e evidence | mouse: select citation / scroll', curses.A_REVERSE)
+            list_help = '↑/↓ select | → source' if show_list and focus == 'citations' else 'Tab/Shift-Tab evidence | v view | c index'
+            put(h - 2, 0, status or f'{list_help} | r reviewed | f flag | / search | ]/[ match', curses.A_DIM)
+            put(h - 1, 0, '[ UP ] [ DOWN ] | q/Esc | arrows move | Shift+arrows fast | y copy', curses.A_REVERSE)
             screen.refresh()
             key = screen.getch()
             status = ''
-            if key in (ord('q'), 27): return
+            if key == ord('q'): return
             delta = 0
-            if key == curses.KEY_MOUSE:
+            def dispatch_click(mx, my):
+                nonlocal mode, status, copied
+                if my == h - 1 and mx < 7:
+                    return -3
+                if my == h - 1 and 7 <= mx < 16:
+                    return 3
+                if my in copy_targets and mx >= copy_targets[my][1]:
+                    idx = copy_targets[my][0]
+                    try:
+                        copy_to_clipboard(annotation_copy_text(doc, idx))
+                        copied = idx
+                        status = f'Copied evidence {idx + 1} to the clipboard'
+                    except OSError as exc:
+                        status = str(exc)
+                elif show_list and mx < list_width and my in list_rows:
+                    select(list_rows[my])
+                elif panel_width and mx >= panel_x and my in callout_rows:
+                    select(callout_rows[my])
+                elif my == 4 and mx >= x:
+                    mode = 'explanation' if mode == 'source' else 'source'
+                return 0
+            def char_at(mx, my):
+                n = max(0, min(top + (my - 8), len(doc['lines']) - 1))
+                off = min(left + max(0, mx - (x + PREFIX_LEN)), len(doc['lines'][n].expandtabs(4)))
+                return n, off
+            def selected_text(a, b):
+                (la, oa), (lb, ob) = sorted([a, b])
+                rows = doc['lines']
+                if la == lb:
+                    return rows[la].expandtabs(4)[oa:ob]
+                parts = [rows[la].expandtabs(4)[oa:]]
+                parts += [rows[n].expandtabs(4) for n in range(la + 1, lb)]
+                parts.append(rows[lb].expandtabs(4)[:ob])
+                return '\n'.join(parts)
+            if key == 27:
+                # ESC may begin an SGR mouse sequence or a bracketed paste (both
+                # handled here because ncurses does not); only a bare ESC with
+                # nothing after it quits, so a paste can never "search and exit".
+                event = read_input_escape()
+                if event == 'quit':
+                    return
+                if isinstance(event, tuple):
+                    button, mx, my, pressed = event
+                    if button & 64:                        # wheel
+                        delta = 3 if (button & 1) else -3
+                    elif button & 32:                      # drag: motion with a button held
+                        if sel_anchor is not None and 8 <= my < 8 + visible:
+                            sel_cur = char_at(mx, my)
+                    elif (button & 3) == 0:                # left button
+                        if pressed:
+                            if mode == 'source' and 8 <= my < 8 + visible and mx >= x + PREFIX_LEN:
+                                sel_anchor = sel_cur = char_at(mx, my)
+                            else:
+                                sel_anchor = sel_cur = None
+                                delta = dispatch_click(mx, my)
+                        else:                              # release: copy the selection, if any
+                            if sel_anchor is not None and sel_cur is not None and sel_cur != sel_anchor:
+                                text = selected_text(sel_anchor, sel_cur)
+                                try:
+                                    copy_to_clipboard(text)
+                                    status = f'Copied {len(text)} characters to the clipboard'
+                                except OSError as exc:
+                                    status = str(exc)
+                            sel_anchor = sel_cur = None
+            elif key == curses.KEY_MOUSE:
                 try:
                     _, mx, my, _, buttons = curses.getmouse()
                     if buttons & (curses.BUTTON1_CLICKED | curses.BUTTON1_PRESSED):
-                        if show_list and mx < list_width and my in list_rows:
-                            select(list_rows[my])
-                        elif my == 4 and mx >= x:
-                            mode = 'explanation' if mode == 'source' else 'source'
-                    elif buttons & getattr(curses, 'BUTTON4_PRESSED', 0): delta = -3
-                    elif buttons & getattr(curses, 'BUTTON5_PRESSED', 0): delta = 3
+                        delta = dispatch_click(mx, my)
+                    else:
+                        delta = mouse_wheel_delta(buttons, curses)
                 except curses.error:
+                    # Under tmux the terminal also emits motion/position reports
+                    # that raise here; they are not wheel events, so ignore them
+                    # quietly rather than flashing a spurious error.
                     pass
-            elif key in (curses.KEY_DOWN, ord('j')): delta = 1
-            elif key in (curses.KEY_UP, ord('k')): delta = -1
+            elif key in (curses.KEY_DOWN, ord('j')):
+                if show_list and focus == 'citations': select(index + 1)
+                else: delta = 1
+            elif key in (curses.KEY_UP, ord('k')):
+                if show_list and focus == 'citations': select(index - 1)
+                else: delta = -1
+            elif key == getattr(curses, 'KEY_SF', -1):
+                if show_list and focus == 'citations': select(index + 5)
+                else: delta = visible
+            elif key == getattr(curses, 'KEY_SR', -1):
+                if show_list and focus == 'citations': select(index - 5)
+                else: delta = -visible
             elif key in (curses.KEY_NPAGE, ord(' ')): delta = visible
             elif key == curses.KEY_PPAGE: delta = -visible
-            elif key == curses.KEY_RIGHT: left += 8
-            elif key == curses.KEY_LEFT: left = max(0, left - 8)
+            elif key == getattr(curses, 'KEY_SRIGHT', -1): left += max(8, content_width // 2)
+            elif key == getattr(curses, 'KEY_SLEFT', -1): left = max(0, left - max(8, content_width // 2))
+            elif key == curses.KEY_RIGHT:
+                if show_list and focus == 'citations':
+                    focus = 'source'
+                    if not wide: compact_list = False
+                else: left += 8
+            elif key == curses.KEY_LEFT:
+                if show_list and focus == 'source' and left == 0: focus = 'citations'
+                else: left = max(0, left - 8)
             elif key in (ord('n'), ord('p')): select(index + (1 if key == ord('n') else -1))
             elif key == ord('r'): marks[index] = 'unread' if marks[index] == 'reviewed' else 'reviewed'
             elif key == ord('f'): marks[index] = 'unread' if marks[index] == 'flagged' else 'flagged'
-            elif key == ord('c'): compact_list = not compact_list
-            elif key == 9: mode = 'explanation' if mode == 'source' else 'source'
+            elif key == ord('y'):
+                try:
+                    copy_to_clipboard(annotation_copy_text(doc, index))
+                    copied = index
+                    status = f'Copied evidence {index + 1} to the clipboard'
+                except OSError as exc:
+                    status = str(exc)
+            elif key == ord('c'):
+                compact_list = not compact_list
+                focus = 'citations' if compact_list else 'source'
+            elif key == 9: select(index + 1)
+            elif key == getattr(curses, 'KEY_BTAB', -1): select(index - 1)
+            elif key == ord('v'):
+                mode = 'explanation' if mode == 'source' else 'source'
+                compact_list, focus = False, 'source'
             elif key == ord('e'):
-                top, left, mode, compact_list = max(0, a['start_line'] - 3), 0, 'source', False
+                top, left, mode, compact_list, focus = max(0, a['start_line'] - 3), 0, 'source', False, 'source'
             elif key in (ord(']'), ord('[')):
                 matches = [i for i, line in enumerate(doc['lines']) if query and query.lower() in line.lower()]
                 if matches:
@@ -301,8 +708,18 @@ def view_terminal(doc, index):
                 if compact_list and not wide: select(index + delta); compact_list = True
                 elif mode == 'source': top += delta
                 else: note_top += delta
+    def reset_sgr_mouse():
+        # Disable the SGR mouse reporting run() enabled, so the shell does not
+        # receive stray mouse escapes once the overlay closes.
+        try:
+            os.write(sys.stdout.fileno(), b'\033[?1002l\033[?1006l\033[?2004l')
+        except OSError:
+            pass
     if input_mode is None:
-        curses.wrapper(run)
+        try:
+            curses.wrapper(run)
+        finally:
+            reset_sgr_mouse()
         return
     try:
         os.tcgetpgrp(input_fd)
@@ -310,7 +727,10 @@ def view_terminal(doc, index):
     except OSError:
         has_controlling_tty = False
     if has_controlling_tty:
-        curses.wrapper(run)
+        try:
+            curses.wrapper(run)
+        finally:
+            reset_sgr_mouse()
     else:
         # On macOS, curses.wrapper() blocks in nocbreak()/endwin() while
         # tearing down a non-controlling PTY if its parent is waiting without
@@ -327,6 +747,7 @@ def view_terminal(doc, index):
                               curses.tigetstr('cnorm'), curses.tigetstr('rmcup')) if value)
             if reset:
                 os.write(sys.stdout.fileno(), reset)
+            reset_sgr_mouse()
 
 
 def main(argv=None):

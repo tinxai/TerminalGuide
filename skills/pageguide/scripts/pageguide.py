@@ -213,7 +213,7 @@ def main(argv=None):
         if args.action == "explain":
             match = next(((k, v) for k, v in glossary().items() if k.casefold() == args.term.casefold()), None)
             if not match:
-                print("No built-in definition. Ask Codex: $pageguide explain this term in context.")
+                print("No built-in definition. Ask Codex: $pg explain this term in context.")
                 return 1
             print(f"{match[0]}: {match[1]}\nGeneral definition; meaning can vary with context.")
             if args.source:

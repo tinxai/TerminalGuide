@@ -17,12 +17,20 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:20px;padding:24p
 .source-head{display:flex;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border);gap:10px}
 #source{position:relative;overflow:auto;max-height:72vh;padding:14px 0;scroll-behavior:smooth}
 .line{display:flex;min-width:max-content;min-height:25px;border-left:3px solid transparent}
-.line.has-note{border-left-color:var(--note-color);background:color-mix(in srgb,var(--note-color) 9%,transparent)}
+.line.has-note{background:color-mix(in srgb,var(--note-color) 6%,transparent)}
 .line.selected{background:color-mix(in srgb,var(--note-color,#ffb86b) 22%,transparent)}
 .line.search-active{outline:2px solid var(--accent);outline-offset:-2px}
 .number{flex:0 0 60px;text-align:right;padding-right:14px;color:var(--muted);text-decoration:none;font:12px/25px ui-monospace,monospace}
 .code{white-space:pre;padding-right:20px;font:13px/25px ui-monospace,SFMono-Regular,Consolas,monospace;tab-size:4}
 .wrap .line{min-width:0}.wrap .code{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}mark{color:#191508;background:#ffd782;border-radius:2px}
+/* Region overlays: colored outline boxes drawn over each annotated line range,
+   leaving the code text and its colors untouched underneath. */
+.region-box{position:absolute;pointer-events:none;border:1.5px solid var(--rc);border-radius:9px;background:color-mix(in srgb,var(--rc) 5%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--rc) 20%,transparent),0 0 16px -8px var(--rc);z-index:2;transition:box-shadow .15s}
+.region-box[hidden]{display:none}
+.region-box.selected{box-shadow:0 0 0 2px var(--rc),0 0 22px -6px var(--rc)}
+.region-badge{position:absolute;top:-11px;right:-11px;width:22px;height:22px;border-radius:50%;border:0;display:grid;place-items:center;font:750 12px/1 system-ui,sans-serif;color:#11151c;background:var(--rc);pointer-events:auto;cursor:pointer;box-shadow:0 1px 5px #0008}
+.region-badge:hover{transform:scale(1.12)}
+@media print{.region-box{box-shadow:none;background:none}.region-badge{box-shadow:none}}
 aside{display:grid;gap:12px;max-height:78vh;overflow:auto;padding:3px}
 .tabs{display:flex;gap:8px;position:sticky;top:0;background:var(--bg);padding-bottom:8px;z-index:1}
 .tabs button[aria-selected=true]{border-color:var(--accent);color:var(--accent)}
@@ -37,11 +45,11 @@ blockquote{margin:12px 0 0;padding-left:10px;border-left:2px solid var(--border)
 
 .callout-heading{display:block;width:100%;padding:0;border:0;text-align:left;background:none}
 .citation{display:inline-block;color:var(--accent);font-size:12px;margin-top:10px;padding:5px 9px}
-.evidence-preview{position:fixed;z-index:100;max-height:min(440px,calc(100dvh - 24px));width:min(540px,calc(100vw - 24px));overflow:auto;background:#18212e;border:1px solid var(--accent);border-radius:12px;box-shadow:0 16px 60px #0009;padding:16px}
+.evidence-preview{position:fixed;z-index:100;max-height:min(440px,calc(100dvh - 24px));width:min(540px,calc(100vw - 24px));overflow:hidden;display:flex;flex-direction:column;overscroll-behavior:contain;background:#18212e;border:1px solid var(--accent);border-radius:12px;box-shadow:0 16px 60px #0009;padding:16px}
 .evidence-preview[hidden]{display:none}
 .preview-header{display:flex;align-items:start;justify-content:space-between;gap:12px}
 .preview-header h2{font-size:15px;margin:0}.preview-meta{font:12px/1.5 ui-monospace,monospace;color:var(--muted);overflow-wrap:anywhere;margin:8px 0}
-.preview-lines{overflow:auto;max-height:240px;background:var(--bg);border:1px solid var(--border);border-radius:7px;padding:8px 0}
+.preview-lines{overflow:auto;flex:1 1 auto;min-height:0;overscroll-behavior:contain;background:var(--bg);border:1px solid var(--border);border-radius:7px;padding:8px 0}
 .preview-line{display:flex;min-width:max-content;font:12px/23px ui-monospace,monospace;white-space:pre}
 .preview-line.cited{background:#ffb86b18;border-left:3px solid var(--accent)}
 .preview-line:not(.cited){border-left:3px solid transparent;color:var(--muted)}
@@ -69,10 +77,14 @@ const colors=["#b69aff","#76baff","#70e4a0","#f3d870","#f49bcf","#ffb86b"],sourc
 let hits=[],cursor=-1;
 function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
 document.title=doc.title+" · PageGuide";$("title").textContent=doc.title;$("meta").textContent=doc.path+" · snapshot "+doc.sha256.slice(0,12);$("line-count").textContent=doc.lines.length+" lines";
-const rows=[],codes=[],cards=[],fragment=document.createDocumentFragment();
+const rows=[],codes=[],cards=[],regionBoxes=[],fragment=document.createDocumentFragment();
 doc.lines.forEach((text,i)=>{const row=el("div",undefined,"line");row.id="L"+(i+1);const a=el("a",String(i+1),"number");a.href="#L"+(i+1);a.setAttribute("aria-label","Line "+(i+1));const code=el("span",text||" ","code");row.append(a,code);fragment.append(row);rows.push(row);codes.push(code);});source.append(fragment);
 function focusLine(n){const row=rows[n-1];if(row)source.scrollTo({top:Math.max(0,row.offsetTop-source.clientHeight/3),behavior:"smooth"});}
-function selectNote(i){rows.forEach(r=>r.classList.remove("selected"));cards.forEach((c,j)=>{c.classList.toggle("selected",i===j);c.querySelector(".callout-heading").setAttribute("aria-pressed",String(i===j));});const a=doc.annotations[i];for(let n=a.start_line;n<=a.end_line;n++){rows[n-1].classList.add("selected");rows[n-1].style.setProperty("--note-color",colors[i%colors.length]);}focusLine(a.start_line);}
+function selectNote(i){rows.forEach(r=>r.classList.remove("selected"));cards.forEach((c,j)=>{c.classList.toggle("selected",i===j);c.querySelector(".callout-heading").setAttribute("aria-pressed",String(i===j));});const a=doc.annotations[i];for(let n=a.start_line;n<=a.end_line;n++){rows[n-1].classList.add("selected");rows[n-1].style.setProperty("--note-color",colors[i%colors.length]);}regionBoxes.forEach((b,j)=>b.classList.toggle("selected",i===j));focusLine(a.start_line);}
+// Draw a colored outline box over each annotation's line range. It is an
+// overlay inside the scrolling source, so the code underneath keeps its text.
+function buildRegions(){doc.annotations.forEach((a,i)=>{const box=el("div",undefined,"region-box");box.hidden=true;box.style.setProperty("--rc",colors[i%colors.length]);const badge=el("button",String(i+1),"region-badge");badge.type="button";badge.setAttribute("aria-label","Feature "+(i+1)+": "+a.label);badge.onclick=e=>{e.stopPropagation();selectNote(i);};box.append(badge);source.append(box);regionBoxes.push(box);});}
+function layoutRegions(){doc.annotations.forEach((a,i)=>{const box=regionBoxes[i];if(!box)return;const first=rows[a.start_line-1],last=rows[a.end_line-1];if(!first||!last){box.hidden=true;return;}let left=Infinity,right=0;for(let n=a.start_line;n<=a.end_line;n++){const c=codes[n-1];if(!c)continue;const cl=c.offsetLeft,cr=cl+c.offsetWidth;if(cl<left)left=cl;if(cr>right)right=cr;}if(!isFinite(left))left=60;const top=first.offsetTop,height=last.offsetTop+last.offsetHeight-first.offsetTop;box.hidden=false;box.style.top=(top-2)+"px";box.style.left=(left-7)+"px";box.style.width=(right-left+14)+"px";box.style.height=(height+4)+"px";});}
 // A shared, non-modal evidence preview works with mouse, keyboard, and touch.
 const preview=$("evidence-preview");
 let previewTrigger=null, previewIndex=-1, previewPinned=false, closeTimer=null, suppressFocus=false;
@@ -152,9 +164,9 @@ doc.annotations.forEach((a,i)=>{
   citation.addEventListener("keydown",e=>{if(e.key==="ArrowDown"){e.preventDefault();openPreview(i,citation);previewPinned=true;$("preview-close").focus();}});
   c.append(citation);c.onclick=()=>selectNote(i);cards.push(c);$("notes").append(c);
 });
-if(!cards.length)$("notes").append(el("p","No callouts yet. Ask Codex: $pageguide explain this file, then render it with --annotations.","empty muted"));
+if(!cards.length)$("notes").append(el("p","No callouts yet. Ask Codex: $pg explain this file, then render it with --annotations.","empty muted"));
 doc.glossary.forEach(e=>{const c=el("button",undefined,"card");c.append(el("strong",e.term),el("p",e.definition),el("span","General definition · "+e.lines.length+" matching lines · Jump to L"+e.lines[0],"ref"));c.onclick=()=>{search.value=e.term;doSearch();};$("terms").append(c);});
-if(!doc.glossary.length)$("terms").append(el("p","No built-in terms found. Ask $pageguide to explain unfamiliar words in context.","empty muted"));
+if(!doc.glossary.length)$("terms").append(el("p","No built-in terms found. Ask $pg to explain unfamiliar words in context.","empty muted"));
 $("notes-tab").textContent="Callouts ("+doc.annotations.length+")";$("terms-tab").textContent="Jargon ("+doc.glossary.length+")";
 function tab(name){closePreview();for(const n of ["notes","terms"]){$(n).hidden=n!==name;$(n+"-tab").setAttribute("aria-selected",String(n===name));}}
 $("notes-tab").onclick=()=>tab("notes");$("terms-tab").onclick=()=>tab("terms");
@@ -163,8 +175,13 @@ function updateCursor(){rows.forEach(r=>r.classList.remove("search-active"));$("
 function doSearch(){hits=[];cursor=-1;const q=search.value,special=".*+?^$"+"{}()|[]\\",pattern=Array.from(q,c=>special.includes(c)?"\\"+c:c).join("");doc.lines.forEach((line,i)=>{const c=codes[i];c.replaceChildren();if(!q){c.textContent=line||" ";return;}let start=0,found=false;for(const m of line.matchAll(new RegExp(pattern,"gi"))){found=true;c.append(document.createTextNode(line.slice(start,m.index)),el("mark",m[0]));start=m.index+m[0].length;}c.append(document.createTextNode(line.slice(start)||(!line?" ":"")));if(found)hits.push(i);});cursor=hits.length?0:-1;updateCursor();}
 function move(d){if(hits.length){cursor=(cursor+d+hits.length)%hits.length;updateCursor();}}
 search.oninput=doSearch;$("prev").onclick=()=>move(-1);$("next").onclick=()=>move(1);
-$("wrap").onclick=()=>{$("wrap").setAttribute("aria-pressed",String(source.classList.toggle("wrap")));};
+$("wrap").onclick=()=>{$("wrap").setAttribute("aria-pressed",String(source.classList.toggle("wrap")));layoutRegions();};
 document.addEventListener("keydown",e=>{if(e.key==="/"&&document.activeElement!==search){e.preventDefault();search.focus();}if(e.key==="Enter"&&document.activeElement===search){e.preventDefault();move(e.shiftKey?-1:1);}if(e.key==="Escape"){if(!preview.hidden){e.preventDefault();closePreview(preview.contains(document.activeElement));return;}search.value="";doSearch();search.blur();}});
 function hashJump(){const m=/^#L(\d+)$/.exec(location.hash);if(m)focusLine(Number(m[1]));}
-window.addEventListener("hashchange",hashJump);updateCursor();hashJump();
+window.addEventListener("hashchange",hashJump);
+buildRegions();layoutRegions();requestAnimationFrame(layoutRegions);
+window.addEventListener("resize",layoutRegions);
+if(window.ResizeObserver)new ResizeObserver(layoutRegions).observe(source);
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(layoutRegions);
+updateCursor();hashJump();
 </script></body></html>
