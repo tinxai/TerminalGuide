@@ -141,7 +141,11 @@ def run_tldraw_diagram(headed=False):
             expected = {"CodingAgent", "PageGuideEvidence"}
             if set(normalized) != expected:
                 raise RuntimeError("Rendered tldraw labels do not match: " + repr(text_values))
-            evidence_node = page.locator('[data-shape-type="geo"]').nth(1)
+            geo_records = page.locator('[data-shape-type="geo"]').evaluate_all(
+                "els => els.map(e => ({id:e.dataset.shapeId, x:e.getBoundingClientRect().x}))")
+            evidence_record = max(geo_records, key=lambda item: item["x"])
+            evidence_node = page.locator(
+                f'[data-shape-id="{evidence_record["id"]}"]')
             expect(evidence_node).to_be_visible()
             box = evidence_node.bounding_box()
             if not box or box["x"] < 700 or box["width"] < 200:
