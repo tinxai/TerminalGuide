@@ -11,6 +11,7 @@ MAX_STEPS = 256
 MAX_EDGES = 1024
 MAX_WORKSPACE_BYTES = 40 * 1024 * 1024
 ID = re.compile(r'[A-Za-z0-9_-]{1,80}\Z')
+NODE_KINDS = ('process', 'service', 'database', 'tool', 'input', 'output')
 
 
 def text(value, field):
@@ -102,7 +103,11 @@ def validate_workspace(value):
         anchor = identifier(item.get('annotation'), 'step annotation')
         if path not in by_path or anchor not in {a['id'] for a in by_path[path]['annotations']}:
             raise ValueError('Flow step must reference an existing file annotation: ' + key)
-        steps.append(dict(id=key, label=text(item.get('label'), 'step label'), file=path, annotation=anchor))
+        kind = item.get('kind', 'process')
+        if kind not in NODE_KINDS:
+            raise ValueError('Workspace node kind must be one of: ' + ', '.join(NODE_KINDS))
+        steps.append(dict(id=key, label=text(item.get('label'), 'step label'), file=path,
+                          annotation=anchor, kind=kind))
     links = []
     for item in edges:
         if (not isinstance(item, dict) or not isinstance(item.get('from'), str)
@@ -116,7 +121,10 @@ def validate_workspace(value):
             annotations.append(dict(note, file_index=file_index, local_index=local_index, file=file['path']))
     if not annotations:
         raise ValueError('Workspace requires at least one source annotation.')
-    return dict(kind='workspace', title=title, root=root, path=root, files=normalized,
+    view = value.get('view', 'code')
+    if view not in ('code', 'diagram'):
+        raise ValueError('Workspace view must be code or diagram.')
+    return dict(kind='workspace', title=title, root=root, path=root, files=normalized, view=view,
                 flow=steps, edges=links,
                 annotations=annotations)
 
@@ -156,7 +164,8 @@ def build_workspace(manifest_path):
         files.append(dict(path=relative, source=source, sha256=hashlib.sha256(source.encode()).hexdigest(),
                           annotations=item.get('annotations', [])))
     return validate_workspace(dict(kind='workspace', title=plan.get('title', root.name), root=str(root),
-                                   files=files, flow=plan.get('flow', []), edges=plan.get('edges', [])))
+                                   files=files, flow=plan.get('flow', []), edges=plan.get('edges', []),
+                                   view=plan.get('view', 'code')))
 
 
 def resolve_step(doc, step_index):

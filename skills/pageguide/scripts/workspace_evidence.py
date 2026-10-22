@@ -9,6 +9,7 @@ from terminal_ui import run_terminal
 from workspace_model import resolve_step, tree_rows
 from annotation_card import draw_annotation_card, card_height, CHROME_ROWS
 from code_style import init_code_palette
+from code_diagram import diagram, hit_node
 
 
 @dataclass
@@ -37,10 +38,13 @@ class WorkspaceState:
         for step in range(len(doc['flow'])):
             self.flow_anchors.setdefault(resolve_step(doc,step),step)
         self.flow_top = 0
+        self.flow_outline = False
+        self.flow_manual = False
         self.status = ''
         self.marks = ['unread'] * len(doc['annotations'])
         self.copied = None
         self.select_global(index)
+        if doc.get('view')=='diagram': self.mode = 'flow'
 
     @property
     def file(self):
@@ -238,6 +242,8 @@ HELP = [
     'Tab / Shift+Tab (N/P) follows annotations across all files.',
     'Rounded cards point to cited lines; click a card to select it or COPY for its explanation and source.',
     'G toggles the authored flow diagram. Arrows select a step; Enter or a click opens its exact code.',
+    'Click a node card to open its source, or an outgoing link to open its target. G returns to the diagram.',
+    'L switches diagram / text outline. Wheel and Page Up/Down scroll large diagrams.',
     'Diagram arrows are assistant-authored explanations, not a recorded runtime trace.',
     'V toggles the complete annotation and exact quote; E returns to its source.',
     'Arrows / Page Up / Page Down scroll. / searches the active file; F3 finds the next match.',
@@ -264,6 +270,7 @@ def run_workspace(screen,doc,state):
     reader = WorkspaceInput(screen)
     tree = tree_rows(doc)
     graph = flow_rows(doc)
+    graph_cache = {}
     citation_numbers = {(a['file'],a['local_index']): i+1 for i,a in enumerate(doc['annotations'])}
     def put(y,x,value,width=None,attr=0):
         h,w = screen.getmaxyx()
@@ -316,7 +323,8 @@ def run_workspace(screen,doc,state):
             put(0,0,'PAGEGUIDE / CODE WORKSPACE  '+doc['title'],attr=curses.A_BOLD)
             location = f"L{current['start_line']}-{current['end_line']}" if current else 'context file'
             put(1,0,f"{file['path']}  {location} | Saved {doc['captured_at'][:19]} UTC",attr=curses.A_DIM)
-            controls = [('g','Flow'),('t','Files'),('v','Note'),('?','Help')]
+            controls = [('g','Diagram'),('t','Files'),('v','Note'),('?','Help')]
+            if state.mode=='flow': controls.insert(1,('l','Diagram' if state.flow_outline else 'Outline'))
             buttons,col = [],0
             for action,label in controls:
                 caption=f'[{action.upper()} {label}]'
@@ -346,24 +354,46 @@ def run_workspace(screen,doc,state):
                 if content:
                     for row in range(y,h-2): put(row,cols,'|',1,curses.A_DIM)
             graph_hits = {}
+            canvas = None
             card_hits = []
             code_rows = content[2] if content else tree_box[2]
             if content:
                 y,x,rows,cols = content
                 if state.mode=='flow':
-                    put(y,x,'AUTHORED FLOW — Enter/click jumps to cited code',cols,curses.A_BOLD)
+                    put(y,x,'AUTHORED FLOW / '+('OUTLINE' if state.flow_outline else 'DIAGRAM'),cols,curses.A_BOLD)
+                    put(y+1,x,'Click node → source | link → target | L switches view',cols,curses.A_DIM)
                     if not graph:
                         put(y+2,x,'No flow steps were included in this snapshot.',cols)
-                    else:
+                    elif state.flow_outline:
                         starts = [i for i,(_,node,kind) in enumerate(graph) if node==state.flow_index and kind=='node']
                         start = starts[0]
-                        if start<state.flow_top or start>=state.flow_top+rows-2: state.flow_top = start
+                        if not state.flow_manual and (start<state.flow_top or start>=state.flow_top+rows-2): state.flow_top = start
                         state.flow_top = max(0,min(state.flow_top,max(0,len(graph)-(rows-2))))
                         for row,(line,node,kind) in enumerate(graph[state.flow_top:state.flow_top+rows-2],y+2):
                             attr = colors.get((node or 0)%6+1,0)
                             if node==state.flow_index and kind=='node': attr |= curses.A_REVERSE
                             put(row,x,line,cols,attr)
                             if node is not None: graph_hits[row] = node
+                    else:
+                        if cols not in graph_cache: graph_cache[cols] = diagram(doc,cols)
+                        canvas = graph_cache[cols]
+                        selected = canvas['nodes'][state.flow_index]
+                        visible = rows-2
+                        if not state.flow_manual:
+                            if selected['y']<state.flow_top: state.flow_top = selected['y']
+                            elif selected['y']+selected['height']>state.flow_top+visible:
+                                state.flow_top = selected['y'] if selected['height']>=visible else selected['y']+selected['height']-visible
+                        state.flow_top = max(0,min(state.flow_top,max(0,len(canvas['rows'])-visible)))
+                        for row,line in enumerate(canvas['rows'][state.flow_top:state.flow_top+visible],y+2):
+                            put(row,x,line,cols,curses.A_DIM)
+                        for node in canvas['nodes']:
+                            color = colors.get((node['number']-1)%6+1,0)
+                            for offset in range(node['height']):
+                                row = node['y']+offset-state.flow_top
+                                if 0<=row<visible:
+                                    attr = color | (curses.A_REVERSE if node['index']==state.flow_index and offset<=1 else curses.A_BOLD)
+                                    line = canvas['rows'][node['y']+offset][:node['width']]
+                                    put(y+2+row,x,line,node['width'],attr)
                 elif state.mode in ('note','help'):
                     lines = wrapped(HELP,cols) if state.mode=='help' else note_lines(file,view.annotation,cols)
                     view.note_top = max(0,min(view.note_top,max(0,len(lines)-rows)))
@@ -428,7 +458,7 @@ def run_workspace(screen,doc,state):
                                                        copied=state.copied==number-1)
                             card_hits.append(dict(hit,index=number-1))
             put(h-2,0,state.status or ('Flow arrows are authored explanations; source quotes are checked.' if state.mode=='flow' else 'Click tabs / tree / flow steps to navigate the same saved workspace.'),attr=curses.A_DIM)
-            put(h-1,0,'Q close | G flow | T tree | V note | [/] files | Tab evidence | / search',attr=curses.A_REVERSE)
+            put(h-1,0,'Q close | G diagram | T tree | V note | [/] files | Tab evidence | / search',attr=curses.A_REVERSE)
             screen.refresh()
             kind,value = reader.read()
             state.status = ''
@@ -449,8 +479,13 @@ def run_workspace(screen,doc,state):
                         state.tree_cursor = index
                         if tree[index]['file_index'] is not None: state.select_file(tree[index]['file_index'])
                     continue
-                elif content and my in graph_hits and state.mode=='flow':
-                    state.jump_step(graph_hits[my]);continue
+                elif content and state.mode=='flow':
+                    cy,cx,cr,cc = content
+                    target = None
+                    if cx<=mx<cx+cc and cy+2<=my<cy+cr:
+                        target = hit_node(canvas,mx-cx,my-cy-2+state.flow_top) if canvas else graph_hits.get(my)
+                    if target is not None: state.jump_step(target)
+                    continue
                 else:
                     hit = next((card for card in card_hits if card['x']<=mx<card['x']+card['width']
                                 and card['y']<=my<card['y']+card['height']),None)
@@ -469,6 +504,9 @@ def run_workspace(screen,doc,state):
                 elif key in (ord('['),ord(']')): state.select_file(state.active+(1 if key==ord(']') else -1))
                 elif key in (ord('g'),ord('G')):
                     state.mode = 'code' if state.mode=='flow' else 'flow';state.focus = 'code';state.tree_overlay = False
+                    state.flow_manual = False
+                elif key in (ord('l'),ord('L')) and state.mode=='flow':
+                    state.flow_outline = not state.flow_outline;state.flow_top = 0;state.flow_manual = False
                 elif key in (ord('t'),ord('T')):
                     if w<100:
                         state.tree_overlay = not state.tree_overlay
@@ -478,19 +516,23 @@ def run_workspace(screen,doc,state):
                         elif state.focus!='tree': state.focus = 'tree'
                         else: state.tree_visible = False;state.focus = 'code'
                 elif key in (ord('v'),ord('V')):
-                    state.mode = 'code' if state.mode=='note' else 'note';view.note_top = 0;state.focus = 'code';state.tree_overlay = False
+                    if state.mode=='flow' and doc['flow']: state.jump_step(state.flow_index)
+                    state.mode = 'code' if state.mode=='note' else 'note';state.view.note_top = 0;state.focus = 'code';state.tree_overlay = False
                 elif key==ord('?'): state.mode = 'help';view.note_top = 0;state.focus = 'code';state.tree_overlay = False
                 elif key in (ord('e'),curses.KEY_HOME):
                     state.mode = 'code';view.top = max(0,current['start_line']-3) if current else 0;view.left = 0
                 elif key in (curses.KEY_DOWN,ord('j')): delta = 1
                 elif key in (curses.KEY_UP,ord('k')): delta = -1
-                elif key in (curses.KEY_NPAGE,ord(' ')): delta = max(1,code_rows-1)
-                elif key==curses.KEY_PPAGE: delta = -max(1,code_rows-1)
+                elif key in (curses.KEY_NPAGE,ord(' '),curses.KEY_PPAGE):
+                    delta = max(1,code_rows-(3 if state.mode=='flow' else 1))*(-1 if key==curses.KEY_PPAGE else 1)
+                    if state.mode=='flow':
+                        state.flow_top = max(0,state.flow_top+delta);state.flow_manual = True;delta = 0
                 elif key in (10,13,curses.KEY_ENTER,curses.KEY_RIGHT) and state.focus=='tree':
                     if tree[state.tree_cursor]['file_index'] is not None: state.select_file(tree[state.tree_cursor]['file_index'])
                 elif key in (10,13,curses.KEY_ENTER) and state.mode=='flow' and doc['flow']: state.jump_step(state.flow_index)
                 elif state.mode=='flow' and key in (curses.KEY_RIGHT,curses.KEY_LEFT) and doc['flow']:
                     state.flow_index = (state.flow_index+(1 if key==curses.KEY_RIGHT else -1))%len(doc['flow'])
+                    state.flow_manual = False
                 elif key==curses.KEY_RIGHT: view.left += 8
                 elif key==curses.KEY_LEFT: view.left = max(0,view.left-8)
                 elif key in (ord('r'),ord('f')) and global_index is not None:
@@ -511,7 +553,11 @@ def run_workspace(screen,doc,state):
                     if hits: view.top = next((i for i in hits if i>view.top),hits[0])
             if delta:
                 if state.focus=='tree': state.tree_cursor = max(0,min(len(tree)-1,state.tree_cursor+delta))
-                elif state.mode=='flow' and doc['flow']: state.flow_index = (state.flow_index+(1 if delta>0 else -1))%len(doc['flow'])
+                elif state.mode=='flow' and doc['flow']:
+                    if kind=='scroll': state.flow_top = max(0,state.flow_top+delta);state.flow_manual = True
+                    else:
+                        state.flow_index = (state.flow_index+(1 if delta>0 else -1))%len(doc['flow'])
+                        state.flow_manual = False
                 elif state.mode in ('note','help'): view.note_top = max(0,view.note_top+delta)
                 else: view.top = max(0,min(len(file['lines'])-1,view.top+delta))
     finally:

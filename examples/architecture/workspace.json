@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "title": "API → service → database",
+  "view": "diagram",
+  "root": ".",
+  "files": [
+    {"path": "api.py", "annotations": [
+      {"id": "request", "start_line": 5, "end_line": 6,
+       "label": "Handle a request", "quote": "create_task(payload[\"title\"])",
+       "note": "The handler reads the task title and calls the service. It wraps the returned task in a response dictionary. Status 201 means created; this demo returns a dictionary rather than starting an HTTP server."}
+    ]},
+    {"path": "service.py", "annotations": [
+      {"id": "create", "start_line": 5, "end_line": 9,
+       "label": "Validate and create a task", "quote": "return insert_task(title)",
+       "note": "The service trims spaces, rejects an empty title, and passes a valid title to the database helper. A service is the layer that applies application rules."}
+    ]},
+    {"path": "db.py", "annotations": [
+      {"id": "insert", "start_line": 9, "end_line": 12,
+       "label": "Insert into SQLite", "quote": "INSERT INTO tasks (title) VALUES (?)",
+       "note": "Execute a parameterized insert inside a transaction and return its generated ID and title. The question mark is a value placeholder. This example's SQLite database is in memory and disappears when the process exits."}
+    ]}
+  ],
+  "flow": [
+    {"id": "api", "label": "Request handler", "kind": "input", "file": "api.py", "annotation": "request"},
+    {"id": "service", "label": "Task service", "kind": "service", "file": "service.py", "annotation": "create"},
+    {"id": "database", "label": "SQLite task store", "kind": "database", "file": "db.py", "annotation": "insert"}
+  ],
+  "edges": [
+    {"from": "api", "to": "service", "label": "calls create_task"},
+    {"from": "service", "to": "database", "label": "calls insert_task"},
+    {"from": "database", "to": "service", "label": "returns task"},
+    {"from": "service", "to": "api", "label": "returns task"}
+  ]
+}

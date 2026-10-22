@@ -1,6 +1,6 @@
 ---
 name: pg
-description: Find evidence in terminal logs, explain jargon in assistant responses, and create numbered, color-coded code walkthroughs with exact source references. Use for PageGuide requests, annotated code or log explanations, and website FIND or GUIDE tasks with Playwright.
+description: Find evidence in logs, explain jargon, create code walkthroughs, and retrieve visual image evidence with PixelRAG or image search. Use for PageGuide requests, code/log explanations, visual questions, and website FIND or GUIDE tasks.
 ---
 
 # PageGuide
@@ -11,7 +11,7 @@ and rendering; use your own reasoning for contextual explanations.
 
 ## Websites
 
-For website lookup or automatic browser task completion, read
+For website navigation or automatic browser task completion, read
 [references/web.md](references/web.md). Use Playwright to inspect, act, and
 capture evidence; choose and verify actions from the user’s task. Web citations
 bundle screenshots and text inside the evidence pane. Arrow callouts point to
@@ -21,6 +21,19 @@ the full image, **d** toggles details, and **t** reads captured text. Code and l
 evidence retain a separate source walkthrough. Summarize the observed
 result and cite the final state that supports it. The existing
 terminal workflow below also works on saved webpage text.
+
+## Visual questions and image retrieval
+
+For questions about what a photo, map or chart shows, read
+[references/visual.md](references/visual.md). Prefer retrieval and image inspection
+over a scrolling agent. Query a PixelRAG index, or collect candidates from available
+image/web search when the index lacks coverage. Inspect the actual saved images,
+then use `pageguide.py visual cite` to attach an observation and optional pixel
+crop. Cite the result in the same evidence pane; **C** shows the crop and **V**
+returns to the full image. Distinguish unreviewed candidates, retrieval scores,
+agent-authored observations and actual source content. The hosted PixelRAG index
+contains Wikipedia screenshots; importing web-search images does not imply
+PixelRAG ranked them. Keep website actions in the browser workflow above.
 
 ## Inputs and routing
 
@@ -48,6 +61,9 @@ open exact source annotations. Inspect the relevant source, verify quotes, and
 write the manifest before running `pageguide.py workspace MANIFEST.json --json`.
 Return those citations beside your explanation. No automatic repository scan or
 execution trace is implied. Keep web tasks in the web evidence workflow.
+For a diagram request, set `view: "diagram"` in the same manifest and link each
+meaningful node to a verified source annotation. Optional node `kind` values
+include `database`, `service` and `tool`; the viewer handles layout and clicks.
 
 ## Workflow
 

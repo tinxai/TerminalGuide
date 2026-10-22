@@ -23,12 +23,12 @@ def screen_with(keys,width=120,height=30):
 
 
 class WebEvidenceTests(unittest.TestCase):
-    def run_screen(self,screen,state=None,graphics=None):
+    def run_screen(self,screen,state=None,graphics=None,doc=None):
         import curses
         state=state or web.WebState()
         graphics=graphics or {'annotated':MagicMock()}
         with patch.object(curses,'curs_set'),patch.object(curses,'mousemask'):
-            web.run_web(screen,document(),state,graphics)
+            web.run_web(screen,doc or document(),state,graphics)
         return state,graphics
 
     def test_details_never_replace_the_image(self):
@@ -102,6 +102,24 @@ class WebEvidenceTests(unittest.TestCase):
             integration.view_terminal({'screenshot':{'width':1}},0)
             self.assertEqual(browser.call_count,2)
             self.assertEqual(code.call_count,1)
+
+    def test_crop_and_full_image_switch_keep_saved_pixels_visible(self):
+        doc=document();doc['detail_screenshot']={'fixture':True}
+        doc['evidence_region']=dict(x=1,y=2,width=3,height=4)
+        full,crop=MagicMock(),MagicMock()
+        screen=screen_with([ord('c'),ord('+'),ord('v'),ord('q')])
+        state,_=self.run_screen(screen,graphics={'annotated':full,'crop':crop},doc=doc)
+        self.assertEqual(full.draw.call_count,2)
+        self.assertEqual(crop.draw.call_count,2)
+        self.assertFalse(state.crop);self.assertEqual(state.zoom,1)
+        self.assertTrue(any('[C Crop]' in call.args[2] for call in screen.addnstr.call_args_list))
+        full.hide.assert_called_once();crop.hide.assert_called_once()
+
+    def test_cropped_citation_opens_with_the_selected_region(self):
+        doc=document();doc['screenshot']={'fixture':'full'};doc['detail_screenshot']={'fixture':'crop'}
+        with patch.dict(web.os.environ,{'PAGEGUIDE_IMAGES':'on'}),patch.object(web.evidence_image,'KittyImage'),patch.object(web,'run_web') as rendered,patch.object(web,'run_terminal',side_effect=lambda fn:fn(MagicMock())):
+            web.view_web(doc,0)
+        self.assertTrue(rendered.call_args.args[2].crop)
 
     def test_unsupported_zoom_restores_fit_with_explanation(self):
         screen=screen_with([ord('+'),ord('q')])
