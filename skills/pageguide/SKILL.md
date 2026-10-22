@@ -134,3 +134,29 @@ its exit code. It is not a PTY or interactive shell recorder. Preserve the user'
 normal execution permissions. Do not rerun a mutating command merely to capture it.
 Reports and captured logs may contain the source's sensitive data; keep them local
 unless the user requests sharing.
+
+## Semantic Git diff watcher
+
+When the user asks to continuously explain code changes, use the bundled watcher:
+
+    python3 SKILL_DIR/scripts/pageguide.py diff --watch
+
+It captures every file in the unstaged Git diff plus untracked files and waits for
+rapid edits to settle. Files leave the active snapshot after `git add` stages them.
+Watch mode clears the terminal and uses `opencode run` to show an exhaustive,
+short CHANGES list with at least one bullet per active file. Each settled edit
+replaces the list so only the current diff is shown; `--no-clear` appends instead.
+Each inline evidence reference is a highlighted Ctrl-clickable citation to its
+exact diff range. The renderer uses hanging-indented bullets and does not emit a
+duplicate evidence footer. Each saved annotation contains only its corresponding
+bullet explanation, using a distinct narrow range. Each bullet shows deterministic
+added/deleted line counts for that range. The watcher prefers an authenticated fast
+model unless `--model` is supplied. Ctrl-C stops without an automatic summary; provide a summary
+only when the user separately requests one. Each regenerated list makes a new model request. Use
+`--once` for one snapshot, `--path PATH` to narrow scope, `--debounce SECONDS` to
+control settling time. Diff contents
+are attached as untrusted data and the analyzer is instructed not to use tools or
+edit files. Large snapshots are capped at 2 MiB; binary and oversized untracked
+files are represented by metadata rather than their contents. Git collection is
+local and deterministic. The OpenCode request uses an isolated one-step agent
+with every tool permission denied; the model only summarizes the attached diff.

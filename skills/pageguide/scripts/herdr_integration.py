@@ -140,7 +140,20 @@ def open_overlay(url, target_pane=None, context=None):
         raise ValueError(state.stderr.strip() or 'Cannot locate the citation pane.')
     pane = json.loads(state.stdout).get('result', {}).get('pane', {})
     if not pane.get('focused'):
-        raise ValueError('Focus the citation pane first; Herdr overlays open over the active pane.')
+        # Pi can retain an obsolete pane id after its pane is recreated. For a
+        # real Herdr link click only, resolve the live focused pane and accept it
+        # when it is in the same tab/workspace as the click-origin pane. This
+        # avoids OpenCode-only behavior without focusing an unrelated pane.
+        trusted_click = context.get('clicked_url') == url
+        current = subprocess.run([herdr, 'pane', 'current', '--current'],
+                                 capture_output=True, text=True) if trusted_click else None
+        live = (json.loads(current.stdout).get('result', {}).get('pane', {})
+                if current is not None and current.returncode == 0 else {})
+        same_surface = (live.get('workspace_id') == pane.get('workspace_id')
+                        and live.get('tab_id') == pane.get('tab_id'))
+        if not live.get('focused') or not same_surface:
+            raise ValueError('Focus the citation pane first; Herdr overlays open over the active pane.')
+        pane = live
     # Herdr rejects explicit target/workspace parameters for overlays. Verify
     # the intended active pane above, then use the host's overlay placement.
     command = [herdr, 'plugin', 'pane', 'open',

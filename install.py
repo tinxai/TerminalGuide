@@ -10,6 +10,7 @@ import tempfile
 
 SOURCE = Path(__file__).resolve().parent / "skills" / "pageguide"
 MARKER = ".pageguide-managed"
+AGENT_MARKER = "# PageGuide managed OpenCode agent"
 
 
 def install(skill_dir, bin_dir):
@@ -53,18 +54,38 @@ def install(skill_dir, bin_dir):
     return skill_dir, launcher
 
 
+def install_opencode_agent(agent_dir):
+    agent_dir = Path(agent_dir).expanduser().absolute()
+    target = agent_dir / "pageguide-diff.md"
+    if target.exists() and AGENT_MARKER not in target.read_text(encoding="utf-8"):
+        raise ValueError(f"Refusing to replace unrelated OpenCode agent: {target}")
+    source = SOURCE / "opencode-agents" / "pageguide-diff.md"
+    agent_dir.mkdir(parents=True, exist_ok=True)
+    fd, name = tempfile.mkstemp(prefix=".pageguide-agent-", dir=agent_dir)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            stream.write(source.read_text(encoding="utf-8"))
+        os.replace(name, target)
+    finally:
+        if os.path.exists(name):
+            os.unlink(name)
+    return target
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--skill-dir", default=str(Path.home() / ".agents/skills/pageguide"))
     parser.add_argument("--bin-dir", default=str(Path.home() / ".local/bin"))
+    parser.add_argument("--agent-dir", default=str(Path.home() / ".config/opencode/agents"))
     parser.add_argument("--herdr", action="store_true", help="Also register Ctrl-click evidence overlays in Herdr")
     args = parser.parse_args()
     try:
         skill, launcher = install(args.skill_dir, args.bin_dir)
+        agent = install_opencode_agent(args.agent_dir)
     except (OSError, ValueError) as exc:
         print(f"Install failed: {exc}", file=sys.stderr)
         return 1
-    print(f"Installed skill: {skill}\nInstalled CLI: {launcher}")
+    print(f"Installed skill: {skill}\nInstalled CLI: {launcher}\nInstalled OpenCode agent: {agent}")
     print('In Codex, use $pg or select it through /skills. Restart Codex if needed.')
     print(f"Ensure {launcher.parent} is on PATH. No shell startup files were changed.")
     if args.herdr:

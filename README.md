@@ -24,6 +24,11 @@ herdr plugin list
 pageguide cite examples/terminal.log --annotations examples/annotations.json
 ~~~
 
+Setup also configures Pi to use regular TUI mode with OSC 8 hyperlinks enabled;
+this lets Herdr receive ordinary Ctrl-clicks instead of Pi fullscreen mode
+capturing them. It preserves unrelated Pi settings. Fully restart Pi afterward,
+or pass `--no-pi-config` to keep your existing Pi display mode.
+
 The lower-level `sh install.sh --herdr` remains available for a Codex-only
 installation that does not edit shell startup files. See
 [Herdr evidence troubleshooting](docs/troubleshooting.md) if a link is visible
@@ -154,9 +159,53 @@ above. Do not use another person's citation as an installation test.
   with colored source regions, clickable notes, search, and a glossary.
 - **Capture:** explicitly run a command, save its combined output, and preserve
   its exit status.
+- **Semantic diff:** explain the intent, important behavior changes, risks, and
+  useful checks for the current Git diff. Add `--watch` to refresh after saves.
 
 Terminal runtime: Python **3.9+**, no pip packages, no API key, no background service.
 Website automation optionally requires Playwright and Chromium.
+
+## Watch a semantic Git diff
+
+Run this inside any Git repository after installing PageGuide and authenticating
+OpenCode:
+
+~~~sh
+pageguide diff --watch
+~~~
+
+PageGuide watches every file in the ordinary unstaged Git diff plus untracked
+files. Each settled file change regenerates an exhaustive **CHANGES** list with
+at least one explanation bullet per active file and highlighted line evidence.
+Running `git add` removes that file from the active snapshot, so it simply
+disappears from the next list. Starting watch mode clears old terminal
+output, explains every file already in the diff, and replaces the view after each
+settled edit so only the current diff remains. Pass `--no-clear` to append lists
+instead. Each highlighted `(Lx-Ly)` reference is a Ctrl-clickable link to those
+exact diff lines. Press Ctrl-C to stop; no session summary is generated unless the
+user separately requests one. Citations stay inline with hanging-indented bullets;
+PageGuide does not duplicate them in a large evidence footer. Bullets have extra
+vertical spacing, and each evidence overlay shows only that citation's focused
+explanation rather than the complete list. Every bullet also shows deterministic
+green `+N` and red `-N` counts calculated from its cited diff range. Git collection is performed
+locally and identically on every refresh. OpenCode runs an isolated one-step
+summarizer whose permissions deny every tool, so the model only reads the
+finished diff and returns the cited list.
+
+Useful variants:
+
+~~~sh
+pageguide diff --once                 # one semantic snapshot
+pageguide diff --watch --path src     # only changes under src
+pageguide diff --watch --debounce 2   # wait longer after rapid saves
+pageguide diff --watch --no-clear     # preserve output from an earlier session
+~~~
+
+Each changed snapshot is a new model request. Large diffs are capped at 2 MiB. Set
+`PAGEGUIDE_OPENCODE` or pass `--opencode` when the executable has another name,
+and use `--model provider/model#variant` to select a model explicitly. Without an
+override, watch mode selects an authenticated fast model to reduce startup delay
+and falls back to the normal OpenCode default if that model is unavailable.
 The optional HTML viewer is an offline file. Codex itself uses your normal
 Codex account and model connection.
 

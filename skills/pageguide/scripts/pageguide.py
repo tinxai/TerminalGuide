@@ -197,10 +197,14 @@ def main(argv=None):
     if argv and argv[0] == "web":
         from web_browser import main as web_main
         return web_main(argv[1:])
+    if argv and argv[0] == "diff":
+        from git_diff import main as diff_main
+        return diff_main(argv[1:])
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", action="version", version="PageGuide 0.2.0")
     sub = parser.add_subparsers(dest="action", required=True)
     sub.add_parser("web", help="Browse websites with Playwright: find, guide, session")
+    sub.add_parser("diff", help="Explain a Git working-tree diff, optionally continuously")
     find = sub.add_parser("find", help="Find literal text in a saved log or source, with line references")
     find.add_argument("query")
     find.add_argument("source", help="File, or - for stdin")

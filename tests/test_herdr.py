@@ -85,6 +85,29 @@ class HerdrTests(unittest.TestCase):
                 integration.open_overlay(self.url, 'w2:pR')
             run.assert_not_called()
 
+    def test_pi_stale_pane_id_falls_back_to_live_focused_pane_in_same_tab(self):
+        stale = subprocess.CompletedProcess([], 0, json.dumps({'result': {'pane': {
+            'focused': False, 'workspace_id': 'w1', 'tab_id': 't1'}}}), '')
+        live = subprocess.CompletedProcess([], 0, json.dumps({'result': {'pane': {
+            'focused': True, 'workspace_id': 'w1', 'tab_id': 't1', 'pane_id': 'new-pi'}}}), '')
+        opened = subprocess.CompletedProcess([], 0, '{"result":{"type":"plugin_pane_opened"}}', '')
+        context = {'clicked_url': self.url, 'focused_pane_id': 'old-pi'}
+        with patch.object(integration.subprocess, 'run', side_effect=[stale, live, opened]) as run:
+            integration.open_overlay(self.url, target_pane='old-pi', context=context)
+        self.assertEqual(run.call_args_list[1].args[0], ['herdr', 'pane', 'current', '--current'])
+        self.assertIn('plugin', run.call_args_list[2].args[0])
+
+    def test_stale_pane_fallback_rejects_another_tab(self):
+        stale = subprocess.CompletedProcess([], 0, json.dumps({'result': {'pane': {
+            'focused': False, 'workspace_id': 'w1', 'tab_id': 't1'}}}), '')
+        unrelated = subprocess.CompletedProcess([], 0, json.dumps({'result': {'pane': {
+            'focused': True, 'workspace_id': 'w1', 'tab_id': 'other'}}}), '')
+        with patch.object(integration.subprocess, 'run', side_effect=[stale, unrelated]) as run:
+            with self.assertRaisesRegex(ValueError, 'Focus'):
+                integration.open_overlay(self.url, target_pane='old-pi',
+                                         context={'clicked_url': self.url})
+        self.assertEqual(run.call_count, 2)
+
     def test_handle_passes_clicked_url_and_context(self):
         context = {'clicked_url': self.url, 'focused_pane_id': 'w2:old'}
         env = {'HERDR_PLUGIN_CONTEXT_JSON': json.dumps(context), 'HERDR_PANE_ID': 'w2:pR'}
