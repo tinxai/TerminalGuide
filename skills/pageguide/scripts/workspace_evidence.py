@@ -31,6 +31,9 @@ class WorkspaceState:
         self.tree_cursor = 0
         self.tree_top = 0
         self.flow_index = 0
+        self.flow_anchors = {}
+        for step in range(len(doc['flow'])):
+            self.flow_anchors.setdefault(resolve_step(doc,step),step)
         self.flow_top = 0
         self.status = ''
         self.marks = ['unread'] * len(doc['annotations'])
@@ -53,12 +56,14 @@ class WorkspaceState:
         self.tree_cursor = next(i for i,row in enumerate(tree_rows(self.doc)) if row['file_index'] == self.active)
         self.tree_overlay = False
         self.mode, self.focus = 'code', 'code'
+        self.flow_index = self.flow_anchors.get((self.active,self.view.annotation),self.flow_index)
 
     def select_global(self, index):
         note = self.doc['annotations'][index % len(self.doc['annotations'])]
         self.select_file(note['file_index'])
         self.view.annotation = note['local_index']
         self.view.top, self.view.left, self.view.note_top = max(0,note['start_line']-3), 0, 0
+        self.flow_index = self.flow_anchors.get((self.active,self.view.annotation),self.flow_index)
 
     def next_annotation(self, delta):
         index = self.global_index()

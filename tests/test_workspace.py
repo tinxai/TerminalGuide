@@ -140,6 +140,15 @@ class WorkspaceTests(unittest.TestCase):
         state,_ = self.run_screen([9,ord('q')])
         self.assertEqual(state.active,1)
 
+    def test_flow_selection_tracks_the_open_citation_and_file(self):
+        doc,_=self.saved()
+        state=ui.WorkspaceState(doc,1)
+        self.assertEqual(state.flow_index,1)
+        state.select_global(0)
+        self.assertEqual(state.flow_index,0)
+        state.select_file(1)
+        self.assertEqual(state.flow_index,1)
+
     def test_click_file_tab_and_graph_edge(self):
         import curses
         doc,_ = self.saved()
