@@ -209,8 +209,13 @@ def main(argv=None):
     find.add_argument("--json", action="store_true")
     for name in ("view", "guide", "cite"):
         p = sub.add_parser(name, help={"view": "Create a local annotated HTML report", "guide": "Print numbered terminal callouts", "cite": "Save evidence and print Herdr citation links"}[name])
-        p.add_argument("source", help="File, or - for stdin")
-        p.add_argument("--annotations", help="JSON callouts with inclusive line numbers")
+        if name == "cite":
+            p.add_argument("source", nargs="+", help="One or more files; multiple files are shown as separated cards")
+            p.add_argument("--annotations", action="append", default=[],
+                           help="JSON callouts for the matching source, in order (repeatable)")
+        else:
+            p.add_argument("source", help="File, or - for stdin")
+            p.add_argument("--annotations", help="JSON callouts with inclusive line numbers")
         p.add_argument("--title")
         if name == "cite":
             p.add_argument("--json", action="store_true", help="Print structured citation data")
@@ -267,8 +272,14 @@ def main(argv=None):
                 for hit in find_matches(read_source(args.source), args.term, 0):
                     print(f"{clean(args.source)}:{hit['line']}: {hit['text']}")
             return 0
-        doc = make_document(args.source, args.annotations, args.title)
         if args.action == "cite":
+            annotations = args.annotations or []
+            if len(args.source) > 1:
+                specs = [(source, annotations[i] if i < len(annotations) else None)
+                         for i, source in enumerate(args.source)]
+                doc = combine_sources(specs, args.title)
+            else:
+                doc = make_document(args.source[0], annotations[0] if annotations else None, args.title)
             from herdr_integration import save_snapshot
             citations = save_snapshot(doc, screenshot=args.screenshot, source_url=args.source_url)
             if args.json:
@@ -279,8 +290,10 @@ def main(argv=None):
                     print(citation['url'])
                 print("Ctrl-click a URL in Herdr to open its evidence overlay (PageGuide plugin required).")
         elif args.action == "guide":
+            doc = make_document(args.source, args.annotations, args.title)
             print_guide(doc)
         else:
+            doc = make_document(args.source, args.annotations, args.title)
             output = Path(args.output).resolve()
             protected = [Path(p).resolve() for p in (args.source, args.annotations) if p and p != "-"]
             if output in protected:

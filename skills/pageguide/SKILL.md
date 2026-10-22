@@ -70,6 +70,10 @@ at SKILL_DIR/scripts/pageguide.py using Python 3.9+; do not assume the CLI is on
    **Inside Herdr:** if HERDR_ENV=1, inspect `herdr plugin list`. When
    `pageguide.evidence` is enabled, prefer native evidence citations:
    python3 SKILL_DIR/scripts/pageguide.py cite SOURCE --annotations NOTES.json --json
+
+   When one walkthrough spans several files, save them in one snapshot so the
+   overlay can show clearly separated file cards:
+   python3 SKILL_DIR/scripts/pageguide.py cite FILE1 FILE2 --annotations NOTES1.json --annotations NOTES2.json --json
    Put the returned URLs in inline Markdown citations beside your explanation,
    such as [1](RETURNED_URL). Preserve each URL exactly; its identifier refers to
    a saved snapshot on this machine. Tell the user to **Ctrl-click** the citation
@@ -101,16 +105,17 @@ references/web.md. For code/log evidence, return this reference:
 Ctrl-click opens a citation; q/Escape closes; Up/Down or
 j/k scrolls; Shift+Up/Down moves by a page (or five citation-index entries) and
 Shift+Left/Right moves horizontally by half a pane; Page Up/Page Down (or Space for down)
-scrolls by a page; Left/Right scrolls long source lines; Tab/Shift+Tab selects
+scrolls by a page; in a multi-file snapshot g/G moves to the next/previous file;
+Left/Right scrolls long source lines; Tab/Shift+Tab selects
 the next/previous annotation in the same snapshot (n/p are aliases); v switches
 between source and the complete explanation; e returns to the selected evidence;
 c opens and focuses the citation index, where Up/Down selects evidence and Right returns to
 the source (Left returns to the open index); / searches; ]/[ moves through
 matches; r marks reviewed; f flags; y copies the selected annotation and exact
 source lines. Cards also have a clickable COPY button, and the footer has
-clickable UP/DOWN buttons. Mouse-wheel support depends on the host terminal
-forwarding both wheel directions. Separate source files are
-separate snapshots, so open that file's citation; n/p does not cross files.
+clickable UP/DOWN buttons. Mouse-wheel support depends on the host terminal forwarding both wheel directions.
+Files cited together are displayed as separated cards in one snapshot; files cited
+in separate commands remain separate snapshots.
 
 The optional HTML report has a searchable source panel, clickable colored callouts, and a
 built-in glossary. General glossary definitions are not contextual model answers.
