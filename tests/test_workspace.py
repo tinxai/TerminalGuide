@@ -15,6 +15,7 @@ sys.path.insert(0,str(SCRIPTS))
 import workspace_model as model
 import workspace_evidence as ui
 import herdr_integration as integration
+from code_diagram import diagram, hit_node
 
 
 class WorkspaceTests(unittest.TestCase):
@@ -157,10 +158,90 @@ class WorkspaceTests(unittest.TestCase):
         with patch.object(curses,'getmouse',return_value=(0,tab['col']+2,3,0,curses.BUTTON1_CLICKED)):
             state,_ = self.run_screen([curses.KEY_MOUSE,ord('q')])
         self.assertEqual(state.active,1)
-        # In the flow, the first outgoing edge is row 9, and links to worker.
+        # The original outline remains available with L.
         with patch.object(curses,'getmouse',return_value=(0,40,9,0,curses.BUTTON1_CLICKED)):
-            state,_ = self.run_screen([ord('g'),curses.KEY_MOUSE,ord('q')])
+            state,_ = self.run_screen([ord('g'),ord('l'),curses.KEY_MOUSE,ord('q')])
         self.assertEqual((state.active,state.mode),(1,'code'))
+
+    def test_diagram_node_and_outgoing_link_open_correct_source(self):
+        import curses
+        doc,_ = self.saved()
+        state = ui.WorkspaceState(doc,0)
+        y,x,rows,cols = ui.layout(30,140,state)['content']
+        canvas = diagram(doc,cols)
+        node = canvas['nodes'][1]
+        # Clicking a card opens the worker and the same global annotation.
+        with patch.object(curses,'getmouse',return_value=(0,x+2,y+2+node['y']+2,0,curses.BUTTON1_CLICKED)):
+            state,_ = self.run_screen([ord('g'),curses.KEY_MOUSE,ord('q')],state)
+        self.assertEqual((state.active,state.global_index(),state.mode),(1,1,'code'))
+        # The first card's link opens its target, not the enclosing card.
+        port = next(hit for hit in canvas['hits'] if hit['height']==1)
+        state = ui.WorkspaceState(doc,0)
+        with patch.object(curses,'getmouse',return_value=(0,x+2,y+2+port['y'],0,curses.BUTTON1_CLICKED)):
+            state,_ = self.run_screen([ord('g'),curses.KEY_MOUSE,ord('g'),ord('q')],state)
+        self.assertEqual((state.active,state.flow_index,state.mode),(1,1,'flow'))
+
+    def test_blank_diagram_click_does_not_open_a_node(self):
+        import curses
+        with patch.object(curses,'getmouse',return_value=(0,138,9,0,curses.BUTTON1_CLICKED)):
+            state,_ = self.run_screen([ord('g'),curses.KEY_MOUSE,ord('q')])
+        self.assertEqual((state.active,state.mode),(0,'flow'))
+
+    def test_diagram_request_round_trips_and_preserves_citation_target(self):
+        self.plan['view']='diagram'
+        self.plan['flow'][1]['kind']='database'
+        self.write_plan()
+        doc,links=self.saved()
+        loaded,index=integration.load_snapshot(links[1]['url'])
+        state=ui.WorkspaceState(loaded,index)
+        self.assertEqual((state.mode,state.flow_index),('flow',1))
+        self.assertEqual(loaded['flow'][1]['kind'],'database')
+        self.assertEqual(model.resolve_step(loaded,state.flow_index),(1,0))
+        self.assertIn('DATABASE', '\n'.join(diagram(loaded,60)['rows']))
+        for key,value in (('view','invalid'),):
+            bad=copy.deepcopy(doc);bad[key]=value
+            with self.assertRaises(ValueError):model.validate_workspace(bad)
+        bad=copy.deepcopy(doc);bad['flow'][0]['kind']='invalid'
+        with self.assertRaises(ValueError):model.validate_workspace(bad)
+        # Old manifests require neither view nor kind.
+        self.assertEqual(self.document()['flow'][0]['kind'],'process')
+
+    def test_diagram_handles_branches_returns_self_edges_and_narrow_canvases(self):
+        self.plan['flow'].append(dict(id='again',label='Repeat work',file='pkg/worker.py',annotation='work'))
+        self.plan['edges'] += [{'from':'entry','to':'again','label':'branch'},
+                              {'from':'worker','to':'entry','label':'return'},
+                              {'from':'again','to':'again','label':'retry'}]
+        self.write_plan();doc=self.document()
+        for width in (29,50,100,180):
+            canvas=diagram(doc,width)
+            self.assertTrue(all(len(row)<=width for row in canvas['rows']))
+            self.assertEqual(len(canvas['nodes']),3)
+            ports=[h for h in canvas['hits'] if h['height']==1]
+            self.assertEqual([p['target'] for p in ports],[1,2,0,2])
+            for port in ports:
+                self.assertEqual(hit_node(canvas,port['x']+1,port['y']),port['target'])
+            for node in canvas['nodes']:
+                self.assertEqual(hit_node(canvas,2,node['y']+2),node['index'])
+        self.assertIsNone(hit_node(canvas,179,0))
+
+    def test_diagram_selection_note_opens_selected_nodes_annotation(self):
+        import curses
+        state,screen=self.run_screen([ord('g'),curses.KEY_RIGHT,ord('v'),ord('q')])
+        self.assertEqual((state.active,state.mode),(1,'note'))
+        self.assertTrue(any('[2] Do the work' in c.args[2] for c in screen.addnstr.call_args_list))
+
+    def test_diagram_large_view_scroll_and_selection_remain_navigable(self):
+        import curses
+        doc,_=self.saved()
+        for i in range(12):
+            doc['flow'].append(dict(doc['flow'][0],id='extra'+str(i)))
+        state=ui.WorkspaceState(doc,0)
+        state,_=self.run_screen([ord('g'),curses.KEY_NPAGE,ord('q')],state)
+        self.assertGreater(state.flow_top,0)
+        self.assertTrue(state.flow_manual)
+        state,_=self.run_screen([curses.KEY_RIGHT,ord('q')],state)
+        self.assertEqual(state.flow_index,1)
+        self.assertFalse(state.flow_manual)
 
     def test_sgr_file_tab_click_and_context_file_navigation(self):
         import curses

@@ -30,6 +30,23 @@ File paths are relative to root. Annotations are inline in each file entry;
 annotation ID in that file. Each step has an `id` and `label`; each edge has
 `from`, `to`, and `label`. No source is fetched or executed to validate a flow.
 
+For an architecture/diagram request, add `"view": "diagram"` to open the saved
+workspace on its interactive diagram instead of source. This is optional;
+existing manifests and citations still open on code. Nodes reuse the `flow`
+array and may set `kind` to `process` (default), `service`, `database`, `tool`,
+`input` or `output`. A database node is a source-linked component, not a live
+database browser. Link it to the actual implementation, such as `db.py`'s
+query function. Start with one verified annotation per node; use separate nodes
+for separate responsibilities. The viewer lays out cards and routes arrows;
+do not write drawing coordinates or embed another UI in the manifest.
+
+The diagram follows authored node order. Arrows and labeled outgoing links
+represent the explicit edges, including branches, cycles and returns. On narrow
+panes some connector rails may not fit; target-number links remain usable.
+Labels may be shortened on the diagram; opening the node gives its exact source
+and full annotation. Try `examples/architecture/workspace.json` for an API,
+service and SQLite example.
+
 The following shows the shape; author actual ranges and quotes from the files:
 
 ```json
@@ -82,8 +99,12 @@ automatically. In the pane:
   viewer, while retaining syntax colors. Their colors match the numbered cards
   across files. Overlays require a 256-color terminal; basic terminals retain
   colored brackets and readable source.
-- **G** opens the authored flow diagram. Arrows select a step; Enter or clicking
-  a node/arrow target opens its exact file and line range.
+- **G** opens the authored diagram. Arrows select a node; Enter or clicking its
+  card opens the exact file, highlighted range and annotation. **G** returns to
+  the diagram. Click a labeled outgoing link to open its target. Node colors
+  match source citation colors. **L** switches between cards and the text
+  outline. Wheel/Page Up/Page Down scroll a large diagram; resizing relayouts
+  it without changing source anchors.
 - **V** reads the complete annotation and quote; **E** returns to cited source.
 - Arrows/Page Up/Page Down scroll; **/** searches the current file; **F3** goes
   to the next matching line. **R/F** review/flag, **Y** copies, **?** shows help,
