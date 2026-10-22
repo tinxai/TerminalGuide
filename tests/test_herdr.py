@@ -279,6 +279,29 @@ class HerdrTests(unittest.TestCase):
         self.assertIn('Enter: open selected evidence in IDE', screen.frames[1])
         self.assertIn('Opened source.txt:2 in IDE', screen.frames[3])
 
+    def test_opening_citation_index_does_not_open_ide_until_selection(self):
+        import curses
+        doc, _ = integration.load_snapshot(self.url)
+        class Screen:
+            def __init__(self):
+                self.frames, self.frame = [], []
+                # The immediate Enter simulates a buffered/spurious key event.
+                self.keys = [ord('c'), ord('\n'), ord('q')]
+            def keypad(self, value): pass
+            def getmaxyx(self): return (24, 120)
+            def erase(self): self.frame = []
+            def addnstr(self, y, x, text, width, attr): self.frame.append(text[:width])
+            def refresh(self): self.frames.append('\n'.join(self.frame))
+            def getch(self): return self.keys.pop(0)
+        screen = Screen()
+        with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), \
+                patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), \
+                patch.object(curses, 'has_colors', return_value=False), \
+                patch.object(integration, 'open_annotation_in_ide') as opened:
+            integration.view_terminal(doc, 0)
+        opened.assert_not_called()
+        self.assertIn('Select or click evidence before pressing Enter', screen.frames[2])
+
     def test_citation_index_footer_arrows_are_clickable(self):
         import curses
         doc, _ = integration.load_snapshot(self.url)
@@ -544,13 +567,13 @@ class HerdrTests(unittest.TestCase):
         self.assertFalse(slash_calls[-1].args[4] & curses.A_REVERSE)
         self.assertTrue(any(call.args[2] == 'review/this' for call in screen.addnstr.call_args_list))
 
-    def test_raw_kitty_ctrl_l_opens_search(self):
+    def test_raw_kitty_ctrl_slash_variant_opens_search(self):
         import curses
         doc, _ = integration.load_snapshot(self.url)
         class Screen:
             def __init__(self):
                 self.frames, self.frame = [], []
-                self.keys = [27] + [ord(char) for char in '[108;5u'] + [12, ord('q')]
+                self.keys = [27] + [ord(char) for char in '[95;5:1u'] + [12, ord('q')]
                 self.search_keys = iter(['e', 'v', 'i', 'd', 'e', 'n', 'c', 'e', '\n'])
             def keypad(self, value): pass
             def nodelay(self, value): pass

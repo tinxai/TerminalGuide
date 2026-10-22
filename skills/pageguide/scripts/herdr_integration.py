@@ -450,7 +450,10 @@ def _view_code_terminal(doc, index):
             sequence = ''.join(chr(c) for c in chars if 0 <= c < 256)
             if sequence == '[13;9u':
                 return 'command_enter'
-            if sequence in ('[47;5u', '[108;5u'):
+            # Kitty may report Ctrl+/ as '/', '_' (the legacy control-key
+            # identity), or the resulting US control code. Event-type suffixes
+            # such as `:1` are optional. Ctrl+L is an equivalent search alias.
+            if re.fullmatch(r'\[(?:47|95|31|108);5(?::\d+)?u', sequence):
                 return 'ctrl_slash'
             # Kitty keyboard disambiguation can leave arrow sequences raw when
             # the local terminfo does not recognize the extended form.
@@ -553,6 +556,7 @@ def _view_code_terminal(doc, index):
         marks = ['unread'] * len(doc['annotations'])
         top, left, query, status = max(0, doc['annotations'][index]['start_line'] - 3), 0, '', ''
         mode, note_top, compact_list, focus, search_active = 'source', 0, False, 'source', False
+        citation_armed = False
         # copied: annotation index whose [copy] button shows a check. sel_anchor
         # / sel_cur: (line_index, char_offset) endpoints of a drag selection.
         copied, sel_anchor, sel_cur = None, None, None
@@ -1021,7 +1025,7 @@ def _view_code_terminal(doc, index):
                     search_active = True
                     run_command(query)
             def dispatch_click(mx, my):
-                nonlocal mode, status, copied
+                nonlocal mode, status, copied, citation_armed
                 evidence_step = next((step for (row, start, end), step in footer_evidence_targets.items()
                                       if my == row and start <= mx < end), None)
                 if evidence_step is not None:
@@ -1040,6 +1044,7 @@ def _view_code_terminal(doc, index):
                         status = str(exc)
                 elif show_list and mx < list_width and my in list_rows:
                     select(list_rows[my])
+                    citation_armed = True
                 elif panel_width and mx >= panel_x and my in callout_rows:
                     select(callout_rows[my])
                 elif my == 4 and mx >= x:
@@ -1077,6 +1082,7 @@ def _view_code_terminal(doc, index):
                     step = -1 if event == 'arrow_up' else 1
                     if show_list and focus == 'citations':
                         select(index + step)
+                        citation_armed = True
                     else:
                         delta = step
                 if isinstance(event, tuple):
@@ -1121,16 +1127,24 @@ def _view_code_terminal(doc, index):
                     # quietly rather than flashing a spurious error.
                     pass
             elif key in (curses.KEY_DOWN, ord('j')):
-                if show_list and focus == 'citations': select(index + 1)
+                if show_list and focus == 'citations':
+                    select(index + 1)
+                    citation_armed = True
                 else: delta = 1
             elif key in (curses.KEY_UP, ord('k')):
-                if show_list and focus == 'citations': select(index - 1)
+                if show_list and focus == 'citations':
+                    select(index - 1)
+                    citation_armed = True
                 else: delta = -1
             elif key == getattr(curses, 'KEY_SF', -1):
-                if show_list and focus == 'citations': select(index + 5)
+                if show_list and focus == 'citations':
+                    select(index + 5)
+                    citation_armed = True
                 else: delta = visible
             elif key == getattr(curses, 'KEY_SR', -1):
-                if show_list and focus == 'citations': select(index - 5)
+                if show_list and focus == 'citations':
+                    select(index - 5)
+                    citation_armed = True
                 else: delta = -visible
             elif key in (curses.KEY_NPAGE, ord(' ')): delta = visible
             elif key == curses.KEY_PPAGE: delta = -visible
@@ -1163,6 +1177,7 @@ def _view_code_terminal(doc, index):
             elif key == ord('c'):
                 compact_list = not compact_list
                 focus = 'citations' if compact_list else 'source'
+                citation_armed = False
             elif key == 9: select(index + 1)
             elif key == getattr(curses, 'KEY_BTAB', -1): select(index - 1)
             elif key == ord('v'):
@@ -1189,11 +1204,14 @@ def _view_code_terminal(doc, index):
             elif key == ord('?'): show_help()
             elif key in ('\n', '\r', 10, 13, curses.KEY_ENTER):
                 if show_list and focus == 'citations':
-                    try:
-                        opened_path, opened_line = open_annotation_in_ide(doc, index)
-                        status = f'Opened {opened_path.name}:{opened_line} in IDE'
-                    except OSError as exc:
-                        status = str(exc)
+                    if not citation_armed:
+                        status = 'Select or click evidence before pressing Enter'
+                    else:
+                        try:
+                            opened_path, opened_line = open_annotation_in_ide(doc, index)
+                            status = f'Opened {opened_path.name}:{opened_line} in IDE'
+                        except OSError as exc:
+                            status = str(exc)
                 elif search_active and query:
                     goto_match(True)
             elif key == getattr(curses, 'KEY_COMMAND_ENTER', -1):
