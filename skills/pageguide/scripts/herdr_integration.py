@@ -13,6 +13,7 @@ import subprocess
 import sys
 import textwrap
 import uuid
+from annotation_card import draw_annotation_card
 
 # The reserved .invalid hostname is a local routing marker, never a web service.
 URL_RE = re.compile(r'https://pageguide\.invalid/evidence/([0-9a-f]{32})/([1-9][0-9]{0,5})\Z')
@@ -35,12 +36,18 @@ def parse_url(url):
 
 
 def save_snapshot(doc, screenshot=None, source_url=None, original_screenshot=None):
+    workspace = doc.get('kind') == 'workspace'
+    if workspace:
+        from workspace_model import validate_workspace
+        if any(value is not None for value in (screenshot, source_url, original_screenshot)):
+            raise ValueError('Code workspaces cannot include web screenshots.')
+        doc = validate_workspace(doc)
     if not doc['annotations']:
         raise ValueError('Citations require at least one annotation.')
     root = storage_dir()
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     identifier = uuid.uuid4().hex
-    snapshot = dict(doc, version=1, captured_at=datetime.now(timezone.utc).isoformat())
+    snapshot = dict(doc, version=3 if workspace else 1, captured_at=datetime.now(timezone.utc).isoformat())
     if screenshot is not None:
         from evidence_image import read_screenshot
         snapshot['screenshot'] = read_screenshot(screenshot)
@@ -75,7 +82,8 @@ def save_snapshot(doc, screenshot=None, source_url=None, original_screenshot=Non
     with os.fdopen(fd, 'wb') as stream:
         stream.write(data)
     return [dict(number=i + 1, label=note['label'], start_line=note['start_line'],
-                 end_line=note['end_line'], url=f'https://pageguide.invalid/evidence/{identifier}/{i + 1}')
+                 end_line=note['end_line'], **({'file': note['file']} if workspace else {}),
+                 url=f'https://pageguide.invalid/evidence/{identifier}/{i + 1}')
             for i, note in enumerate(doc['annotations'])]
 
 
@@ -93,6 +101,13 @@ def load_snapshot(url):
     if len(raw) > MAX_SNAPSHOT_BYTES:
         raise ValueError('Snapshot exceeds 80 MiB.')
     doc = json.loads(raw)
+    if isinstance(doc, dict) and doc.get('version') == 3:
+        from workspace_model import validate_workspace, text
+        captured = text(doc.get('captured_at'), 'capture time')
+        doc = dict(validate_workspace(doc), version=3, captured_at=captured)
+        if not 0 <= index < len(doc['annotations']):
+            raise ValueError('Citation number is outside the workspace.')
+        return doc, index
     if not isinstance(doc, dict) or doc.get('version') not in (1, 2):
         raise ValueError('Unsupported evidence snapshot format.')
     for key in ('source', 'path', 'title', 'captured_at', 'sha256'):
@@ -182,10 +197,14 @@ def handle_link():
     open_overlay(url, target_pane=clicked_pane, context=context)
 
 
-def plain_excerpt(doc, index):
+def plain_excerpt(doc, index, number=None):
+    if doc.get('kind') == 'workspace':
+        from workspace_model import selected_document
+        selected, local_index = selected_document(doc, index)
+        return doc['title'] + '\n' + plain_excerpt(selected, local_index, number=index+1)
     a = doc['annotations'][index]
     first, last = max(1, a['start_line'] - 2), min(len(doc['lines']), a['end_line'] + 2)
-    result = [f"[{index + 1}] {a['label']}", f"{doc['path']} : L{a['start_line']}-{a['end_line']}",
+    result = [f"[{number if number is not None else index + 1}] {a['label']}", f"{doc['path']} : L{a['start_line']}-{a['end_line']}",
               f"Saved {doc['captured_at']} | SHA256 {doc['sha256'][:12]}", a['note'], '']
     result += [f"{'>' if a['start_line'] <= n <= a['end_line'] else ' '} {n:>5} | {doc['lines'][n - 1]}"
                for n in range(first, last + 1)]
@@ -252,11 +271,11 @@ def open_annotation_in_ide(doc, index):
     return source, line
 
 
-def annotation_copy_text(doc, index):
+def annotation_copy_text(doc, index, number=None):
     """Build clipboard text from the saved annotation and its exact source."""
     item = doc['annotations'][index]
     lines = '\n'.join(doc['lines'][item['start_line'] - 1:item['end_line']])
-    return (f"[{index + 1}] {item['label']}\n"
+    return (f"[{number if number is not None else index + 1}] {item['label']}\n"
             f"{doc['path']}:L{item['start_line']}-{item['end_line']}\n\n"
             f"{item['note']}\n\n{lines}")
 
@@ -341,6 +360,9 @@ def syntax_segments(text):
 
 
 def view_terminal(doc, index):
+    if doc.get('kind') == 'workspace':
+        from workspace_evidence import view_workspace
+        return view_workspace(doc, index)
     if doc.get('source_url') or doc.get('screenshot'):
         from web_evidence import view_web
         return view_web(doc, index)
@@ -953,30 +975,12 @@ def _view_code_terminal(doc, index):
                             # background, matching the reference callout cards. The
                             # border carries the evidence color; the title and body
                             # text keep their own color underneath.
-                            border = line_attr
-                            inner = panel_width - 2
-                            badges = '①②③④⑤⑥⑦⑧⑨'
-                            badge = badges[i] if i < len(badges) else f'({i + 1})'
-                            def bar(y, text, attr=0):
-                                put(y, panel_x, '│', border, 1)
-                                put(y, panel_x + 1, text[:inner].ljust(inner), attr, inner)
-                                put(y, panel_x + panel_width - 1, '│', border, 1)
-                            put(card_y, panel_x, '╭' + '─' * inner + '╮', border, panel_width)
-                            bar(card_y + 1, f" {badge}  {item['label'].upper()}", border)
-                            bar(card_y + 2, '')
-                            for offset, line in enumerate(note_lines, 3):
-                                bar(card_y + offset, '  ' + line, curses.A_BOLD)
-                            bottom = card_y + card_height - 1
-                            copy_row = bottom - 1
-                            put(copy_row, panel_x, '│', border, 1)
-                            # Keep the action label ASCII-only: symbol fonts can
-                            # render the old clipboard/check glyphs as unrelated
-                            # icons or make the button look corrupted.
-                            copy_label = '[ COPIED ]' if copied == i else '[ COPY ]'
-                            put(copy_row, panel_x + 1, copy_label.center(inner), border | curses.A_REVERSE, inner)
-                            put(copy_row, panel_x + panel_width - 1, '│', border, 1)
+                            card = draw_annotation_card(put,card_y,panel_x,panel_width,
+                                                        i+1,item['label'],note_lines,line_attr,
+                                                        body_attr=curses.A_BOLD,button_attr=curses.A_REVERSE,
+                                                        copied=copied==i)
+                            copy_row = card['copy_row']
                             copy_targets[copy_row] = (i, panel_x)
-                            put(bottom, panel_x, '╰' + '─' * inner + '╯', border, panel_width)
                             for card_row in range(card_y, card_y + card_height):
                                 callout_rows[card_row] = i
                 else:

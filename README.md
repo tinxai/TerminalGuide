@@ -366,6 +366,48 @@ reports with the updated renderer to get this feature.
 On a remote/headless host, omit --open and download the HTML file to open locally.
 There is no server or port to expose.
 
+## Explain a process across several files
+
+A **code workspace** opens a repository explanation in one evidence pane:
+
+- File tabs switch between the selected files and retain each file's scroll and
+  search position.
+- A directory tree on the left highlights annotated files and dims context files.
+- **G Flow** shows labeled arrows between explanation steps. Click a step or an
+  arrow target to open the exact file and cited lines.
+- **Tab / Shift+Tab** follows source annotations across files. Numbered source
+  brackets and rounded, color-coded annotation cards use the same citation
+  numbers. Arrows connect cards to source; each card has a clickable **COPY**
+  button. **V** opens its complete explanation and exact quote.
+
+Try the included three-file harness:
+
+```sh
+pageguide workspace examples/harness/workspace.json --json
+```
+
+Ctrl-click any returned URL. Use **[ / ]** or the tabs for files, **T** for the
+tree, **G** for the flow diagram, **V** for the full annotation, **E** for its
+source, **/** for file search and **Q** to close. The tree becomes a file drawer
+in narrow panes. **?** lists workspace controls. Existing single-file citations
+keep their original controls.
+
+In the agent, ask:
+
+```text
+$pg explain how examples/harness/main.py, runner.py and tools.py process a request, using one code workspace and a linked flow diagram
+```
+
+The workspace manifest lists explicit source files and annotations with checked
+quotes. Optional flow steps reference a file and annotation ID; edges describe
+calls, returns or other handoffs. Arrows are authored explanations, **not a
+recorded execution trace**. All selected source text is embedded in one immutable
+local snapshot, so the walkthrough survives source edits or deletion. The tree
+includes only selected files, not an automatic scan of the entire repository.
+Workspaces support up to 64 files and 40 MiB of source in total. See the
+[workspace authoring reference](skills/pageguide/references/workspaces.md) for
+the schema, limits and full controls.
+
 ## Web evidence and code evidence use separate viewers
 
 Website citations open a **Web Evidence** workspace with a persistent screenshot
