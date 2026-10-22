@@ -37,15 +37,15 @@ Use **n/p** for next/previous callout, arrows or Page Up/Down to scroll,
 **/** to search, and **e** to return to the cited evidence. Cited lines are
 bold and marked with `>`; left/right scroll long lines horizontally.
 
-### Interactive evidence dashboard
+### Code and log walkthrough
 
-The evidence pane combines a citation overview with source and explanation
+The code/log evidence pane combines a citation overview with source and explanation
 views, inspired by the overview and detail interactions in
 [ParallelPilot](https://arxiv.org/abs/2609.33113). It browses the citations in
 one saved snapshot; it does not monitor live agents or infer task status.
 
-- **See code locations:** at 100 columns or wider, bold white annotation cards
-  use dark colored backgrounds and heavy routed arrows that point to exact source
+- **See code locations:** at 100 columns or wider, outlined annotation cards
+  use matching colors and routed arrows that point to exact source
   lines. Other visible citations receive their own matching color and card.
 - **Select evidence:** click an annotation card or use **n/p**. Press **c** to
   focus the full citation index, then use **Up/Down** to move through evidence.
@@ -242,6 +242,8 @@ The default uses the user skill location documented in
 In Codex, select PageGuide through /skills or type $pg.
 If it does not appear, restart Codex.
 
+The agent skill is named `pg`; the shell command remains `pageguide`.
+
 ## Use it in Codex
 
 ~~~text
@@ -306,6 +308,93 @@ reports with the updated renderer to get this feature.
 On a remote/headless host, omit --open and download the HTML file to open locally.
 There is no server or port to expose.
 
+## Web evidence and code evidence use separate viewers
+
+Website citations open a **Web Evidence** workspace with a persistent screenshot
+canvas. Summary, captured text, and help open in a panel beside the image, or a
+small drawer below it in narrow panes. They never replace the screenshot.
+Code and log citations open the source walkthrough with its own reading and
+review controls; those shortcuts do not change the web viewer's layout.
+
+The web viewer has clickable toolbar controls. Clicking the screenshot does not
+navigate a live website or switch to another view. Unrelated typing is ignored
+with a control hint. **Image** is always available to restore the full screenshot
+and reset zoom. The viewer replaces its image placement after redraws and keeps
+the PNG data available while the viewport is unchanged. Zoom and pan crop the
+pixels locally, then upload the resulting viewport as a complete image. This
+avoids relying on terminal source-rectangle cropping through a multiplexer.
+No additional image library is required. Browser screenshots use the supported
+non-interlaced, 8-bit PNG format; unsupported PNG formats keep the fitted image
+visible and show a message if zoom is requested.
+
+| Web control | Action |
+| --- | --- |
+| **V Image** | Restore the full image canvas and reset zoom |
+| **+ / -** | Zoom the screenshot |
+| **Arrows / mouse wheel** | Pan a zoomed image; scroll details when that panel has focus |
+| **0 Fit** | Fit the image while keeping the details panel open |
+| **D Details** | Show or hide the reading panel |
+| **T / S** | Captured text / summary in the panel; image stays visible |
+| **O Original** | Compare original and annotated screenshots when available |
+| **Tab** | Move focus between the image and details, without switching views |
+| **? Help** | Show web controls beside the image |
+| **N / P** | Select another citation in this snapshot |
+| **Q / Escape** | Close the evidence pane |
+
+The header identifies the saved website and whether the annotated or original
+image is showing. If no screenshot was captured, the viewer explicitly says so
+and shows the saved text. The browser can be closed after capturing evidence.
+
+This uses the standard Kitty graphics protocol supported by Herdr. Run Herdr
+inside an image-capable terminal such as **Ghostty or Kitty**, with
+`terminal.kitty_graphics` enabled (Herdr's default). If the image region is blank,
+press **t** to inspect text and check your outer terminal's Kitty graphics support.
+`PAGEGUIDE_IMAGES=off` disables image output when launching the evidence helper.
+No browser or external image viewer is opened as a fallback.
+
+Every new web capture automatically includes its viewport PNG. Existing
+text-only citations stay readable; generate a new citation to add an image.
+For a saved screenshot and contextual annotations:
+
+~~~sh
+pageguide cite ./run/final.txt --annotations ./notes.json \
+  --screenshot ./run/final.png --source-url https://example.com/cart --json
+~~~
+
+The citation embeds a copy of the PNG, dimensions, and SHA-256, so later edits
+or deletion of the original image do not change the evidence. PNGs are limited
+to 16 MiB and 32 megapixels. Both text and image remain private local snapshots.
+For FIND, the viewport scrolls to the first visible match and points to it with a callout; other
+matches can be outside that viewport. For GUIDE, cite the final page proving the
+outcome, such as a cart row with the requested item and quantity. The screenshot
+records what was visible; it does not by itself certify task completion.
+
+## Arrows and labels in web evidence
+
+FIND captures and GUIDE controls now get a bold purple label, an arrow pointing
+to the actual webpage element, and a target outline. The style is inspired by
+[this callout example](https://github.com/franzenzenhofer/big-arrow-on-the-screen/blob/main/docs/images/real/chrome.png).
+The overlay is drawn temporarily in the page during capture; it does not require
+an additional desktop application or change the website's saved content.
+
+~~~sh
+pageguide web find https://pageguide.github.io/ "Add to Chrome" \
+  --callout "Install PageGuide here" -o ./install-evidence
+~~~
+
+Each annotated citation keeps **both the annotated and original screenshot**.
+Press **o** in the evidence pane to compare them. The arrow is an explanation
+layer; the original pixels and captured text remain available for verification.
+Older citations are unchanged; capture new evidence to get callouts.
+
+For GUIDE, add `"callout":"Add this item"` to a step or let the helper label the
+control. An `inspect` or `assert_text` step can specify a locator `target`, for
+example a particular cart row with `"callout":"Quantity: 2"`. A targeted text
+assertion checks that element. Callouts use observed DOM geometry; they are not
+drawn on browser tabs, other windows, or desktop UI. If the target cannot be
+labelled without covering it, `annotation_error` explains why a plain screenshot
+was kept. The overlay is removed even when screenshot capture fails.
+
 ## Website FIND and GUIDE with Playwright
 
 PageGuide can browse rendered websites, search their text, and execute browser
@@ -355,8 +444,9 @@ commands, selectors, adaptive browsing, and evidence handling.
 Each run uses a new output folder containing page text, viewport screenshots,
 and `trajectory.json` with steps, URLs, timestamps, links/controls, failures, and
 local evidence citations. Action targets are outlined before interaction.
-Ctrl-click citations in Herdr to inspect captured **text** in the evidence pane;
-screenshots are separate PNG artifacts. A screenshot failure is reported in the
+Ctrl-click citations in Herdr to inspect the captured **screenshot and text
+together** in the evidence pane. Screenshots are embedded in the saved citation
+and also available as PNG artifacts. A screenshot failure is reported in the
 trajectory and does not become a fabricated image. Previous runs are preserved.
 
 Browser contexts start without your personal cookies or login. Sessions last

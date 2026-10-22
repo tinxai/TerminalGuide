@@ -267,6 +267,33 @@ class HerdrTests(unittest.TestCase):
         copied.assert_called_once()
         self.assertIn('original evidence', copied.call_args.args[0])
 
+    def test_sgr_mouse_copy_button_is_not_a_source_drag(self):
+        import curses
+        from unittest.mock import MagicMock
+        doc, _ = integration.load_snapshot(self.url)
+        screen = MagicMock()
+        screen.getmaxyx.return_value = (24, 120)
+        screen.getch.side_effect = list(map(ord, '\x1b[<0;91;13M\x1b[<0;91;13mq'))
+        with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False), patch.object(integration, 'copy_to_clipboard') as copied:
+            integration.view_terminal(doc, 0)
+        copied.assert_called_once()
+        self.assertIn('original evidence', copied.call_args.args[0])
+
+    def test_paste_split_across_reads_does_not_execute_commands(self):
+        import curses
+        from unittest.mock import MagicMock
+        doc, _ = integration.load_snapshot(self.url)
+        screen = MagicMock()
+        screen.getmaxyx.return_value = (24, 120)
+        # A network packet boundary interrupts the paste. q and / are pasted
+        # text, then the actual r command marks reviewed after paste ends.
+        screen.getch.side_effect = (list(map(ord, '\x1b[200~x')) + [-1]
+                                   + list(map(ord, 'q/\x1b[201~rq')))
+        with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False):
+            integration.view_terminal(doc, 0)
+        self.assertTrue(any('Reviewed 1' in call.args[2] for call in screen.addnstr.call_args_list))
+        screen.get_wch.assert_not_called()
+
     def test_annotation_card_wraps_the_complete_note(self):
         import curses
         doc, _ = integration.load_snapshot(self.url)

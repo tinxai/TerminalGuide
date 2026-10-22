@@ -13,7 +13,13 @@ and rendering; use your own reasoning for contextual explanations.
 
 For website lookup or automatic browser task completion, read
 [references/web.md](references/web.md). Use Playwright to inspect, act, and
-capture evidence; choose and verify actions from the user’s task. The existing
+capture evidence; choose and verify actions from the user’s task. Web citations
+bundle screenshots and text inside the evidence pane. Arrow callouts point to
+matched elements; **o** compares the annotated image with its original. Web
+evidence keeps the screenshot visible beside its details panel; **v** restores
+the full image, **d** toggles details, and **t** reads captured text. Code and log
+evidence retain a separate source walkthrough. Summarize the observed
+result and cite the final state that supports it. The existing
 terminal workflow below also works on saved webpage text.
 
 ## Inputs and routing
@@ -68,8 +74,9 @@ at SKILL_DIR/scripts/pageguide.py using Python 3.9+; do not assume the CLI is on
    such as [1](RETURNED_URL). Preserve each URL exactly; its identifier refers to
    a saved snapshot on this machine. Tell the user to **Ctrl-click** the citation
    to open a terminal overlay and press q or Escape to close it. No HTML needs
-   to be opened. This is click activation, not hovering. In the overlay, n/p
+   to be opened. This is click activation, not hovering. In code/log evidence, n/p
    selects another callout, arrows scroll, and / searches the saved source.
+   Web evidence keeps the screenshot visible with its own details controls.
 
    Do not open an overlay automatically while composing an answer. A click
    supplies the host's pane context. For an explicitly requested direct open,
@@ -88,8 +95,10 @@ at SKILL_DIR/scripts/pageguide.py using Python 3.9+; do not assume the CLI is on
    to the HTML report when that mode was used). State which conclusions are uncertain. For jargon questions,
    give the plain-language explanation directly too; the report supplements it.
 
-When the user invokes `$pg shortcuts` or asks for controls, return this overlay
-reference accurately: Ctrl-click opens a citation; q/Escape closes; Up/Down or
+When the user invokes `$pg shortcuts` or asks for controls, identify whether
+they are using code/log or web evidence. For web evidence, use the controls in
+references/web.md. For code/log evidence, return this reference:
+Ctrl-click opens a citation; q/Escape closes; Up/Down or
 j/k scrolls; Shift+Up/Down moves by a page (or five citation-index entries) and
 Shift+Left/Right moves horizontally by half a pane; Page Up/Page Down (or Space for down)
 scrolls by a page; Left/Right scrolls long source lines; Tab/Shift+Tab selects

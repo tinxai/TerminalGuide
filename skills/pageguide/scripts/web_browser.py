@@ -38,7 +38,7 @@ class Browser:
         self.output.mkdir(parents=True, exist_ok=False, mode=0o700)
         self.events = []
 
-    def capture(self, label, query=None):
+    def capture(self, label, query=None, target=None, callout=None):
         page = self.page
         title, url = pg.clean(page.title()), pg.clean(page.url)
         source = pg.clean(page.locator('body').inner_text())
@@ -58,13 +58,35 @@ class Browser:
                           note=f'Page captured after this step. Source: {url}. Inspect the saved page before inferring task completion.',
                           quote=doc['lines'][0], kind='evidence')]
         doc['annotations'] = pg.validate_notes(notes, doc['lines'])
-        citations = save_snapshot(doc) if notes else []
         screenshot = self.output / (stem + '.png')
         screenshot_error = None
+        highlighted, callout_capture, annotation_error = target, None, None
         try:
-            page.screenshot(path=str(screenshot), timeout=10000)
+            if highlighted is None and query and hits:
+                for candidate in page.get_by_text(query, exact=False).all()[:100]:
+                    if candidate.is_visible():
+                        highlighted = candidate
+                        break
+            if highlighted is not None:
+                from web_callout import capture_callout
+                try:
+                    callout_capture = capture_callout(page, screenshot, highlighted,
+                                                      callout or query or label)
+                except Exception as exc:
+                    annotation_error = pg.clean(str(exc))[:500]
+            if callout_capture is None:
+                page.screenshot(path=str(screenshot), timeout=10000, animations="disabled")
+            if page.url != url:
+                raise ValueError('Page navigated during capture; inspect the destination again.')
         except Exception as exc:
             screenshot_error = pg.clean(str(exc))[:500]
+        if callout_capture:
+            doc['visual_annotation'] = callout_capture['annotation']
+        # Bundle the captured PNG with its text; citations never depend on an
+        # artifact path surviving after the browser or output folder is removed.
+        citations = save_snapshot(doc, screenshot=screenshot if screenshot_error is None else None,
+                                  original_screenshot=callout_capture['original'] if callout_capture and screenshot_error is None else None,
+                                  source_url=url) if notes else []
         elements_error = None
         try:
             elements = page.locator('a, button, input:not([type=password]), select, textarea').evaluate_all('''els => els.filter(e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden').slice(0, 150).map(e => ({tag:e.tagName.toLowerCase(), text:(e.innerText || e.getAttribute('aria-label') || e.getAttribute('placeholder') || '').slice(0,200), href:e.tagName === 'A' ? e.href : undefined, type:e.getAttribute('type')}))''')
@@ -74,6 +96,9 @@ class Browser:
         event = dict(step=len(self.events) + 1, label=label, url=url, title=title,
                      captured_at=datetime.now(timezone.utc).isoformat(), text=str(path),
                      screenshot=str(screenshot) if screenshot_error is None else None,
+                     original_screenshot=callout_capture['original'] if callout_capture and screenshot_error is None else None,
+                     visual_annotation=callout_capture['annotation'] if callout_capture else None,
+                     annotation_error=annotation_error,
                      screenshot_error=screenshot_error, matches=len(hits), citations=citations,
                      elements=elements, elements_error=elements_error, excerpt=source[:12000])
         self.events.append(event)
@@ -102,13 +127,9 @@ class Browser:
             target = locator(page, step.get('target'))
             expect(target).to_be_visible()
             target.scroll_into_view_if_needed()
-            old_style = target.get_attribute('style')
-            target.evaluate("e => e.style.outline = '3px solid #ff9f1c'")
-            try:
-                self.capture('Before ' + label)
-            finally:
-                # Do not leave evidence highlighting in the site's own styling.
-                target.evaluate("(e, old) => old === null ? e.removeAttribute('style') : e.setAttribute('style', old)", old_style)
+            target_name = next((step['target'][key] for key in ('name', 'label', 'text', 'css', 'role') if step['target'].get(key)), 'target')
+            caption = step.get('callout') or step.get('label') or action.title() + ': ' + target_name
+            self.capture('Before ' + label, target=target, callout=caption)
             if action == 'click':
                 target.click()
                 # Follow a newly opened tab when the click created one.
@@ -122,12 +143,15 @@ class Browser:
             else: target.set_checked(step.get('checked', True))
         elif action == 'assert_text':
             if not step.get('text'): raise ValueError('assert_text requires nonempty text.')
-            expect(page.locator('body')).to_contain_text(step['text'])
+            scope = locator(page, step['target']) if step.get('target') else page.locator('body')
+            expect(scope).to_contain_text(step['text'])
         elif action == 'assert_url':
             expect(page).to_have_url(http_url(step['url']))
         elif action == 'find' and not step.get('query'):
             raise ValueError('find requires a nonempty query.')
-        result = self.capture(label, step.get('query') if action == 'find' else step.get('text') if action == 'assert_text' else None)
+        capture_target = locator(page, step['target']) if action in ('inspect', 'find', 'assert_text') and step.get('target') else None
+        result = self.capture(label, step.get('query') if action == 'find' else step.get('text') if action == 'assert_text' else None,
+                              target=capture_target, callout=step.get('callout'))
         result['action'] = action
         result['assertion_passed'] = action in ('assert_text', 'assert_url')
         self.save_manifest()
@@ -146,7 +170,9 @@ def main(argv=None):
     for name in ('find', 'guide', 'session'):
         p = sub.add_parser(name)
         if name != 'session': p.add_argument('url')
-        if name == 'find': p.add_argument('query')
+        if name == 'find':
+            p.add_argument('query')
+            p.add_argument('--callout', help='Short screenshot label beside the matching element')
         if name == 'guide': p.add_argument('--steps', required=True)
         p.add_argument('-o', '--output', required=True, help='New artifact directory; never overwrite an old run')
         p.add_argument('--headed', action='store_true')
@@ -186,7 +212,7 @@ def main(argv=None):
                 else:
                     emit(browser.execute({'action': 'open', 'url': args.url}))
                     if args.mode == 'find':
-                        result = browser.execute({'action': 'find', 'query': args.query})
+                        result = browser.execute({'action': 'find', 'query': args.query, 'callout': args.callout})
                         emit(result)
                         return 0 if result['matches'] else 1
                     for step in steps: emit(browser.execute(step))

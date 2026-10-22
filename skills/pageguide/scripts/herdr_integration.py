@@ -33,13 +33,37 @@ def parse_url(url):
     return match.group(1), int(match.group(2)) - 1
 
 
-def save_snapshot(doc):
+def save_snapshot(doc, screenshot=None, source_url=None, original_screenshot=None):
     if not doc['annotations']:
         raise ValueError('Citations require at least one annotation.')
     root = storage_dir()
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     identifier = uuid.uuid4().hex
     snapshot = dict(doc, version=1, captured_at=datetime.now(timezone.utc).isoformat())
+    if screenshot is not None:
+        from evidence_image import read_screenshot
+        snapshot['screenshot'] = read_screenshot(screenshot)
+    if original_screenshot is not None:
+        from evidence_image import read_screenshot
+        snapshot['original_screenshot'] = read_screenshot(original_screenshot)
+    if source_url is not None:
+        snapshot['source_url'] = source_url
+    if 'source_url' in snapshot:
+        from urllib.parse import urlsplit
+        parsed = urlsplit(snapshot['source_url'])
+        if parsed.scheme not in ('http', 'https') or not parsed.hostname or parsed.username or parsed.password:
+            raise ValueError('Evidence source URL must be http(s) without embedded credentials.')
+    if 'original_screenshot' in snapshot:
+        from evidence_image import validate_screenshot
+        validate_screenshot(snapshot['original_screenshot'])
+        if 'screenshot' not in snapshot:
+            raise ValueError('An original screenshot requires its annotated screenshot.')
+        if (snapshot['original_screenshot']['width'], snapshot['original_screenshot']['height']) != (snapshot['screenshot']['width'], snapshot['screenshot']['height']):
+            raise ValueError('Original and annotated screenshots must have the same dimensions.')
+    if 'screenshot' in snapshot:
+        from evidence_image import validate_screenshot
+        validate_screenshot(snapshot['screenshot'])
+        snapshot['version'] = 2
     if doc['path'] != '-':
         snapshot['path'] = str(Path(doc['path']).resolve())
     data = json.dumps(snapshot, ensure_ascii=True).encode('utf-8')
@@ -68,7 +92,7 @@ def load_snapshot(url):
     if len(raw) > MAX_SNAPSHOT_BYTES:
         raise ValueError('Snapshot exceeds 80 MiB.')
     doc = json.loads(raw)
-    if not isinstance(doc, dict) or doc.get('version') != 1:
+    if not isinstance(doc, dict) or doc.get('version') not in (1, 2):
         raise ValueError('Unsupported evidence snapshot format.')
     for key in ('source', 'path', 'title', 'captured_at', 'sha256'):
         if not isinstance(doc.get(key), str):
@@ -77,6 +101,21 @@ def load_snapshot(url):
         raise ValueError('Snapshot hash does not match its source text.')
     if pg.clean(doc['source']) != doc['source']:
         raise ValueError('Snapshot contains terminal control characters.')
+    if 'screenshot' in doc:
+        from evidence_image import validate_screenshot
+        validate_screenshot(doc['screenshot'])
+    if 'original_screenshot' in doc:
+        from evidence_image import validate_screenshot
+        validate_screenshot(doc['original_screenshot'])
+        if 'screenshot' not in doc or (doc['original_screenshot']['width'], doc['original_screenshot']['height']) != (doc['screenshot']['width'], doc['screenshot']['height']):
+            raise ValueError('Original and annotated screenshots must have the same dimensions.')
+    if 'source_url' in doc:
+        from urllib.parse import urlsplit
+        if not isinstance(doc['source_url'], str) or pg.clean(doc['source_url']) != doc['source_url']:
+            raise ValueError('Invalid evidence source URL.')
+        parsed = urlsplit(doc['source_url'])
+        if parsed.scheme not in ('http', 'https') or not parsed.hostname or parsed.username or parsed.password:
+            raise ValueError('Invalid evidence source URL.')
     doc['lines'] = pg.source_lines(doc['source'])
     doc['annotations'] = pg.validate_notes(doc.get('annotations'), doc['lines'])
     if not 0 <= index < len(doc['annotations']):
@@ -133,6 +172,12 @@ def plain_excerpt(doc, index):
               f"Saved {doc['captured_at']} | SHA256 {doc['sha256'][:12]}", a['note'], '']
     result += [f"{'>' if a['start_line'] <= n <= a['end_line'] else ' '} {n:>5} | {doc['lines'][n - 1]}"
                for n in range(first, last + 1)]
+    if doc.get('source_url'):
+        result += ['', 'Website: ' + doc['source_url']]
+    if doc.get('screenshot'):
+        image = doc['screenshot']
+        result += [f"Screenshot: {image['width']}x{image['height']} PNG (embedded, SHA256 {image['sha256'][:12]})",
+                   'Open this citation in Herdr to see the screenshot and text together.']
     return '\n'.join(result)
 
 
@@ -225,6 +270,13 @@ def syntax_segments(text):
 
 
 def view_terminal(doc, index):
+    if doc.get('source_url') or doc.get('screenshot'):
+        from web_evidence import view_web
+        return view_web(doc, index)
+    return _view_code_terminal(doc, index)
+
+
+def _view_code_terminal(doc, index):
     """Browse one immutable snapshot; review marks last for this pane only."""
     import curses
     import termios
@@ -264,7 +316,27 @@ def view_terminal(doc, index):
             sgr_mouse = True
         except OSError:
             pass
+        paste_active, paste_tail = False, ''
+        def drain_paste(first=None):
+            nonlocal paste_active, paste_tail
+            screen.nodelay(True)
+            try:
+                code = first
+                for _ in range(100000):
+                    if code is None:
+                        code = screen.getch()
+                    if code == -1:
+                        break
+                    if 0 <= code < 256:
+                        paste_tail = (paste_tail + chr(code))[-6:]
+                    if paste_tail.endswith('\x1b[201~'):
+                        paste_active, paste_tail = False, ''
+                        break
+                    code = None
+            finally:
+                screen.nodelay(False)
         def read_input_escape():
+            nonlocal paste_active, paste_tail
             # The ESC was already consumed. Read whatever follows without
             # blocking and classify it: an SGR mouse report returns
             # (button, mx, my, pressed) in 0-based coordinates; a bracketed
@@ -272,7 +344,8 @@ def view_terminal(doc, index):
             # commands); anything else is ignored; only a bare ESC returns
             # 'quit'. This guarantees a paste or stray sequence cannot exit or
             # trigger search.
-            screen.nodelay(True)
+            # Allow fragmented terminal sequences a short inter-byte delay.
+            screen.timeout(50)
             try:
                 chars = []
                 for _ in range(64):
@@ -282,15 +355,8 @@ def view_terminal(doc, index):
                     chars.append(code)
                     text = ''.join(chr(c) for c in chars if 0 <= c < 256)
                     if text.endswith('[200~'):          # bracketed paste start
-                        tail = ''
-                        for _ in range(100000):
-                            more = screen.getch()
-                            if more == -1:
-                                break
-                            if 0 <= more < 256:
-                                tail += chr(more)
-                            if tail.endswith('[201~'):
-                                break
+                        paste_active, paste_tail = True, ''
+                        drain_paste()
                         return 'ignore'
                     if code in (ord('M'), ord('m')):
                         break
@@ -389,7 +455,7 @@ def view_terminal(doc, index):
                     return
                 continue
             a = doc['annotations'][index]
-            put(0, 0, f"PAGEGUIDE  [{index + 1}/{len(marks)}] {a['label']}", curses.A_BOLD | colors.get(1, 0))
+            put(0, 0, f"PAGEGUIDE / CODE & LOG EVIDENCE  [{index + 1}/{len(marks)}] {a['label']}", curses.A_BOLD | colors.get(1, 0))
             put(1, 0, f"{doc['path']}  L{a['start_line']}-{a['end_line']}")
             put(2, 0, f"Unread {marks.count('unread')} | Reviewed {marks.count('reviewed')} | Flagged {marks.count('flagged')}  (marks last until close)")
             wide = w >= 100
@@ -558,6 +624,11 @@ def view_terminal(doc, index):
             screen.refresh()
             key = screen.getch()
             status = ''
+            if paste_active:
+                # Preserve paste mode between packets. A temporarily empty
+                # input queue does not turn later pasted q or / into commands.
+                drain_paste(key)
+                continue
             if key == ord('q'): return
             delta = 0
             def dispatch_click(mx, my):
@@ -610,7 +681,9 @@ def view_terminal(doc, index):
                             sel_cur = char_at(mx, my)
                     elif (button & 3) == 0:                # left button
                         if pressed:
-                            if mode == 'source' and 8 <= my < 8 + visible and mx >= x + PREFIX_LEN:
+                            if (mode == 'source' and (not show_list or sidebar)
+                                    and 8 <= my < 8 + visible
+                                    and x + PREFIX_LEN <= mx < x + content_width):
                                 sel_anchor = sel_cur = char_at(mx, my)
                             else:
                                 sel_anchor = sel_cur = None

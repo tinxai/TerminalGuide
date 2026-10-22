@@ -184,6 +184,8 @@ def main(argv=None):
         p.add_argument("--title")
         if name == "cite":
             p.add_argument("--json", action="store_true", help="Print structured citation data")
+            p.add_argument("--screenshot", help="Embed a captured PNG in the evidence pane")
+            p.add_argument("--source-url", help="Original webpage URL for this evidence")
         if name == "view":
             p.add_argument("-o", "--output", default="pageguide.html")
             p.add_argument("--open", action="store_true", help="Open the report in your browser")
@@ -223,7 +225,7 @@ def main(argv=None):
         doc = make_document(args.source, args.annotations, args.title)
         if args.action == "cite":
             from herdr_integration import save_snapshot
-            citations = save_snapshot(doc)
+            citations = save_snapshot(doc, screenshot=args.screenshot, source_url=args.source_url)
             if args.json:
                 print(json.dumps(citations, ensure_ascii=True))
             else:
