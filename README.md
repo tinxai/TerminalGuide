@@ -37,9 +37,9 @@ Use **n/p** for next/previous callout, arrows or Page Up/Down to scroll,
 **/** to search, and **e** to return to the cited evidence. Cited lines are
 bold and marked with `>`; left/right scroll long lines horizontally.
 
-### Interactive evidence dashboard
+### Code and log walkthrough
 
-The evidence pane combines a citation overview with source and explanation
+The code/log evidence pane combines a citation overview with source and explanation
 views, inspired by the overview and detail interactions in
 [ParallelPilot](https://arxiv.org/abs/2609.33113). It browses the citations in
 one saved snapshot; it does not monitor live agents or infer task status.
@@ -296,23 +296,42 @@ reports with the updated renderer to get this feature.
 On a remote/headless host, omit --open and download the HTML file to open locally.
 There is no server or port to expose.
 
-## Screenshots inside the evidence pane
+## Web evidence and code evidence use separate viewers
 
-Web citations open the larger **Image** view by default. Images keep their
-proportions and fit within the available space. Press **i** for a combined image
-and text view, or **t** for source text. Short panes keep the image large instead
-of squeezing it above the text. The explanation and original website URL remain
-available in the same pane. The browser can be closed after capturing evidence.
+Website citations open a **Web Evidence** workspace with a persistent screenshot
+canvas. Summary, captured text, and help open in a panel beside the image, or a
+small drawer below it in narrow panes. They never replace the screenshot.
+Code and log citations open the source walkthrough with its own reading and
+review controls; those shortcuts do not change the web viewer's layout.
 
-| Control | Action |
+The web viewer has clickable toolbar controls. Clicking the screenshot does not
+navigate a live website or switch to another view. Unrelated typing is ignored
+with a control hint. **Image** is always available to restore the full screenshot
+and reset zoom. The viewer replaces its image placement after redraws and keeps
+the PNG data available while the viewport is unchanged. Zoom and pan crop the
+pixels locally, then upload the resulting viewport as a complete image. This
+avoids relying on terminal source-rectangle cropping through a multiplexer.
+No additional image library is required. Browser screenshots use the supported
+non-interlaced, 8-bit PNG format; unsupported PNG formats keep the fitted image
+visible and show a message if zoom is requested.
+
+| Web control | Action |
 | --- | --- |
-| **i** | Toggle larger image and combined image/text |
+| **V Image** | Restore the full image canvas and reset zoom |
 | **+ / -** | Zoom the screenshot |
-| **Arrows** | Pan in image view; scroll text in source view |
-| **0** | Fit the screenshot again |
-| **t** | Show the captured text |
-| **Tab** | Cycle Image, Evidence, Source, Explanation |
-| **q / Escape** | Close the pane and remove its terminal image |
+| **Arrows / mouse wheel** | Pan a zoomed image; scroll details when that panel has focus |
+| **0 Fit** | Fit the image while keeping the details panel open |
+| **D Details** | Show or hide the reading panel |
+| **T / S** | Captured text / summary in the panel; image stays visible |
+| **O Original** | Compare original and annotated screenshots when available |
+| **Tab** | Move focus between the image and details, without switching views |
+| **? Help** | Show web controls beside the image |
+| **N / P** | Select another citation in this snapshot |
+| **Q / Escape** | Close the evidence pane |
+
+The header identifies the saved website and whether the annotated or original
+image is showing. If no screenshot was captured, the viewer explicitly says so
+and shows the saved text. The browser can be closed after capturing evidence.
 
 This uses the standard Kitty graphics protocol supported by Herdr. Run Herdr
 inside an image-capable terminal such as **Ghostty or Kitty**, with
@@ -333,10 +352,36 @@ pageguide cite ./run/final.txt --annotations ./notes.json \
 The citation embeds a copy of the PNG, dimensions, and SHA-256, so later edits
 or deletion of the original image do not change the evidence. PNGs are limited
 to 16 MiB and 32 megapixels. Both text and image remain private local snapshots.
-For FIND, the viewport scrolls to the first visible match and outlines it; other
+For FIND, the viewport scrolls to the first visible match and points to it with a callout; other
 matches can be outside that viewport. For GUIDE, cite the final page proving the
 outcome, such as a cart row with the requested item and quantity. The screenshot
 records what was visible; it does not by itself certify task completion.
+
+## Arrows and labels in web evidence
+
+FIND captures and GUIDE controls now get a bold purple label, an arrow pointing
+to the actual webpage element, and a target outline. The style is inspired by
+[this callout example](https://github.com/franzenzenhofer/big-arrow-on-the-screen/blob/main/docs/images/real/chrome.png).
+The overlay is drawn temporarily in the page during capture; it does not require
+an additional desktop application or change the website's saved content.
+
+~~~sh
+pageguide web find https://pageguide.github.io/ "Add to Chrome" \
+  --callout "Install PageGuide here" -o ./install-evidence
+~~~
+
+Each annotated citation keeps **both the annotated and original screenshot**.
+Press **o** in the evidence pane to compare them. The arrow is an explanation
+layer; the original pixels and captured text remain available for verification.
+Older citations are unchanged; capture new evidence to get callouts.
+
+For GUIDE, add `"callout":"Add this item"` to a step or let the helper label the
+control. An `inspect` or `assert_text` step can specify a locator `target`, for
+example a particular cart row with `"callout":"Quantity: 2"`. A targeted text
+assertion checks that element. Callouts use observed DOM geometry; they are not
+drawn on browser tabs, other windows, or desktop UI. If the target cannot be
+labelled without covering it, `annotation_error` explains why a plain screenshot
+was kept. The overlay is removed even when screenshot capture fails.
 
 ## Website FIND and GUIDE with Playwright
 

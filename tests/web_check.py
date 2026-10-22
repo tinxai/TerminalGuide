@@ -54,6 +54,9 @@ class WebChecks(unittest.TestCase):
                 self.assertEqual(found['screenshot']['mime'], 'image/png')
                 self.assertEqual(found['source_url'], self.url + '/')
                 self.assertIn('png_base64', found['screenshot'])
+                self.assertIn('original_screenshot', found)
+                self.assertNotEqual(found['original_screenshot']['sha256'], found['screenshot']['sha256'])
+                self.assertEqual(event['visual_annotation']['label'], 'two days')
     def test_guide_fill_click_assert(self):
         steps = [dict(action='fill', target={'label':'Search'}, value='shipping'), dict(action='click', target={'role':'button','name':'Search'}), dict(action='assert_text', text='Result: shipping')]
         plan = self.root / 'steps.json'; plan.write_text(json.dumps(steps))
@@ -82,5 +85,37 @@ class WebChecks(unittest.TestCase):
         result=self.run_cli(['find',self.url+'/missing','help','-o',str(self.root/'run')])
         self.assertEqual(result.returncode,2)
         self.assertIn('HTTP 404',result.stdout)
+
+    def test_callout_overlay_is_removed_and_original_retained(self):
+        from playwright.sync_api import sync_playwright
+        sys.path.insert(0, str(ROOT / 'skills/pageguide/scripts'))
+        from web_browser import Browser
+        with sync_playwright() as pw:
+            engine=pw.chromium.launch()
+            try:
+                page=engine.new_page(viewport={'width':1000,'height':700})
+                page.goto(self.url)
+                before=page.locator('body').inner_text()
+                browser=Browser(page,self.root/'capture')
+                event=browser.capture('Evidence','two days',callout='Read this delivery time')
+                self.assertIsNone(event['annotation_error'])
+                self.assertEqual(event['visual_annotation']['label'],'Read this delivery time')
+                self.assertTrue(Path(event['original_screenshot']).is_file())
+                self.assertNotEqual(Path(event['screenshot']).read_bytes(),Path(event['original_screenshot']).read_bytes())
+                self.assertEqual(page.locator('[data-pageguide-callout]').count(),0)
+                self.assertEqual(page.locator('body').inner_text(),before)
+                from web_callout import capture_callout
+                from unittest.mock import patch
+                original=page.screenshot
+                calls=[]
+                def broken(**kwargs):
+                    calls.append(kwargs)
+                    if len(calls)==2: raise RuntimeError('capture failed')
+                    return original(**kwargs)
+                with patch.object(page,'screenshot',side_effect=broken),self.assertRaisesRegex(RuntimeError,'capture failed'):
+                    capture_callout(page,self.root/'broken.png',page.get_by_text('Delivery takes two days.',exact=True),'Evidence')
+                self.assertEqual(page.locator('[data-pageguide-callout]').count(),0)
+            finally:
+                engine.close()
 
 if __name__ == '__main__': unittest.main()

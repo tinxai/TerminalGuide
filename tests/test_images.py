@@ -83,10 +83,15 @@ class ImageTests(unittest.TestCase):
         viewer.hide(); viewer.draw(8, 3, 10, 40, zoom=2, pan_x=1, pan_y=1); viewer.close()
         output = stream.getvalue()
         frames = re.findall(rb'\x1b_G([^;]*);(.*?)\x1b\\', output, re.S)
-        payload = b''.join(data for control, data in frames if data)
-        self.assertEqual(base64.b64decode(payload), raw)  # Uploaded exactly once.
+        uploads = []
+        for control, data in frames:
+            if control.startswith(b'a=t,'): uploads.append(b'')
+            if data: uploads[-1] += data
+        self.assertEqual(base64.b64decode(uploads[0]), raw)
+        self.assertEqual(images.png_size(base64.b64decode(uploads[1])), (32,32))
         self.assertTrue(all(len(data) <= 4096 for _, data in frames))
-        self.assertIn(b'x=32,y=32,w=32,h=32,c=20,r=10', output)
+        self.assertNotIn(b'x=32,y=32', output)  # Crop pixels, not terminal rectangles.
+        self.assertIn(b'C=1,c=20,r=10', output)
         self.assertIn(b'a=d,d=I,i=', output)
         self.assertNotIn(b'd=A', output)  # Never delete images owned by others.
 
@@ -103,9 +108,26 @@ class ImageTests(unittest.TestCase):
         self.assertGreater(viewer.draw.call_args.kwargs['pan_x'], 0.5)
         viewer.close.assert_called_once()
         self.assertTrue(any('Bananas: quantity 2' in c.args[2] for c in screen.addnstr.call_args_list))
-        with patch.object(images, 'KittyImage') as graphic, patch.object(integration, '_view_terminal', side_effect=RuntimeError('test')):
+        import web_evidence
+        with patch.object(images, 'KittyImage') as graphic, patch.object(web_evidence, 'run_terminal', side_effect=RuntimeError('test')):
             with self.assertRaises(RuntimeError): integration.view_terminal(doc, 0)
             graphic.return_value.close.assert_called_once()
+
+    def test_redraw_replaces_cached_placement_without_reupload(self):
+        stream = io.BytesIO()
+        viewer = images.KittyImage(images.read_screenshot(self.image), stream)
+        # Identical redraws must still reach a multiplexer's placement cache.
+        for _ in range(3): viewer.draw(5, 0, 20, 100)
+        frames = re.findall(rb'\x1b_G([^;]*);(.*?)\x1b\\', stream.getvalue(), re.S)
+        placements = [dict(item.split(b'=', 1) for item in control.split(b','))
+                      for control, _ in frames if control.startswith(b'a=p,')]
+        self.assertEqual([p[b'p'] for p in placements], [b'1', b'2', b'3'])
+        self.assertEqual(sum(control.startswith(b'a=t,') for control, _ in frames), 1)
+        deletes = [control for control, _ in frames if control.startswith(b'a=d,')]
+        self.assertEqual(len(deletes), 2)
+        self.assertIn(b'p=1,', deletes[0]); self.assertIn(b'p=2,', deletes[1])
+        self.assertTrue(all(b'd=i,' in control for control in deletes))
+        viewer.close()
 
     def test_image_fits_terminal_cells_without_wide_strip(self):
         for rows, cols, cells in [(8, 90, (8, 16)), (24, 90, (10, 20)), (15, 40, (12, 24))]:
@@ -128,8 +150,8 @@ class ImageTests(unittest.TestCase):
         screen.getch.side_effect = [ord('q')]
         with patch.object(images, 'KittyImage') as graphic, patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False):
             integration.view_terminal(doc, 0)
-        self.assertEqual(graphic.return_value.draw.call_args.args[2], 8)
-        self.assertTrue(any('[Image]' in call.args[2] for call in screen.addnstr.call_args_list))
+        self.assertGreaterEqual(graphic.return_value.draw.call_args.args[2], 8)
+        self.assertTrue(any('[V Image]' in call.args[2] for call in screen.addnstr.call_args_list))
 
     def test_cite_cli_embeds_screenshot(self):
         notes = self.root / 'notes.json'; notes.write_text(json.dumps(self.doc['annotations']))
@@ -137,6 +159,22 @@ class ImageTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         doc, _ = integration.load_snapshot(json.loads(result.stdout)[0]['url'])
         self.assertEqual(images.validate_screenshot(doc['screenshot']), png())
+
+    def test_original_screenshot_toggle_and_cleanup(self):
+        import curses
+        url=integration.save_snapshot(self.doc,screenshot=self.image,original_screenshot=self.image)[0]['url']
+        doc,_=integration.load_snapshot(url)
+        self.image.unlink()
+        self.assertEqual(images.validate_screenshot(doc['original_screenshot']),png())
+        annotated,original=MagicMock(),MagicMock()
+        screen=MagicMock();screen.getmaxyx.return_value=(30,120)
+        screen.getch.side_effect=[ord('o'),ord('o'),ord('q')]
+        with patch.object(images,'KittyImage',side_effect=[annotated,original]),patch.object(curses,'wrapper',side_effect=lambda fn: fn(screen)),patch.object(curses,'curs_set'),patch.object(curses,'mousemask'),patch.object(curses,'has_colors',return_value=False):
+            integration.view_terminal(doc,0)
+        self.assertEqual(annotated.draw.call_count,2)
+        self.assertEqual(original.draw.call_count,1)
+        annotated.close.assert_called_once();original.close.assert_called_once()
+        self.assertTrue(any('Original' in c.args[2] for c in screen.addnstr.call_args_list))
 
     @unittest.skipUnless(os.name == 'posix', 'Requires a Unix pseudoterminal')
     def test_real_terminal_streams_image_and_removes_it_on_close(self):
@@ -158,8 +196,18 @@ class ImageTests(unittest.TestCase):
             while b'a=p,i=' not in output and time.monotonic() < deadline:
                 if select.select([master], [], [], 0.1)[0]: output += os.read(master, 65536)
             self.assertIn(b'a=t,f=100,t=d', output)
-            self.assertIn(b'[Image]', output)
-            os.write(master, b'tq')
+            self.assertIn(b'WEB EVIDENCE', output)
+            os.write(master, b'rabc')  # Former code shortcuts must not hide web evidence.
+            while output.count(b'a=p,i=') < 5 and time.monotonic() < deadline:
+                if select.select([master], [], [], 0.1)[0]: output += os.read(master, 65536)
+            self.assertGreaterEqual(output.count(b'a=p,i='), 5)
+            self.assertIn(b'a=d,d=i,i=', output)  # Replace placements, keep PNG data.
+            os.write(master, b't')
+            while b'Bananas: quantity 2' not in output and time.monotonic() < deadline:
+                if select.select([master], [], [], 0.1)[0]: output += os.read(master, 65536)
+            self.assertIn(b'Bananas: quantity 2', output)
+            self.assertNotIn(b'a=d,d=I,i=', output)  # No viewport change yet.
+            os.write(master, b'q')
             while time.monotonic() < deadline:
                 if select.select([master], [], [], 0.1)[0]:
                     try: output += os.read(master, 65536)

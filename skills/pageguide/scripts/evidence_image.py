@@ -7,6 +7,7 @@ import struct
 import sys
 import uuid
 import zlib
+from png_viewport import PNGViewport
 
 MAX_IMAGE_BYTES = 16 * 1024 * 1024
 MAX_IMAGE_PIXELS = 32 * 1024 * 1024
@@ -91,7 +92,7 @@ def validate_screenshot(value):
 
 
 class KittyImage:
-    """Upload once, replace only our placement, and remove our image on exit."""
+    """Display a materialized viewport and remove only our graphics on exit."""
     def __init__(self, screenshot, stream=None):
         self.data = validate_screenshot(screenshot)
         self.width, self.height = screenshot['width'], screenshot['height']
@@ -99,6 +100,9 @@ class KittyImage:
         self.identifier = int(uuid.uuid4().hex[:7], 16) or 1
         self.uploaded = False
         self.visible = False
+        self.placement = 0
+        self.viewport = PNGViewport(self.data)
+        self.crop_key = None
 
     def command(self, controls, payload=b''):
         self.stream.write(b'\x1b_G' + controls.encode('ascii') + b';' + payload + b'\x1b\\')
@@ -111,23 +115,44 @@ class KittyImage:
 
     def draw(self, row, col, rows, cols, zoom=1.0, pan_x=0.5, pan_y=0.5):
         if rows < 1 or cols < 1: return
-        if not self.uploaded:
-            encoded = base64.b64encode(self.data)
+        zoom = max(1.0, min(8.0, zoom))
+        crop_w, crop_h = max(1, int(self.width / zoom)), max(1, int(self.height / zoom))
+        crop_x = int((self.width - crop_w) * max(0, min(1, pan_x)))
+        crop_y = int((self.height - crop_h) * max(0, min(1, pan_y)))
+        key = (crop_x, crop_y, crop_w, crop_h)
+        old_identifier = None
+        if not self.uploaded or key != self.crop_key:
+            # Materialize zoom/pan pixels locally. Native source rectangles can
+            # disappear when relayed through a multiplexer and outer terminal.
+            data = self.data if zoom == 1 else self.viewport.crop(*key)
+            if self.uploaded:
+                old_identifier = self.identifier
+                self.identifier = int(uuid.uuid4().hex[:7], 16) or 1
+            encoded = base64.b64encode(data)
             for start in range(0, len(encoded), 4096):
                 chunk = encoded[start:start + 4096]
                 controls = f'a=t,f=100,t=d,i={self.identifier},q=2,' if start == 0 else ''
                 self.command(controls + f'm={int(start + 4096 < len(encoded))}', chunk)
             self.uploaded = True
-        zoom = max(1.0, min(8.0, zoom))
-        crop_w, crop_h = max(1, int(self.width / zoom)), max(1, int(self.height / zoom))
-        crop_x = int((self.width - crop_w) * max(0, min(1, pan_x)))
-        crop_y = int((self.height - crop_h) * max(0, min(1, pan_y)))
+            self.crop_key = key
         fit_rows, fit_cols = fit_cells(crop_w, crop_h, rows, cols, terminal_cell_size(self.stream))
         row += (rows - fit_rows) // 2
         col += (cols - fit_cols) // 2
         # Save/restore cursor around the placement so curses retains ownership.
         self.stream.write(f'\x1b7\x1b[{row + 1};{col + 1}H'.encode('ascii'))
-        self.command(f'a=p,i={self.identifier},p=1,q=2,C=1,x={crop_x},y={crop_y},w={crop_w},h={crop_h},c={fit_cols},r={fit_rows}')
+        # Multiplexers cache placement IDs. Reusing an unchanged ID after a
+        # curses repaint can leave the outer terminal blank: the multiplexer
+        # thinks that placement is still displayed and suppresses its replay.
+        # Replace our placement with a fresh ID while retaining the PNG data.
+        previous_placement = self.placement
+        self.placement += 1
+        self.command(f'a=p,i={self.identifier},p={self.placement},q=2,C=1,c={fit_cols},r={fit_rows}')
+        # Place first, then retire the previous placement/image. Never leave a
+        # zero-placement gap that can evict the displayed image from a cache.
+        if old_identifier is not None:
+            self.command(f'a=d,d=I,i={old_identifier},q=2')
+        elif self.visible:
+            self.command(f'a=d,d=i,i={self.identifier},p={previous_placement},q=2')
         self.stream.write(b'\x1b8')
         self.stream.flush()
         self.visible = True
