@@ -79,7 +79,7 @@ at SKILL_DIR/scripts/pageguide.py using Python 3.9+; do not assume the CLI is on
    a saved snapshot on this machine. Tell the user to **Ctrl-click** the citation
    to open a terminal overlay and press q or Escape to close it. No HTML needs
    to be opened. This is click activation, not hovering. In code/log evidence, n/p
-   selects another callout, arrows scroll, and / searches the saved source.
+   selects another callout, arrows scroll, and Ctrl+/ toggles source search.
    Web evidence keeps the screenshot visible with its own details controls.
 
    Do not open an overlay automatically while composing an answer. A click
@@ -110,8 +110,9 @@ Left/Right scrolls long source lines; Tab/Shift+Tab selects
 the next/previous annotation in the same snapshot (n/p are aliases); v switches
 between source and the complete explanation; e returns to the selected evidence;
 c opens and focuses the citation index, where Up/Down selects evidence and Right returns to
-the source (Left returns to the open index); / searches; ]/[ moves through
-matches; r marks reviewed; f flags; y copies the selected annotation and exact
+the source (Left returns to the open index); Ctrl+/ toggles search, Enter moves
+to the next match, and Cmd+Enter moves to the previous match; r marks reviewed;
+f flags; y copies the selected annotation and exact
 source lines. Cards also have a clickable COPY button, and the footer has
 clickable UP/DOWN buttons. Mouse-wheel support depends on the host terminal forwarding both wheel directions.
 Files cited together are displayed as separated cards in one snapshot; files cited

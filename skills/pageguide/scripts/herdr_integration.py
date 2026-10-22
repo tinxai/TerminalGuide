@@ -158,10 +158,13 @@ def handle_link():
     if not isinstance(context, dict):
         raise ValueError('Invalid Herdr link context.')
     url = context.get('clicked_url') or os.environ.get('HERDR_PLUGIN_CLICKED_URL', '')
-    # Action commands receive the pane that originated the click through
-    # HERDR_PANE_ID. Prefer that fresh host context over focused_pane_id, which
-    # can describe the pane focused before the modified click was processed.
-    clicked_pane = context.get('pane_id') or os.environ.get('HERDR_PANE_ID')
+    # Prefer the live click context. Pi sessions can keep the HERDR_PANE_ID
+    # inherited at process startup after Herdr moves or recreates their pane;
+    # using that stale environment value caused Pi links to fail while the same
+    # links worked in OpenCode. Fall back to the environment only when the host
+    # did not provide pane metadata for this click.
+    clicked_pane = (context.get('pane_id') or context.get('focused_pane_id')
+                    or os.environ.get('HERDR_PANE_ID'))
     open_overlay(url, target_pane=clicked_pane, context=context)
 
 
@@ -370,6 +373,8 @@ def _view_code_terminal(doc, index):
                         return 'ignore'
                     if code in (ord('M'), ord('m')):
                         break
+                    if text.startswith('[') and code in (ord('A'), ord('B'), ord('u')):
+                        break
             finally:
                 screen.nodelay(False)
             if not chars:
@@ -377,6 +382,14 @@ def _view_code_terminal(doc, index):
             sequence = ''.join(chr(c) for c in chars if 0 <= c < 256)
             if sequence == '[13;9u':
                 return 'command_enter'
+            if sequence == '[47;5u':
+                return 'ctrl_slash'
+            # Kitty keyboard disambiguation can leave arrow sequences raw when
+            # the local terminfo does not recognize the extended form.
+            if sequence in ('[A', '[1;1A'):
+                return 'arrow_up'
+            if sequence in ('[B', '[1;1B'):
+                return 'arrow_down'
             match = re.match(r'\[<(\d+);(\d+);(\d+)([Mm])', sequence)
             if not match:
                 return 'ignore'
@@ -471,10 +484,11 @@ def _view_code_terminal(doc, index):
                 pass
         marks = ['unread'] * len(doc['annotations'])
         top, left, query, status = max(0, doc['annotations'][index]['start_line'] - 3), 0, '', ''
-        mode, note_top, compact_list, focus = 'source', 0, False, 'source'
+        mode, note_top, compact_list, focus, search_active = 'source', 0, False, 'source', False
         # copied: annotation index whose [copy] button shows a check. sel_anchor
         # / sel_cur: (line_index, char_offset) endpoints of a drag selection.
         copied, sel_anchor, sel_cur = None, None, None
+        footer_evidence_targets = {}
         PREFIX_LEN = 11  # width of "NN NNNNN | " before the code column
         def put(y, x, text, attr=0, width=None):
             h, w = screen.getmaxyx()
@@ -504,9 +518,8 @@ def _view_code_terminal(doc, index):
                 ('NAVIGATION', [('↑/↓', 'Move up / down'), ('PgUp/PgDn', 'Scroll faster'),
                                 ('g', 'Top / next file'), ('G', 'Bottom / previous file'),
                                 ('Tab', 'Next panel'), ('Shift+Tab', 'Previous panel')]),
-                ('SEARCH', [('/', 'Search (enter any text)'), ('n', 'Next match'),
-                            ('N', 'Previous match'), ('[ ]', 'Prev / next match'),
-                            ('Esc', 'Clear search / exit')]),
+                ('SEARCH', [('Ctrl+/', 'Toggle search'), ('Enter', 'Next match'),
+                            ('Cmd+Enter', 'Previous match')]),
                 ('ACTIONS', [('v', 'View source / evidence'), ('c', 'Citation index'),
                              ('r', 'Reviewed'), ('f', 'Flag'), ('y', 'Copy line or selection')]),
                 ('OTHERS', [('?', 'Show this help'), ('q', 'Quit')]),
@@ -515,7 +528,7 @@ def _view_code_terminal(doc, index):
             hh, ww = screen.getmaxyx()
             put(0, 2, ' PAGEGUIDE ', curses.A_REVERSE | curses.A_BOLD, ww - 1)
             put(0, 14, 'Keyboard & command shortcuts', curses.A_BOLD, ww - 1)
-            put(1, 2, ' /  Type a command or search...  (you can enter any text)', curses.A_DIM, ww - 1)
+            put(1, 2, ' Ctrl+/  Toggle search mode; type only while search is active', curses.A_DIM, ww - 1)
             put(1, max(3, ww - 14), 'Esc to close', curses.A_DIM, ww - 1)
             col_x = [2, ww // 4 + 1, ww // 2, 3 * ww // 4]
             for ci, (title, entries) in enumerate(columns):
@@ -532,40 +545,46 @@ def _view_code_terminal(doc, index):
             put(hh - 1, max(3, ww - 18), 'Press any key', curses.A_DIM, ww - 1)
             screen.refresh()
             screen.getch()
-        def draw_bottom_panel(message='', active=False, value='', searching=False):
-            """Draw one focused request/search field; controls live under ?."""
+        def draw_bottom_panel(message='', active=False, value='', searching=False, evidence_index=False):
+            """Draw a search field whose highlighted slash means active."""
             hh, ww = screen.getmaxyx()
+            footer_evidence_targets.clear()
             input_row, border = hh - 2, colors.get(2, 0) | curses.A_BOLD
             inner = max(1, ww - 3)
             put(hh - 3, 0, '╭' + '─' * inner + '╮', border, ww - 1)
             put(input_row, 0, '│' + ' ' * inner + '│', border, ww - 1)
             put(hh - 1, 0, '╰' + '─' * inner + '╯', border, ww - 1)
 
-            # The slash chip is reverse-video only in search mode, so the field
-            # clearly reads as a plain request bar until '/' turns on search.
+            # The slash chip is reverse-video only in search mode.
             slash_attr = (curses.A_REVERSE | curses.A_BOLD) if (active and searching) else (curses.A_BOLD | colors.get(2, 0))
             put(input_row, 2, ' / ', slash_attr, 3)
             if active and searching:
                 label = value or 'Search mode — type to filter the source'
-                hint = 'Enter: next  │  Cmd+Enter: previous  │  Esc: cancel'
-            elif active:
-                label = value or 'Type any request...   ( press / to search )'
-                hint = 'Enter: go  │  / search  │  Esc: cancel'
+                matches = [i for i, line in enumerate(doc['lines'])
+                           if value and value.lower() in line.lower()]
+                if matches and top in matches:
+                    progress = f'Match {matches.index(top) + 1}/{len(matches)}'
+                else:
+                    progress = f'{len(matches)} matches' if value else 'Search active'
+                hint = f'{progress}  │  Enter: next  │  Cmd+Enter: previous  │  Ctrl+/: off'
             elif message:
                 label = '✓ ' + message
                 hint = '?  shortcuts'
             else:
-                label = query or 'Type any request...   ( press / to search )'
-                hint = '?  shortcuts'
+                label = 'Ctrl+/ to search'
+                hint = '[ ↑ ] [ ↓ ] evidence  │  ? shortcuts' if evidence_index else '?  shortcuts'
             hint_x = max(8, ww - len(hint) - 4)
             put(input_row, 6, label, 0 if (active and value) or message or query else curses.A_DIM,
                 max(1, hint_x - 8))
             put(input_row, hint_x - 1, '│', border | curses.A_DIM, 1)
             put(input_row, hint_x + 1, hint, curses.A_BOLD, max(1, ww - hint_x - 3))
+            if evidence_index and not active:
+                first = hint_x + 1
+                footer_evidence_targets[(input_row, first, first + 5)] = -1
+                footer_evidence_targets[(input_row, first + 6, first + 11)] = 1
 
-        def command_box(initial='', searching=False):
-            # The bottom bar is a request field by default; typing '/' switches
-            # it into search mode, where typing filters the source. Returns
+        def command_box(initial='', searching=True):
+            # Search captures text only after Ctrl+/ activates it. Returns
             # (text, searching, direction); direction is 1 for Enter and -1
             # for Command+Enter. Text is None if the box was cancelled.
             value = initial
@@ -590,15 +609,15 @@ def _view_code_terminal(doc, index):
                         return value, searching, 1
                     if char == getattr(curses, 'KEY_COMMAND_ENTER', -1):
                         return value, searching, -1
+                    if char in ('\x1f',):
+                        return None, False, 0
                     if char == '\x1b':
                         event = read_input_escape()
                         if event == 'command_enter':
                             return value, searching, -1
+                        if event == 'ctrl_slash':
+                            return None, False, 0
                         return None, searching, 1
-                    if char == '/' and not searching:
-                        # Switch from the request bar into search mode.
-                        searching, value = True, ''
-                        continue
                     if char in (curses.KEY_BACKSPACE, '\x7f', '\b'):
                         value = value[:-1]
                     elif isinstance(char, str) and char.isprintable() and len(value) < 200:
@@ -623,11 +642,13 @@ def _view_code_terminal(doc, index):
                 top, left = (matches[0] if direction > 0 else matches[-1]), 0
             mode, compact_list = 'source', False
             status = f'{len(matches)} matches for "{query}" — n/N to step' if query else 'Search cleared'
-        def run_command(initial='', searching=False):
-            # Open the bottom bar; only run a search when it ended in search
-            # mode (reached via '/'). A plain request is held, not searched.
-            text, is_search, direction = command_box(initial, searching)
-            if is_search and text is not None:
+        def run_command(initial=''):
+            nonlocal search_active, query, status
+            text, is_search, direction = command_box(initial, True)
+            if not is_search and direction == 0:
+                search_active, query, status = False, '', 'Search off'
+            elif text is not None:
+                search_active = True
                 apply_search(text, direction)
         while True:
             screen.erase()
@@ -680,10 +701,10 @@ def _view_code_terminal(doc, index):
                     put(row, 0, f"{symbol} {i + 1}. {item['label']}", attr, list_width)
                     list_rows[row] = i
             x = sidebar + 1 if sidebar else 0
-            # Stacked file cards use the full canvas, like a compact code
-            # browser. Their annotations remain available through v/c.
+            # Keep evidence visible beside both single-file source and stacked
+            # file cards. The source cards simply use the remaining canvas.
             panel_width = (min(42, max(30, w // 3))
-                           if wide and mode == 'source' and not show_list and not multi_file else 0)
+                           if wide and mode == 'source' and not show_list else 0)
             panel_x = w - panel_width - 1
             content_width = (panel_x - x - 8) if panel_width else w - x - 1
             source_inset = 1 if multi_file else 0
@@ -733,7 +754,10 @@ def _view_code_terminal(doc, index):
                                 if len(left_head) + len(right_head) < room:
                                     heading = left_head + ' ' * (room - len(left_head) - len(right_head)) + right_head
                                 else:
-                                    heading = left_head[:room]
+                                    # Preserve the useful right-side line count
+                                    # when the evidence panel narrows the card.
+                                    left_room = max(0, room - len(right_head))
+                                    heading = left_head[:left_room] + right_head[:room - left_room]
                                 put(y, x, '╭' + heading.ljust(room) + '╮',
                                     curses.A_BOLD | colors.get((file_index % 6) + 1, 0), content_width)
                                 y += 1
@@ -896,7 +920,8 @@ def _view_code_terminal(doc, index):
                     note_top = min(max(0, note_top), max(0, len(lines) - visible))
                     for y, line in enumerate(lines[note_top:note_top + visible], 8):
                         put(y, x, line)
-            draw_bottom_panel(message=status)
+            draw_bottom_panel(message=status, active=search_active, value=query,
+                              searching=search_active, evidence_index=show_list)
             # Keep the terminal's input/preedit anchor inside the request field
             # even before request mode starts. macOS input methods otherwise
             # render uncommitted text at the cursor left by the final right-side
@@ -913,14 +938,28 @@ def _view_code_terminal(doc, index):
                 # input queue does not turn later pasted q or / into commands.
                 drain_paste(key)
                 continue
-            if key == ord('q'): return
+            if search_active and isinstance(key, int) and 32 <= key < 127:
+                # Search owns printable keys; evidence shortcuts remain normal
+                # only after Ctrl+/ toggles search off.
+                run_command(query + chr(key))
+                continue
             delta = 0
+            def toggle_search():
+                nonlocal search_active, query, status
+                if search_active:
+                    search_active, query, status = False, '', 'Search off'
+                else:
+                    search_active = True
+                    run_command(query)
             def dispatch_click(mx, my):
                 nonlocal mode, status, copied
+                evidence_step = next((step for (row, start, end), step in footer_evidence_targets.items()
+                                      if my == row and start <= mx < end), None)
+                if evidence_step is not None:
+                    select(index + evidence_step)
+                    return 0
                 if my == h - 2 and 2 <= mx < 5:
-                    # Clicking the slash focuses the field in search mode,
-                    # exactly like pressing /.
-                    run_command('', searching=True)
+                    toggle_search()
                     return 0
                 if my in copy_targets and mx >= copy_targets[my][1]:
                     idx = copy_targets[my][0]
@@ -961,11 +1000,16 @@ def _view_code_terminal(doc, index):
                 event = read_input_escape()
                 if event == 'quit':
                     return
-                if event == 'command_enter':
-                    if query:
-                        goto_match(False)
+                if event == 'ctrl_slash':
+                    toggle_search()
+                elif event == 'command_enter' and search_active and query:
+                    goto_match(False)
+                elif event in ('arrow_up', 'arrow_down'):
+                    step = -1 if event == 'arrow_up' else 1
+                    if show_list and focus == 'citations':
+                        select(index + step)
                     else:
-                        run_command('', searching=True)
+                        delta = step
                 if isinstance(event, tuple):
                     button, mx, my, pressed = event
                     if button & 64:                        # wheel
@@ -1070,24 +1114,16 @@ def _view_code_terminal(doc, index):
                     top, left, mode, compact_list = 0, 0, 'source', False
                 else:
                     top, left, mode, compact_list = max(0, len(doc['lines']) - 1), 0, 'source', False
+            elif key in (31,):
+                toggle_search()
+            elif key == ord('q'): return
             elif key == ord('?'): show_help()
             elif key in ('\n', '\r', 10, 13, curses.KEY_ENTER):
-                if query:
+                if search_active and query:
                     goto_match(True)
-                else:
-                    run_command('', searching=True)
             elif key == getattr(curses, 'KEY_COMMAND_ENTER', -1):
-                if query:
+                if search_active and query:
                     goto_match(False)
-                else:
-                    run_command('', searching=True)
-            elif key == ord('/'):
-                # '/' opens the bar already in search mode.
-                run_command('', searching=True)
-            elif isinstance(key, int) and 32 <= key < 127:
-                # Any other printable key starts a request in the bar (not a
-                # search). Pressing '/' inside the bar switches to search mode.
-                run_command(chr(key), searching=False)
             if delta:
                 if compact_list and not wide: select(index + delta); compact_list = True
                 elif mode == 'source': top += delta
