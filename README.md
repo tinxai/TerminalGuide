@@ -527,14 +527,16 @@ and print PageGuide evidence links in one step, run:
 Set `PAGEGUIDE_WEBMCP_HEADLESS=1` for a headless run. The script reuses
 `~/.local/share/pageguide-webmcp-venv` and creates a new timestamped output folder.
 
-For the analogous **standard MCP server over stdio**, run:
+For the **standard MCP server over stdio** tldraw evidence test, run:
 
 ~~~sh
-./test-pageguide-mcp-scratch.sh
+./test-mcp.sh
 ~~~
 
-That server exposes Scratch navigation as an MCP tool, independently verifies the
-visible editor, and returns the same kind of PageGuide screenshot evidence. See
+A coding agent connects through MCP, creates and verifies a labelled tldraw flow,
+and receives the same annotated/original screenshot evidence interface used by
+WebMCP. The separate `./test-pageguide-mcp-scratch.sh` exercises Scratch through
+standard MCP. See
 [`examples/mcp/README.md`](examples/mcp/README.md) for Pi registration and manual
 protocol checks. This standard MCP example does not use browser-native WebMCP.
 

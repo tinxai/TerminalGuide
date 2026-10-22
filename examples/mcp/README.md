@@ -1,4 +1,43 @@
-# Scratch + standard MCP + PageGuide evidence
+# Standard MCP + PageGuide evidence
+
+These examples provide real local MCP servers over stdio and return evidence in
+PageGuide's existing Web Evidence interface.
+
+## tldraw MCP evidence test
+
+Run the primary end-to-end test from the repository root:
+
+```sh
+./test-mcp.sh
+```
+
+The coding-agent side connects to `pageguide-tldraw` over MCP and calls
+`create_evidence_flow`. The tool opens an isolated tldraw canvas and creates two
+rectangles labelled **Coding Agent** and **PageGuide Evidence**, connected by an
+arrow. It independently verifies tldraw's five rendered shape records, labels,
+and positions, then returns an annotated screenshot citation. PageGuide embeds
+both original and annotated images so Ctrl-click opens the normal Web Evidence
+panel after the MCP server and browser exit.
+
+The test is visible by default. Use
+`PAGEGUIDE_MCP_HEADLESS=1 ./test-mcp.sh` for headless execution. It performs no
+sign-in, sharing, or publication.
+
+Register the tldraw server with Pi after running the test:
+
+```sh
+pi mcp add pageguide-tldraw \
+  --exposure direct \
+  --description "Create a verified tldraw diagram and return PageGuide screenshot evidence" \
+  -- "$HOME/.local/share/pageguide-mcp-venv/bin/python" \
+  "$PWD/examples/mcp/tldraw_server.py"
+pi mcp list
+```
+
+Run `/reload` and `/mcp` in Pi, then ask it to call `create_evidence_flow` with
+`headed: true`.
+
+## Scratch MCP evidence test
 
 This example provides a real local MCP server over stdio. Its
 `open_scratch_editor` tool opens Scratch's visible **Create** link in an isolated
