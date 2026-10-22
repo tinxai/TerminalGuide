@@ -183,6 +183,7 @@ class GitDiffTests(unittest.TestCase):
              patch.object(git_diff, "git_snapshot", side_effect=[first, second]), \
              patch.object(git_diff.time, "monotonic", side_effect=[0.0, 0.0, 1.0, 1.0]), \
              patch.object(git_diff.time, "sleep", side_effect=[None, KeyboardInterrupt]), \
+             patch.object(git_diff, "detect_agent", return_value="pi"), \
              patch.object(git_diff, "explain", explain), \
              patch.object(git_diff, "save_evidence", return_value=[]), \
              patch("sys.stdout", output):
