@@ -516,7 +516,27 @@ For the separate **native WebMCP experiment on Scratch**, see
 [the Scratch test and setup instructions](examples/webmcp/README.md). It probes
 site-provided tools first and offers an explicit temporary local adapter demo
 with before/after screenshot citations. It uses a newer, separate browser
-environment; the adapter is not native Scratch support.
+environment; the adapter is not native Scratch support. To install that isolated
+environment, run its offline checks, launch the visible Scratch demonstration,
+and print PageGuide evidence links in one step, run:
+
+~~~sh
+./test-web-mcp-scratch.sh
+~~~
+
+Set `PAGEGUIDE_WEBMCP_HEADLESS=1` for a headless run. The script reuses
+`~/.local/share/pageguide-webmcp-venv` and creates a new timestamped output folder.
+
+For the analogous **standard MCP server over stdio**, run:
+
+~~~sh
+./test-pageguide-mcp-scratch.sh
+~~~
+
+That server exposes Scratch navigation as an MCP tool, independently verifies the
+visible editor, and returns the same kind of PageGuide screenshot evidence. See
+[`examples/mcp/README.md`](examples/mcp/README.md) for Pi registration and manual
+protocol checks. This standard MCP example does not use browser-native WebMCP.
 
 Install the optional browser dependency in an isolated environment:
 

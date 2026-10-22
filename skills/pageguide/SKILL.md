@@ -148,6 +148,17 @@ normal execution permissions. Do not rerun a mutating command merely to capture 
 Reports and captured logs may contain the source's sensitive data; keep them local
 unless the user requests sharing.
 
+## Standard MCP server demo
+
+For a standard MCP-over-stdio counterpart to the browser-native WebMCP example,
+use `./test-pageguide-mcp-scratch.sh` from the repository root. It creates an
+isolated Python 3.10+ environment, validates MCP initialization/list/call, invokes
+a local `open_scratch_editor` MCP tool, independently verifies Scratch's editor
+with Playwright, and prints persistent PageGuide web-evidence citations. The MCP
+tool performs no login, upload, publishing, or account changes. See
+`examples/mcp/README.md` for Pi registration. This is separate from native WebMCP:
+Playwright runs inside the stdio MCP server and no browser tool is registered.
+
 ## Semantic Git diff watcher
 
 When the user asks to continuously explain code changes, use the bundled watcher:

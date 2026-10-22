@@ -1,0 +1,70 @@
+# Scratch + standard MCP + PageGuide evidence
+
+This example provides a real local MCP server over stdio. Its
+`open_scratch_editor` tool opens Scratch's visible **Create** link in an isolated
+browser, verifies the resulting editor URL and visible **Code** tab, and returns
+PageGuide screenshot citations.
+
+Unlike `examples/webmcp`, the action is invoked through the standard Model
+Context Protocol. It does not register a browser-native WebMCP tool. Playwright
+is an implementation detail inside the MCP server and independently verifies the
+visible result. No login, upload, publishing, or account changes are performed.
+
+## One-command test
+
+From the repository root:
+
+```sh
+./test-pageguide-mcp-scratch.sh
+```
+
+This creates or reuses `~/.local/share/pageguide-mcp-venv`, installs pinned MCP
+and Playwright dependencies, checks real MCP initialization/tool discovery/tool
+calling, performs the Scratch demonstration, and prints Ctrl-clickable PageGuide
+citations. Chromium is visible by default. For headless operation:
+
+```sh
+PAGEGUIDE_MCP_HEADLESS=1 ./test-pageguide-mcp-scratch.sh
+```
+
+## Add the server to Pi
+
+After running the setup script:
+
+```sh
+pi mcp add pageguide-scratch \
+  --exposure direct \
+  --description "Open Scratch and return verified PageGuide evidence" \
+  -- "$HOME/.local/share/pageguide-mcp-venv/bin/python" \
+  "$PWD/examples/mcp/scratch_server.py"
+pi mcp list
+```
+
+Run `/reload` in Pi after changing MCP configuration outside the session. Use
+`/mcp` to inspect the server and its two tools:
+
+- `scratch_test_info`: protocol/behavior metadata; does not open a browser.
+- `open_scratch_editor`: performs and verifies the isolated browser task.
+
+Ask the agent to call `open_scratch_editor` with `headed: true` when you want to
+watch. Ctrl-click the evidence URL in the tool result to open PageGuide's Web
+Evidence panel.
+
+This command writes user-level Pi configuration to `~/.pi/agent/mcp.json`; add
+`-l` after `add` if you prefer trusted-project configuration in `.pi/mcp.json`.
+Other MCP clients can use the same executable and arguments in their own MCP
+configuration format.
+The server writes artifacts under `pageguide-output/mcp-scratch/`; citations are
+saved separately in PageGuide's local snapshot store and survive server exit.
+
+## Manual protocol checks
+
+```sh
+MCP_PY="$HOME/.local/share/pageguide-mcp-venv/bin/python"
+"$MCP_PY" examples/mcp/scratch_client.py --info-only
+"$MCP_PY" examples/mcp/scratch_client.py --headed
+```
+
+The client starts the server as a subprocess and communicates only through the
+MCP stdio transport. Server stdout is reserved for protocol messages; all user
+output comes from the client.
