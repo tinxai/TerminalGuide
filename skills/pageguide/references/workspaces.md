@@ -74,6 +74,10 @@ automatically. In the pane:
 - **T** focuses/toggles the file tree. Arrow keys select entries; Enter opens a
   file. Narrow panes show a file drawer instead of squeezing the code.
 - **Tab / Shift+Tab** (or **N/P**) selects annotations across all included files.
+- Wide panes show the same rounded, numbered, color-coded annotation cards as
+  single-file evidence, with arrows to the cited lines. Click a card to select
+  it or its **COPY** button to copy the explanation and exact source. Long notes
+  show **V full note**; **V** opens their complete text and quote.
 - **G** opens the authored flow diagram. Arrows select a step; Enter or clicking
   a node/arrow target opens its exact file and line range.
 - **V** reads the complete annotation and quote; **E** returns to cited source.

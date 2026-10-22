@@ -186,9 +186,57 @@ class WorkspaceTests(unittest.TestCase):
         state = ui.WorkspaceState(doc,1)
         _,screen = self.run_screen([ord('q')],state)
         rendered='\n'.join(call.args[2] for call in screen.addnstr.call_args_list)
-        self.assertIn('[2] Do the work',rendered)
+        self.assertIn('②  DO THE WORK',rendered)
+        self.assertIn('╭'+'─'*34+'╮',rendered)
+        self.assertIn('╰'+'─'*34+'╯',rendered)
+        self.assertIn('⧉ copy',rendered)
+        self.assertIn('◀',rendered)
+        _,screen = self.run_screen([ord('v'),ord('q')],state)
+        self.assertTrue(any('[2] Do the work' in c.args[2] for c in screen.addnstr.call_args_list))
         tabs=ui.file_tabs(doc,1,139)
         self.assertEqual([t['file'] for t in tabs],[0,1,2])
+
+    def test_card_layout_keeps_selected_and_visible_notes_inside_canvas(self):
+        file = self.document()['files'][0]
+        file['annotations'] += [dict(file['annotations'][0],start_line=4,end_line=4,label='Second note')]
+        cards = ui.annotation_cards(file,1,0,5,23,36)
+        self.assertEqual([c['annotation'] for c in cards],[0,1])
+        self.assertGreater(cards[1]['y'],cards[0]['y']+cards[0]['height'])
+        self.assertLessEqual(cards[-1]['y']+cards[-1]['height'],28)
+        # On a short canvas the selected card stays complete, with an explicit
+        # way to read the rest, rather than losing its bottom/COPY control.
+        file['annotations'][1]['note'] = 'Long explanation. '*100
+        cards = ui.annotation_cards(file,1,0,5,7,30)
+        self.assertEqual(len(cards),1)
+        self.assertEqual(cards[0]['annotation'],1)
+        self.assertIn('V full note',cards[0]['lines'][-1])
+        self.assertEqual(cards[0]['y']+cards[0]['height'],12)
+
+    def test_card_copy_accepts_curses_and_sgr_clicks(self):
+        import curses
+        doc,_ = self.saved()
+        # Worker card: x=103, y=5, one note row, COPY at row 9.
+        events = ([curses.KEY_MOUSE,ord('q')],list(map(ord,'\x1b[<0;111;10Mq')))
+        for keys in events:
+            state = ui.WorkspaceState(doc,1)
+            with self.subTest(keys=keys),patch.object(curses,'getmouse',return_value=(0,110,9,0,curses.BUTTON1_CLICKED)),patch.object(integration,'copy_to_clipboard') as copied:
+                _,screen = self.run_screen(keys,state)
+            copied.assert_called_once()
+            self.assertTrue(copied.call_args.args[0].startswith('[2] Do the work'))
+            self.assertIn('return "done"',copied.call_args.args[0])
+            self.assertEqual(state.copied,1)
+            self.assertTrue(any('✓ copied' in c.args[2] for c in screen.addnstr.call_args_list))
+
+    def test_offscreen_annotation_card_does_not_point_to_unrelated_source(self):
+        doc,_ = self.saved()
+        file = doc['files'][0]
+        file['lines'] += ['unrelated context']*50
+        state = ui.WorkspaceState(doc,0)
+        state.view.top = 20
+        _,screen = self.run_screen([ord('q')],state)
+        rendered='\n'.join(c.args[2] for c in screen.addnstr.call_args_list)
+        self.assertIn('①  CALL RUNNER',rendered)
+        self.assertNotIn('◀',rendered)
 
     def test_note_page_down_moves_by_viewport(self):
         import curses

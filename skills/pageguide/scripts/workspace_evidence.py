@@ -7,6 +7,7 @@ import textwrap
 
 from terminal_ui import run_terminal
 from workspace_model import resolve_step, tree_rows
+from annotation_card import draw_annotation_card, card_height, CHROME_ROWS
 
 
 @dataclass
@@ -37,6 +38,7 @@ class WorkspaceState:
         self.flow_top = 0
         self.status = ''
         self.marks = ['unread'] * len(doc['annotations'])
+        self.copied = None
         self.select_global(index)
 
     @property
@@ -128,6 +130,36 @@ def flow_rows(doc):
     return rows
 
 
+def annotation_cards(file, active, top, body_top, rows, width):
+    """Fit complete visible cards around the active one without overlap."""
+    candidates = [active]+[i for i,a in enumerate(file['annotations'])
+                           if i!=active and a['end_line']>=top+1 and a['start_line']<=top+rows]
+    cards,used = [],0
+    for i in candidates:
+        note = file['annotations'][i]
+        lines = textwrap.wrap(note['note'].replace('\n',' '),max(4,width-6)) or ['']
+        if i==active and card_height(lines)>rows:
+            # Keep the box and COPY button inside the canvas; the complete
+            # note remains available through V instead of silently clipping.
+            count = max(1,rows-CHROME_ROWS)
+            lines = lines[:max(0,count-1)]+['… V full note']
+        height = card_height(lines)
+        extra = height+(1 if cards else 0)
+        if used+extra<=rows:
+            cards.append(dict(annotation=i,lines=lines,height=height))
+            used += extra
+    cards.sort(key=lambda c:file['annotations'][c['annotation']]['start_line'])
+    next_y = body_top
+    for position,card in enumerate(cards):
+        note = file['annotations'][card['annotation']]
+        remaining = sum(c['height']+1 for c in cards[position+1:])
+        latest = body_top+rows-card['height']-remaining
+        target = body_top+note['start_line']-1-top
+        card['y'] = min(max(next_y,target-1),latest)
+        next_y = card['y']+card['height']+1
+    return cards
+
+
 class WorkspaceInput:
     """Normalize ncurses/SGR clicks and ignore complete or fragmented pastes."""
     def __init__(self,screen):
@@ -203,6 +235,7 @@ HELP = [
     'T focuses or hides the file tree; Up/Down selects entries and Enter opens a file.',
     'Highlighted files have source annotations. Context files are dimmed.',
     'Tab / Shift+Tab (N/P) follows annotations across all files.',
+    'Rounded cards point to cited lines; click a card to select it or COPY for its explanation and source.',
     'G toggles the authored flow diagram. Arrows select a step; Enter or a click opens its exact code.',
     'Diagram arrows are assistant-authored explanations, not a recorded runtime trace.',
     'V toggles the complete annotation and exact quote; E returns to its source.',
@@ -253,6 +286,16 @@ def run_workspace(screen,doc,state):
         a = file['annotations'][annotation]
         number = citation_numbers[(file['path'],annotation)]
         return wrapped([f"[{number}] {a['label']}",f"{file['path']}:L{a['start_line']}-{a['end_line']}",'',a['note'],'','Exact quote:',a['quote'],'','SHA256: '+file['sha256'][:12]],width)
+    def copy_annotation(index):
+        note = doc['annotations'][index]
+        file = doc['files'][note['file_index']]
+        try:
+            copy_to_clipboard(annotation_copy_text(dict(file,captured_at=doc['captured_at']),
+                                                   note['local_index'],number=index+1))
+            state.copied = index
+            state.status = 'Copied annotation and exact source.'
+        except OSError as exc:
+            state.status = str(exc)
     def search_prompt():
         value = ''
         while True:
@@ -311,6 +354,7 @@ def run_workspace(screen,doc,state):
                 if content:
                     for row in range(y,h-2): put(row,cols,'|',1,curses.A_DIM)
             graph_hits = {}
+            card_hits = []
             code_rows = content[2] if content else tree_box[2]
             if content:
                 y,x,rows,cols = content
@@ -333,8 +377,8 @@ def run_workspace(screen,doc,state):
                     view.note_top = max(0,min(view.note_top,max(0,len(lines)-rows)))
                     for row,line in enumerate(lines[view.note_top:view.note_top+rows],y): put(row,x,line,cols)
                 else:
-                    note_width = min(40,cols//3) if cols>=85 and current else 0
-                    source_width = cols-note_width-2 if note_width else cols
+                    note_width = min(42,max(30,cols//3)) if cols>=85 and current else 0
+                    source_width = cols-note_width-7 if note_width else cols
                     code_rows = rows
                     view.top = max(0,min(view.top,len(file['lines'])-1))
                     for row,number in enumerate(range(view.top,min(len(file['lines']),view.top+rows)),y):
@@ -358,15 +402,31 @@ def run_workspace(screen,doc,state):
                             match = source.lower().find(view.query.lower())
                             if match>=0: put(row,x+len(prefix)+match,source[match:match+len(view.query)],source_width-len(prefix)-match,curses.A_REVERSE)
                     if note_width:
-                        nx = x+source_width+2
-                        put(y,nx,'ANNOTATION | V full note',note_width,curses.A_BOLD)
-                        lines = note_lines(file,view.annotation,note_width)
-                        for row,line in enumerate(lines[:rows-2],y+2): put(row,nx,line,note_width)
-                        target = y+current['start_line']-1-view.top
-                        if y<=target<y+rows:
-                            color = colors.get((global_index or 0)%6+1,0)|curses.A_BOLD
-                            for row in range(y,target): put(row,nx-1,'│',1,color)
-                            put(target,nx-2,'◀─',2,color)
+                        nx = x+source_width+7
+                        put(y-1,nx,' ANNOTATIONS '.center(note_width),note_width,curses.A_BOLD|curses.A_REVERSE)
+                        cards = annotation_cards(file,view.annotation,view.top,y,rows,note_width)
+                        for position,card in enumerate(cards):
+                            ai = card['annotation']
+                            note = file['annotations'][ai]
+                            number = citation_numbers[(file['path'],ai)]
+                            color = colors.get((number-1)%6+1,0)|curses.A_BOLD
+                            if note['end_line']>=view.top+1 and note['start_line']<=view.top+rows:
+                                target = y+max(note['start_line']-1,view.top)-view.top
+                                source_edge,lane,anchor = nx-7,nx-2-position%4,card['y']+1
+                                put(target,source_edge,'◀'+'─'*(lane-source_edge),lane-source_edge+1,color)
+                                if anchor!=target:
+                                    down = anchor>target
+                                    put(target,lane,'┐' if down else '┘',1,color)
+                                    for row in range(min(target,anchor)+1,max(target,anchor)):
+                                        put(row,lane,'│',1,color)
+                                    put(anchor,lane,('└' if down else '┌')+'─'*(nx-lane-1),nx-lane,color)
+                                else:
+                                    put(anchor,lane,'─'*(nx-lane),nx-lane,color)
+                            hit = draw_annotation_card(put,card['y'],nx,note_width,number,
+                                                       note['label'],card['lines'],color,
+                                                       body_attr=curses.A_BOLD,button_attr=curses.A_REVERSE,
+                                                       copied=state.copied==number-1)
+                            card_hits.append(dict(hit,index=number-1))
             put(h-2,0,state.status or ('Flow arrows are authored explanations; source quotes are checked.' if state.mode=='flow' else 'Click tabs / tree / flow steps to navigate the same saved workspace.'),attr=curses.A_DIM)
             put(h-1,0,'Q close | G flow | T tree | V note | [/] files | Tab evidence | / search',attr=curses.A_REVERSE)
             screen.refresh()
@@ -392,6 +452,12 @@ def run_workspace(screen,doc,state):
                 elif content and my in graph_hits and state.mode=='flow':
                     state.jump_step(graph_hits[my]);continue
                 else:
+                    hit = next((card for card in card_hits if card['x']<=mx<card['x']+card['width']
+                                and card['y']<=my<card['y']+card['height']),None)
+                    if hit:
+                        if my==hit['copy_row']: copy_annotation(hit['index'])
+                        else: state.select_global(hit['index'])
+                        continue
                     state.focus = 'code'
                     continue
             if kind=='scroll': delta = value
@@ -431,10 +497,7 @@ def run_workspace(screen,doc,state):
                     mark = 'reviewed' if key==ord('r') else 'flagged'
                     state.marks[global_index] = 'unread' if state.marks[global_index]==mark else mark
                 elif key==ord('y') and current:
-                    try:
-                        copy_to_clipboard(annotation_copy_text(dict(file,captured_at=doc['captured_at']),view.annotation,number=global_index+1))
-                        state.status = 'Copied annotation and exact source.'
-                    except OSError as exc: state.status = str(exc)
+                    copy_annotation(global_index)
                 elif key==ord('/'):
                     query = search_prompt()
                     if query is not None:

@@ -318,7 +318,9 @@ A **code workspace** opens a repository explanation in one evidence pane:
 - **G Flow** shows labeled arrows between explanation steps. Click a step or an
   arrow target to open the exact file and cited lines.
 - **Tab / Shift+Tab** follows source annotations across files. Numbered source
-  brackets and the annotation panel use the same citation numbers.
+  brackets and rounded, color-coded annotation cards use the same citation
+  numbers. Arrows connect cards to source; each card has a clickable **COPY**
+  button. **V** opens its complete explanation and exact quote.
 
 Try the included three-file harness:
 

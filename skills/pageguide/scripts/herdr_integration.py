@@ -12,6 +12,7 @@ import subprocess
 import sys
 import textwrap
 import uuid
+from annotation_card import draw_annotation_card
 
 # The reserved .invalid hostname is a local routing marker, never a web service.
 URL_RE = re.compile(r'https://pageguide\.invalid/evidence/([0-9a-f]{32})/([1-9][0-9]{0,5})\Z')
@@ -606,27 +607,12 @@ def _view_code_terminal(doc, index):
                             # background, matching the reference callout cards. The
                             # border carries the evidence color; the title and body
                             # text keep their own color underneath.
-                            border = line_attr
-                            inner = panel_width - 2
-                            badges = '①②③④⑤⑥⑦⑧⑨'
-                            badge = badges[i] if i < len(badges) else f'({i + 1})'
-                            def bar(y, text, attr=0):
-                                put(y, panel_x, '│', border, 1)
-                                put(y, panel_x + 1, text[:inner].ljust(inner), attr, inner)
-                                put(y, panel_x + panel_width - 1, '│', border, 1)
-                            put(card_y, panel_x, '╭' + '─' * inner + '╮', border, panel_width)
-                            bar(card_y + 1, f" {badge}  {item['label'].upper()}", border)
-                            bar(card_y + 2, '')
-                            for offset, line in enumerate(note_lines, 3):
-                                bar(card_y + offset, '  ' + line, curses.A_BOLD)
-                            bottom = card_y + card_height - 1
-                            copy_row = bottom - 1
-                            put(copy_row, panel_x, '│', border, 1)
-                            copy_label = ' ✓ copied ' if copied == i else ' ⧉ copy '
-                            put(copy_row, panel_x + 1, copy_label.center(inner), border | curses.A_REVERSE, inner)
-                            put(copy_row, panel_x + panel_width - 1, '│', border, 1)
+                            card = draw_annotation_card(put,card_y,panel_x,panel_width,
+                                                        i+1,item['label'],note_lines,line_attr,
+                                                        body_attr=curses.A_BOLD,button_attr=curses.A_REVERSE,
+                                                        copied=copied==i)
+                            copy_row = card['copy_row']
                             copy_targets[copy_row] = (i, panel_x)
-                            put(bottom, panel_x, '╰' + '─' * inner + '╯', border, panel_width)
                             for card_row in range(card_y, card_y + card_height):
                                 callout_rows[card_row] = i
                 else:
