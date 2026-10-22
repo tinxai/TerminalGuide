@@ -91,6 +91,25 @@ def validate_screenshot(value):
     return data
 
 
+def validate_detail_region(doc):
+    """An evidence crop must contain the exact pixels of its declared source region."""
+    if 'detail_screenshot' not in doc and 'evidence_region' not in doc:
+        return
+    if not isinstance(doc.get('evidence_region'),dict) or 'detail_screenshot' not in doc or 'screenshot' not in doc:
+        raise ValueError('A detail crop needs a source screenshot and pixel region.')
+    region=doc['evidence_region']
+    values=[region.get(key) for key in ('x','y','width','height')]
+    if any(type(value) is not int for value in values):
+        raise ValueError('Crop coordinates must be integers.')
+    original=doc.get('original_screenshot') or doc['screenshot']
+    source=validate_screenshot(original)
+    if region.get('source_sha256')!=original['sha256']:
+        raise ValueError('Crop refers to a different source image.')
+    crop=validate_screenshot(doc['detail_screenshot'])
+    if crop!=PNGViewport(source).crop(*values):
+        raise ValueError('Crop pixels do not match the source region.')
+
+
 class KittyImage:
     """Display a materialized viewport and remove only our graphics on exit."""
     def __init__(self, screenshot, stream=None):
