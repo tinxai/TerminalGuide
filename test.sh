@@ -141,9 +141,9 @@ If no overlay appears, run:
   herdr plugin log list --plugin pageguide.evidence
 
 Agent prompts:
-  Codex:       \$pageguide explain $SOURCE with evidence citations
-  Pi:          /skill:pageguide explain $SOURCE with evidence citations
-  Claude Code: /pageguide explain $SOURCE with evidence citations
+  Codex:       \$pg explain $SOURCE with evidence citations
+  Pi:          /skill:pg explain $SOURCE with evidence citations
+  Claude Code: /pg explain $SOURCE with evidence citations
 
 PageGuide smoke test passed.
 EOF

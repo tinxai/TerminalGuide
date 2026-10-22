@@ -44,21 +44,31 @@ views, inspired by the overview and detail interactions in
 [ParallelPilot](https://arxiv.org/abs/2609.33113). It browses the citations in
 one saved snapshot; it does not monitor live agents or infer task status.
 
-- **Select evidence:** click a sidebar row or use **n/p**. The sidebar appears
-  at 100 columns or wider; in narrower panes, **c** toggles the citation list.
-- **Read the explanation:** **Tab** switches between source and the full,
+- **See code locations:** at 100 columns or wider, outlined annotation cards
+  use matching colors and routed arrows that point to exact source
+  lines. Other visible citations receive their own matching color and card.
+- **Select evidence:** click an annotation card or use **n/p**. Press **c** to
+  focus the full citation index, then use **Up/Down** to move through evidence.
+  **Right** returns focus to the source; **Left** returns to the open index.
+- **Move between evidence:** **Tab** selects the next annotation and
+  **Shift+Tab** selects the previous one. **n/p** remain available as aliases.
+- **Read the explanation:** **v** switches between source and the full,
   scrollable explanation with exact quote and snapshot metadata.
 - **Track your review:** **r** toggles reviewed, **f** toggles flagged. Counts
   update at the top. Marks last only until the pane closes and represent your
   reading progress, not a correctness verdict. The saved evidence stays unchanged.
 - **Find text:** **/** searches source; **] / [** move between matching lines.
-- **Navigate:** arrows/Page Up/Page Down scroll; **e** returns to cited source;
-  **q/Esc** closes. Mouse scrolling is available when the terminal forwards it.
+- **Navigate:** arrows move one step; **Shift+Up/Down** moves by a page in the
+  source or five entries in the citation index, while **Shift+Left/Right** moves
+  horizontally by half a pane; Page Up/Page Down scroll by a page; **e** returns
+  to cited source; **q/Esc** closes. Click **▲ UP/▼ DOWN** for reliable mouse
+  scrolling when the host does not forward the wheel. Click **COPY** on a card
+  (or press **y**) to copy its explanation and exact source lines.
 
 In Codex, use the same skill invocation:
 
 ~~~text
-$pageguide explain examples/terminal.log with evidence citations
+$pg explain examples/terminal.log with evidence citations
 ~~~
 
 When the Herdr plugin is enabled, the skill now produces inline evidence
@@ -121,12 +131,12 @@ of those URLs in Herdr; press q or Escape to close the evidence overlay.
 
 | Symptom | What to check |
 | --- | --- |
-| No citations in the assistant response | Run Codex inside Herdr with the plugin enabled, then request a fresh `$pageguide` explanation. Existing responses are not rewritten. |
+| No citations in the assistant response | Run Codex inside Herdr with the plugin enabled, then request a fresh `$pg` explanation. Existing responses are not rewritten. |
 | `herdr` command unavailable | The native overlay requires Herdr 0.9.3+. A skill installation cannot add the overlay to other terminal apps. |
 | Plugin absent | Run `sh install.sh --herdr`; plain `sh install.sh` installs only the skill and CLI. |
 | Clicking opens a browser or fails | Use Ctrl-click inside Herdr and check that the plugin is enabled. `.invalid` URLs are local plugin links, not websites. |
 | Snapshot missing | Generate a new citation locally. Links from a friend's chat point to files on their machine. Herdr and the helper need the same user and snapshot storage. |
-| `$pageguide` unavailable or old behavior | Restart Codex after installing; check for an older PageGuide copy in a custom skill directory. |
+| `$pg` unavailable or old behavior | Restart Codex after installing; check for an older PageGuide copy in a custom skill directory. |
 
 If a freshly generated link still fails, include your Herdr version, operating
 system, `herdr plugin list` output, and the error text in a bug report. You can
@@ -229,17 +239,19 @@ sh install.sh --skill-dir "$HOME/.codex/skills/pageguide" --bin-dir "$HOME/bin"
 
 The default uses the user skill location documented in
 [Codex skill discovery](https://developers.openai.com/codex/skills/).
-In Codex, select PageGuide through /skills or type $pageguide.
+In Codex, select PageGuide through /skills or type $pg.
 If it does not appear, restart Codex.
+
+The agent skill is named `pg`; the shell command remains `pageguide`.
 
 ## Use it in Codex
 
 ~~~text
-$pageguide find why the command failed in ./build.log
+$pg find why the command failed in ./build.log
 
-$pageguide explain the jargon in your last answer, with examples
+$pg explain the jargon in your last answer, with examples
 
-$pageguide walk me through ./src/agent.ts with numbered callouts
+$pg walk me through ./src/agent.ts with numbered callouts
 ~~~
 
 Codex reads the source, writes contextual annotations, validates the quoted
@@ -482,7 +494,7 @@ pageguide explain backoff --source examples/terminal.log
 
 The CLI uses a bundled glossary, labels definitions as general, and reports
 unknown terms rather than inventing a definition. For nuanced, domain-specific,
-or contextual meanings, ask $pageguide in Codex. It can write jargon callouts
+or contextual meanings, ask $pg in Codex. It can write jargon callouts
 next to the exact source phrase.
 
 ## Write your own annotations

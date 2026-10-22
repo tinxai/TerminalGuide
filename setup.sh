@@ -175,9 +175,9 @@ For this terminal, run:
   export PATH="$BIN_DIR:\$PATH"
 
 Then restart the agent and use:
-  Codex:      \$pageguide walk me through path/to/file
-  Pi:         /skill:pageguide walk me through path/to/file
-  Claude Code: /pageguide walk me through path/to/file
+  Codex:      \$pg walk me through path/to/file
+  Pi:         /skill:pg walk me through path/to/file
+  Claude Code: /pg walk me through path/to/file
 EOF
 
 if [ "$INSTALL_HERDR" -eq 1 ]; then

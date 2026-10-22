@@ -127,10 +127,14 @@ class HerdrTests(unittest.TestCase):
             def getch(self): return next(self.keys)
         before = json.dumps(doc, sort_keys=True)
         for width in (60, 120):
-            keys = [ord('r'), ord('f'), 9, curses.KEY_NPAGE, ord('n'), ord('c'), ord('e'), ord('q')]
+            keys = [ord('r'), ord('f'), ord('v'), curses.KEY_NPAGE, ord('n'), ord('c'), ord('e'), ord('q')]
             screen = Screen(width, keys)
             with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False):
                 integration.view_terminal(doc, 0)
+            if width == 120:
+                self.assertIn('ANNOTATIONS', screen.frames[0])
+                self.assertIn('①  EVIDENCE', screen.frames[0])
+                self.assertIn('◀', screen.frames[0])
             self.assertIn('Reviewed 1', screen.frames[1])
             self.assertIn('Flagged 1', screen.frames[2])
             self.assertIn('[Explanation]', screen.frames[3])
@@ -140,6 +144,85 @@ class HerdrTests(unittest.TestCase):
             self.assertIn('original evidence', screen.frames[7])
         self.assertEqual(json.dumps(doc, sort_keys=True), before)
 
+    def test_clipboard_text_uses_exact_saved_evidence(self):
+        doc, _ = integration.load_snapshot(self.url)
+        copied = integration.annotation_copy_text(doc, 0)
+        self.assertIn('[1] Evidence', copied)
+        self.assertIn('Explanation', copied)
+        self.assertIn('original evidence', copied)
+        self.assertNotIn('before', copied)
+
+    def test_mouse_wheel_supports_macos_button_five_bits(self):
+        class MacCurses:
+            BUTTON4_PRESSED = 1 << 19
+            BUTTON4_CLICKED = 1 << 20
+            REPORT_MOUSE_POSITION = 1 << 27
+        self.assertEqual(integration.mouse_wheel_delta(1 << 19, MacCurses), -3)
+        self.assertEqual(integration.mouse_wheel_delta(1 << 24, MacCurses), 3)
+        self.assertEqual(integration.mouse_wheel_delta(1 << 25, MacCurses), 3)
+        self.assertEqual(integration.mouse_wheel_delta(1 << 26, MacCurses), 3)
+        self.assertEqual(integration.mouse_wheel_delta(0, MacCurses), 0)
+        # Real tmux wheel-down: BUTTON5_PRESSED or'd with REPORT_MOUSE_POSITION.
+        self.assertEqual(integration.mouse_wheel_delta(0x0a000000, MacCurses), 3)
+        # A bare position report (no button) must not scroll.
+        self.assertEqual(integration.mouse_wheel_delta(1 << 27, MacCurses), 0)
+        # A wheel-up report that also carries the position bit still scrolls up.
+        self.assertEqual(integration.mouse_wheel_delta((1 << 19) | (1 << 27), MacCurses), -3)
+
+    def test_citation_index_arrows_select_evidence_and_return_to_source(self):
+        import curses
+        doc, _ = integration.load_snapshot(self.url)
+        doc['annotations'].append(dict(doc['annotations'][0], label='Second citation'))
+        class Screen:
+            def __init__(self): self.frames, self.frame = [], []
+            def keypad(self, value): pass
+            def getmaxyx(self): return (24, 120)
+            def erase(self): self.frame = []
+            def addnstr(self, y, x, text, width, attr): self.frame.append(text[:width])
+            def refresh(self): self.frames.append('\n'.join(self.frame))
+            def getch(self): return self.keys.pop(0)
+        screen = Screen()
+        screen.keys = [ord('c'), curses.KEY_DOWN, curses.KEY_UP, curses.KEY_RIGHT, ord('q')]
+        with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False):
+            integration.view_terminal(doc, 0)
+        self.assertIn('[CITATIONS]', screen.frames[1])
+        self.assertIn('[2/2] Second citation', screen.frames[2])
+        self.assertIn('[1/2] Evidence', screen.frames[3])
+        self.assertIn('◀ focus', screen.frames[4])
+
+    def test_tab_and_shift_tab_move_between_evidence(self):
+        import curses
+        doc, _ = integration.load_snapshot(self.url)
+        doc['annotations'].append(dict(doc['annotations'][0], label='Second citation'))
+        from unittest.mock import MagicMock
+        screen = MagicMock()
+        screen.getmaxyx.return_value = (24, 120)
+        screen.getch.side_effect = [9, curses.KEY_BTAB, ord('q')]
+        with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False):
+            integration.view_terminal(doc, 0)
+        headings = [call.args[2] for call in screen.addnstr.call_args_list if call.args[0] == 0]
+        self.assertTrue(any('[2/2] Second citation' in heading for heading in headings))
+        self.assertEqual(headings[-1].split('] ', 1)[-1], 'Evidence')
+
+    def test_shift_arrows_move_farther(self):
+        import curses
+        doc, _ = integration.load_snapshot(self.url)
+        doc['annotations'] = [dict(doc['annotations'][0], label=f'Citation {i}') for i in range(1, 11)]
+        class Screen:
+            def __init__(self): self.frames, self.frame = [], []
+            def keypad(self, value): pass
+            def getmaxyx(self): return (24, 120)
+            def erase(self): self.frame = []
+            def addnstr(self, y, x, text, width, attr): self.frame.append(text[:width])
+            def refresh(self): self.frames.append('\n'.join(self.frame))
+            def getch(self): return self.keys.pop(0)
+        screen = Screen()
+        screen.keys = [ord('c'), curses.KEY_SF, curses.KEY_SR, ord('q')]
+        with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False):
+            integration.view_terminal(doc, 0)
+        self.assertIn('[6/10] Citation 6', screen.frames[2])
+        self.assertIn('[1/10] Citation 1', screen.frames[3])
+
     def test_dashboard_mouse_selects_citation(self):
         import curses
         doc, _ = integration.load_snapshot(self.url)
@@ -148,9 +231,82 @@ class HerdrTests(unittest.TestCase):
         screen = MagicMock()
         screen.getmaxyx.return_value = (24, 120)
         screen.getch.side_effect = [curses.KEY_MOUSE, ord('q')]
-        with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False), patch.object(curses, 'getmouse', return_value=(0, 2, 6, 0, curses.BUTTON1_CLICKED)):
+        with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False), patch.object(curses, 'getmouse', return_value=(0, 82, 15, 0, curses.BUTTON1_CLICKED)):
             integration.view_terminal(doc, 0)
         self.assertTrue(any('[2/2] Second citation' in call.args[2] for call in screen.addnstr.call_args_list))
+
+    def test_clickable_scroll_buttons_move_both_directions(self):
+        import curses
+        doc, _ = integration.load_snapshot(self.url)
+        class Screen:
+            def __init__(self): self.frames, self.frame = [], []
+            def keypad(self, value): pass
+            def getmaxyx(self): return (24, 120)
+            def erase(self): self.frame = []
+            def addnstr(self, y, x, text, width, attr): self.frame.append(text[:width])
+            def refresh(self): self.frames.append('\n'.join(self.frame))
+            def getch(self): return self.keys.pop(0)
+        screen = Screen()
+        screen.keys = [curses.KEY_MOUSE, curses.KEY_MOUSE, ord('q')]
+        events = [(0, 10, 23, 0, curses.BUTTON1_CLICKED),
+                  (0, 2, 23, 0, curses.BUTTON1_CLICKED)]
+        with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False), patch.object(curses, 'getmouse', side_effect=events):
+            integration.view_terminal(doc, 0)
+        self.assertNotIn('original evidence', screen.frames[1])
+        self.assertIn('original evidence', screen.frames[2])
+
+    def test_annotation_copy_button_uses_system_clipboard(self):
+        import curses
+        doc, _ = integration.load_snapshot(self.url)
+        from unittest.mock import MagicMock
+        screen = MagicMock()
+        screen.getmaxyx.return_value = (24, 120)
+        screen.getch.side_effect = [curses.KEY_MOUSE, ord('q')]
+        with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False), patch.object(curses, 'getmouse', return_value=(0, 90, 12, 0, curses.BUTTON1_CLICKED)), patch.object(integration, 'copy_to_clipboard') as copied:
+            integration.view_terminal(doc, 0)
+        copied.assert_called_once()
+        self.assertIn('original evidence', copied.call_args.args[0])
+
+    def test_sgr_mouse_copy_button_is_not_a_source_drag(self):
+        import curses
+        from unittest.mock import MagicMock
+        doc, _ = integration.load_snapshot(self.url)
+        screen = MagicMock()
+        screen.getmaxyx.return_value = (24, 120)
+        screen.getch.side_effect = list(map(ord, '\x1b[<0;91;13M\x1b[<0;91;13mq'))
+        with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False), patch.object(integration, 'copy_to_clipboard') as copied:
+            integration.view_terminal(doc, 0)
+        copied.assert_called_once()
+        self.assertIn('original evidence', copied.call_args.args[0])
+
+    def test_paste_split_across_reads_does_not_execute_commands(self):
+        import curses
+        from unittest.mock import MagicMock
+        doc, _ = integration.load_snapshot(self.url)
+        screen = MagicMock()
+        screen.getmaxyx.return_value = (24, 120)
+        # A network packet boundary interrupts the paste. q and / are pasted
+        # text, then the actual r command marks reviewed after paste ends.
+        screen.getch.side_effect = (list(map(ord, '\x1b[200~x')) + [-1]
+                                   + list(map(ord, 'q/\x1b[201~rq')))
+        with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False):
+            integration.view_terminal(doc, 0)
+        self.assertTrue(any('Reviewed 1' in call.args[2] for call in screen.addnstr.call_args_list))
+        screen.get_wch.assert_not_called()
+
+    def test_annotation_card_wraps_the_complete_note(self):
+        import curses
+        doc, _ = integration.load_snapshot(self.url)
+        doc['annotations'][0]['note'] = 'First complete sentence. Second complete sentence. FINAL_UNTRUNCATED_TEXT'
+        from unittest.mock import MagicMock
+        screen = MagicMock()
+        screen.getmaxyx.return_value = (24, 120)
+        screen.getch.return_value = ord('q')
+        with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False):
+            integration.view_terminal(doc, 0)
+        rendered = '\n'.join(call.args[2] for call in screen.addnstr.call_args_list)
+        self.assertIn('FINAL_UNTRUNCATED_TEXT', rendered)
+        self.assertNotIn('…', rendered)
 
     @unittest.skipUnless(os.name == 'posix', 'Requires a Unix pseudoterminal')
     def test_terminal_overlay_draws_and_closes(self):
