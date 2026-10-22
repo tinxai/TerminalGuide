@@ -504,6 +504,12 @@ PageGuide can browse rendered websites, search their text, and execute browser
 actions while saving evidence. Codex chooses actions from your request; Playwright
 runs them. The CLI itself does not contain an LLM or autonomously invent a plan.
 
+For the separate **native WebMCP experiment on Scratch**, see
+[the Scratch test and setup instructions](examples/webmcp/README.md). It probes
+site-provided tools first and offers an explicit temporary local adapter demo
+with before/after screenshot citations. It uses a newer, separate browser
+environment; the adapter is not native Scratch support.
+
 Install the optional browser dependency in an isolated environment:
 
 ~~~sh
