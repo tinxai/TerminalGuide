@@ -9,6 +9,7 @@ BIN_DIR=${PAGEGUIDE_BIN_DIR:-"$HOME/.local/bin"}
 INSTALL_CLAUDE=1
 INSTALL_HERDR=1
 UPDATE_SHELL=1
+CONFIGURE_PI=1
 HERDR_RESTART_REQUIRED=0
 SMOKE_DIR=
 cleanup() {
@@ -28,12 +29,14 @@ Options:
   --no-claude      Do not install the Claude Code skill copy
   --no-herdr       Do not register the Herdr evidence plugin
   --no-shell-path  Do not add ~/.local/bin to the shell startup file
+  --no-pi-config   Do not configure Pi link compatibility
   -h, --help       Show this help
 
 Environment overrides:
   PAGEGUIDE_SKILL_DIR         Shared Codex/Pi skill directory
   PAGEGUIDE_CLAUDE_SKILL_DIR Claude Code skill directory
   PAGEGUIDE_BIN_DIR           CLI directory
+  PAGEGUIDE_PI_SETTINGS       Pi settings.json path
 EOF
 }
 
@@ -42,6 +45,7 @@ while [ "$#" -gt 0 ]; do
         --no-claude) INSTALL_CLAUDE=0 ;;
         --no-herdr) INSTALL_HERDR=0 ;;
         --no-shell-path) UPDATE_SHELL=0 ;;
+        --no-pi-config) CONFIGURE_PI=0 ;;
         -h|--help) usage; exit 0 ;;
         *) echo "setup.sh: unknown option: $1" >&2; usage >&2; exit 2 ;;
     esac
@@ -55,7 +59,7 @@ command -v python3 >/dev/null 2>&1 || {
 python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else "Python 3.9+ is required.")'
 
 # Claude Code uses its own skill directory. Install it first, then install the
-# shared copy last so the pageguide launcher points at the canonical shared copy.
+# shared copy last so the pg launchers point at the canonical shared copy.
 if [ "$INSTALL_CLAUDE" -eq 1 ] && command -v claude >/dev/null 2>&1; then
     python3 "$SCRIPT_DIR/install.py" \
         --skill-dir "$CLAUDE_SKILL_DIR" \
@@ -64,6 +68,52 @@ fi
 python3 "$SCRIPT_DIR/install.py" \
     --skill-dir "$AGENT_SKILL_DIR" \
     --bin-dir "$BIN_DIR"
+
+# Pi's fullscreen TUI captures mouse events before Herdr can process OSC 8 link
+# activation. Use regular mode and force hyperlink rendering so Ctrl-clicking a
+# PageGuide citation reaches Herdr just as it does from OpenCode. Preserve every
+# unrelated Pi setting and write atomically. A user can opt out when they prefer
+# fullscreen mode and its terminal-specific modified-click workaround.
+if [ "$CONFIGURE_PI" -eq 1 ] && { command -v pi >/dev/null 2>&1 || [ -d "$HOME/.pi/agent" ]; }; then
+    PI_SETTINGS=${PAGEGUIDE_PI_SETTINGS:-"$HOME/.pi/agent/settings.json"}
+    python3 - "$PI_SETTINGS" <<'PY'
+from pathlib import Path
+import json
+import os
+import sys
+import tempfile
+
+path = Path(sys.argv[1]).expanduser()
+try:
+    settings = json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
+except json.JSONDecodeError as exc:
+    raise SystemExit(f'setup.sh: invalid Pi settings JSON in {path}: {exc}')
+if not isinstance(settings, dict):
+    raise SystemExit(f'setup.sh: Pi settings must be a JSON object: {path}')
+terminal = settings.get('terminal')
+if terminal is None:
+    terminal = {}
+elif not isinstance(terminal, dict):
+    raise SystemExit(f'setup.sh: Pi terminal settings must be a JSON object: {path}')
+changed = settings.get('tuiMode') != 'regular' or terminal.get('hyperlinks') is not True
+settings['tuiMode'] = 'regular'
+terminal['hyperlinks'] = True
+settings['terminal'] = terminal
+# Remove an obsolete dotted key written by earlier PageGuide setup versions.
+settings.pop('terminal.hyperlinks', None)
+path.parent.mkdir(parents=True, exist_ok=True)
+fd, temporary = tempfile.mkstemp(prefix='.pageguide-pi-', dir=path.parent)
+try:
+    with os.fdopen(fd, 'w', encoding='utf-8') as stream:
+        json.dump(settings, stream, indent=2, ensure_ascii=False)
+        stream.write('\n')
+    os.replace(temporary, path)
+finally:
+    if os.path.exists(temporary):
+        os.unlink(temporary)
+print(('Updated' if changed else 'Verified') + f' Pi Ctrl-click settings: {path}')
+PY
+fi
 
 # Persist the default CLI directory for future interactive shells. This cannot
 # alter the parent shell running this script, so print an export below as well.
@@ -148,11 +198,11 @@ fi
 
 # Smoke-test the launcher, renderer, snapshot writer, URL parser, hash/range
 # validation, and plain evidence reader without leaving a test snapshot behind.
-"$BIN_DIR/pageguide" --version
-"$BIN_DIR/pageguide" guide "$SCRIPT_DIR/examples/terminal.log" \
+"$BIN_DIR/pg" --version
+"$BIN_DIR/pg" guide "$SCRIPT_DIR/examples/terminal.log" \
     --annotations "$SCRIPT_DIR/examples/annotations.json" >/dev/null
 SMOKE_DIR=$(mktemp -d)
-XDG_STATE_HOME="$SMOKE_DIR/state" "$BIN_DIR/pageguide" cite \
+XDG_STATE_HOME="$SMOKE_DIR/state" "$BIN_DIR/pg" cite \
     "$SCRIPT_DIR/examples/terminal.log" \
     --annotations "$SCRIPT_DIR/examples/annotations.json" --json > "$SMOKE_DIR/citations.json"
 SMOKE_URL=$(python3 - "$SMOKE_DIR/citations.json" <<'PY'
@@ -184,7 +234,8 @@ if [ "$INSTALL_HERDR" -eq 1 ]; then
     cat <<'EOF'
 
 Herdr evidence overlays are enabled. Run the agent inside Herdr, then hold Ctrl
-and click a generated PageGuide citation (including on macOS).
+and click a generated PageGuide citation (including on macOS). Pi must be fully
+restarted after setup so its regular TUI and hyperlink settings take effect.
 
 Verify with:
   herdr plugin list

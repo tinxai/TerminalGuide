@@ -85,6 +85,29 @@ class HerdrTests(unittest.TestCase):
                 integration.open_overlay(self.url, 'w2:pR')
             run.assert_not_called()
 
+    def test_pi_stale_pane_id_falls_back_to_live_focused_pane_in_same_tab(self):
+        stale = subprocess.CompletedProcess([], 0, json.dumps({'result': {'pane': {
+            'focused': False, 'workspace_id': 'w1', 'tab_id': 't1'}}}), '')
+        live = subprocess.CompletedProcess([], 0, json.dumps({'result': {'pane': {
+            'focused': True, 'workspace_id': 'w1', 'tab_id': 't1', 'pane_id': 'new-pi'}}}), '')
+        opened = subprocess.CompletedProcess([], 0, '{"result":{"type":"plugin_pane_opened"}}', '')
+        context = {'clicked_url': self.url, 'focused_pane_id': 'old-pi'}
+        with patch.object(integration.subprocess, 'run', side_effect=[stale, live, opened]) as run:
+            integration.open_overlay(self.url, target_pane='old-pi', context=context)
+        self.assertEqual(run.call_args_list[1].args[0], ['herdr', 'pane', 'current', '--current'])
+        self.assertIn('plugin', run.call_args_list[2].args[0])
+
+    def test_stale_pane_fallback_rejects_another_tab(self):
+        stale = subprocess.CompletedProcess([], 0, json.dumps({'result': {'pane': {
+            'focused': False, 'workspace_id': 'w1', 'tab_id': 't1'}}}), '')
+        unrelated = subprocess.CompletedProcess([], 0, json.dumps({'result': {'pane': {
+            'focused': True, 'workspace_id': 'w1', 'tab_id': 'other'}}}), '')
+        with patch.object(integration.subprocess, 'run', side_effect=[stale, unrelated]) as run:
+            with self.assertRaisesRegex(ValueError, 'Focus'):
+                integration.open_overlay(self.url, target_pane='old-pi',
+                                         context={'clicked_url': self.url})
+        self.assertEqual(run.call_count, 2)
+
     def test_handle_passes_clicked_url_and_context(self):
         context = {'clicked_url': self.url, 'focused_pane_id': 'w2:old'}
         env = {'HERDR_PLUGIN_CONTEXT_JSON': json.dumps(context), 'HERDR_PANE_ID': 'w2:pR'}
@@ -165,6 +188,26 @@ class HerdrTests(unittest.TestCase):
             self.assertIn('original evidence', screen.frames[7])
         self.assertEqual(json.dumps(doc, sort_keys=True), before)
 
+    def test_annotation_source_location_uses_local_multifile_line(self):
+        first = Path(self.temp.name) / 'first.py'
+        second = Path(self.temp.name) / 'second.py'
+        first.write_text('one\ntwo\n', encoding='utf-8')
+        second.write_text('alpha\nbeta\n', encoding='utf-8')
+        notes = Path(self.temp.name) / 'second-notes.json'
+        notes.write_text(json.dumps([dict(start_line=2, label='Beta', note='Second line', quote='beta')]))
+        doc = pg.combine_sources([(str(first), None), (str(second), str(notes))])
+        self.assertEqual(integration.annotation_source_location(doc, 0), (str(second), 2))
+
+    def test_open_annotation_in_ide_uses_configured_command_without_shell(self):
+        doc, _ = integration.load_snapshot(self.url)
+        with patch.dict(os.environ, {'PAGEGUIDE_IDE': 'my-ide --line {line} {file}'}), \
+                patch.object(integration.subprocess, 'Popen') as opened:
+            path, line = integration.open_annotation_in_ide(doc, 0)
+        self.assertEqual((path, line), (self.source.resolve(), 2))
+        command = opened.call_args.args[0]
+        self.assertEqual(command, ['my-ide', '--line', '2', str(self.source.resolve())])
+        self.assertNotIn('shell', opened.call_args.kwargs)
+
     def test_clipboard_text_uses_exact_saved_evidence(self):
         doc, _ = integration.load_snapshot(self.url)
         copied = integration.annotation_copy_text(doc, 0)
@@ -211,6 +254,30 @@ class HerdrTests(unittest.TestCase):
         self.assertIn('[2/2] Second citation', screen.frames[2])
         self.assertIn('[1/2] Evidence', screen.frames[3])
         self.assertIn('◀ focus', screen.frames[4])
+
+    def test_enter_opens_selected_citation_in_ide(self):
+        import curses
+        doc, _ = integration.load_snapshot(self.url)
+        doc['annotations'].append(dict(doc['annotations'][0], label='Second citation'))
+        class Screen:
+            def __init__(self):
+                self.frames, self.frame = [], []
+                self.keys = [ord('c'), curses.KEY_DOWN, ord('\n'), ord('q')]
+            def keypad(self, value): pass
+            def getmaxyx(self): return (24, 120)
+            def erase(self): self.frame = []
+            def addnstr(self, y, x, text, width, attr): self.frame.append(text[:width])
+            def refresh(self): self.frames.append('\n'.join(self.frame))
+            def getch(self): return self.keys.pop(0)
+        screen = Screen()
+        with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), \
+                patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), \
+                patch.object(curses, 'has_colors', return_value=False), \
+                patch.object(integration, 'open_annotation_in_ide', return_value=(self.source, 2)) as opened:
+            integration.view_terminal(doc, 0)
+        opened.assert_called_once_with(doc, 1)
+        self.assertIn('Enter: open selected evidence in IDE', screen.frames[1])
+        self.assertIn('Opened source.txt:2 in IDE', screen.frames[3])
 
     def test_citation_index_footer_arrows_are_clickable(self):
         import curses

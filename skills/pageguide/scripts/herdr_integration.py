@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import shlex
 import subprocess
 import sys
 import textwrap
@@ -140,7 +141,20 @@ def open_overlay(url, target_pane=None, context=None):
         raise ValueError(state.stderr.strip() or 'Cannot locate the citation pane.')
     pane = json.loads(state.stdout).get('result', {}).get('pane', {})
     if not pane.get('focused'):
-        raise ValueError('Focus the citation pane first; Herdr overlays open over the active pane.')
+        # Pi can retain an obsolete pane id after its pane is recreated. For a
+        # real Herdr link click only, resolve the live focused pane and accept it
+        # when it is in the same tab/workspace as the click-origin pane. This
+        # avoids OpenCode-only behavior without focusing an unrelated pane.
+        trusted_click = context.get('clicked_url') == url
+        current = subprocess.run([herdr, 'pane', 'current', '--current'],
+                                 capture_output=True, text=True) if trusted_click else None
+        live = (json.loads(current.stdout).get('result', {}).get('pane', {})
+                if current is not None and current.returncode == 0 else {})
+        same_surface = (live.get('workspace_id') == pane.get('workspace_id')
+                        and live.get('tab_id') == pane.get('tab_id'))
+        if not live.get('focused') or not same_surface:
+            raise ValueError('Focus the citation pane first; Herdr overlays open over the active pane.')
+        pane = live
     # Herdr rejects explicit target/workspace parameters for overlays. Verify
     # the intended active pane above, then use the host's overlay placement.
     command = [herdr, 'plugin', 'pane', 'open',
@@ -182,6 +196,60 @@ def plain_excerpt(doc, index):
         result += [f"Screenshot: {image['width']}x{image['height']} PNG (embedded, SHA256 {image['sha256'][:12]})",
                    'Open this citation in Herdr to see the screenshot and text together.']
     return '\n'.join(result)
+
+
+def annotation_source_location(doc, index):
+    """Return the original file path and local line for an annotation."""
+    item = doc['annotations'][index]
+    line_map, files = doc.get('line_map'), doc.get('files') or []
+    if line_map and files:
+        file_index, local_line = line_map[item['start_line'] - 1]
+        return files[file_index]['path'], local_line
+    return doc['path'], item['start_line']
+
+
+def open_annotation_in_ide(doc, index):
+    """Open an annotation's original file in a graphical editor."""
+    path, line = annotation_source_location(doc, index)
+    source = Path(path).expanduser().resolve()
+    if not source.is_file():
+        raise OSError(f'Source file is unavailable: {source}')
+    location = f'{source}:{line}'
+    configured = os.environ.get('PAGEGUIDE_IDE')
+    if configured:
+        parts = shlex.split(configured)
+        if not parts:
+            raise OSError('PAGEGUIDE_IDE is empty.')
+        has_placeholder = any('{file}' in part or '{line}' in part or '{location}' in part
+                              for part in parts)
+        command = [part.replace('{file}', str(source)).replace('{line}', str(line))
+                   .replace('{location}', location) for part in parts]
+        if not has_placeholder:
+            command.append(location)
+    else:
+        command = None
+        for editor in ('code', 'cursor', 'codium'):
+            executable = shutil.which(editor)
+            if executable:
+                command = [executable, '--goto', location]
+                break
+        if command is None and sys.platform == 'darwin':
+            bundled_editors = (
+                '/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code',
+                '/Applications/Cursor.app/Contents/Resources/app/bin/cursor',
+            )
+            executable = next((item for item in bundled_editors if Path(item).is_file()), None)
+            if executable:
+                command = [executable, '--goto', location]
+        if command is None:
+            opener = shutil.which('xdg-open') or shutil.which('open')
+            if opener:
+                command = [opener, str(source)]
+        if command is None:
+            raise OSError('No supported IDE found. Set PAGEGUIDE_IDE, for example: code --goto {location}')
+    subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, start_new_session=True)
+    return source, line
 
 
 def annotation_copy_text(doc, index):
@@ -571,7 +639,8 @@ def _view_code_terminal(doc, index):
                 label = '✓ ' + message
                 hint = '?  shortcuts'
             else:
-                label = 'Ctrl+/ to search'
+                label = ('Enter: open selected evidence in IDE' if evidence_index
+                         else 'Ctrl+/ to search')
                 hint = '[ ↑ ] [ ↓ ] evidence  │  ? shortcuts' if evidence_index else '?  shortcuts'
             hint_x = max(8, ww - len(hint) - 4)
             put(input_row, 6, label, 0 if (active and value) or message or query else curses.A_DIM,
@@ -1119,7 +1188,13 @@ def _view_code_terminal(doc, index):
             elif key == ord('q'): return
             elif key == ord('?'): show_help()
             elif key in ('\n', '\r', 10, 13, curses.KEY_ENTER):
-                if search_active and query:
+                if show_list and focus == 'citations':
+                    try:
+                        opened_path, opened_line = open_annotation_in_ide(doc, index)
+                        status = f'Opened {opened_path.name}:{opened_line} in IDE'
+                    except OSError as exc:
+                        status = str(exc)
+                elif search_active and query:
                     goto_match(True)
             elif key == getattr(curses, 'KEY_COMMAND_ENTER', -1):
                 if search_active and query:

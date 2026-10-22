@@ -36,14 +36,21 @@ Several separate issues appeared during setup and diagnosis:
    pageguide: Focus the citation pane first; Herdr overlays open over the active pane.
    ```
 
-   The action used `focused_pane_id`, which could refer to the pane focused
-   before Herdr processed the modified click. The handler now prefers the fresh
-   `HERDR_PANE_ID` supplied to the link action—the pane that originated the
-   click—and still verifies that pane before opening an overlay.
+   Pi can retain an obsolete inherited pane ID after Herdr recreates its pane.
+   The handler now prefers live click metadata and, for an authenticated link
+   event, resolves Herdr's current focused pane only when it belongs to the same
+   tab and workspace. It does not focus or select an unrelated pane.
 5. **The Herdr client had updated while the running server had not.**
    `herdr status` showed client 0.9.5 and server 0.9.3. Compatible versions can
    remain connected, but restarting is required to run the new server binary.
-6. **`CITATION_URL` was interpreted literally.**
+6. **Pi fullscreen mode intercepted the click before Herdr saw it.**
+   In this case the plugin log showed no new entry at all. Complete setup now
+   configures Pi with `"tuiMode": "regular"` and nested terminal settings
+   (`"terminal": {"hyperlinks": true}`), preserving all unrelated settings.
+   Fully restart Pi after setup. Use
+   `./setup.sh --no-pi-config` if you prefer fullscreen mode and its
+   terminal-specific modified-click behavior.
+7. **`CITATION_URL` was interpreted literally.**
    It is a placeholder in documentation, not a valid citation. It must be
    replaced with the complete generated `https://pageguide.invalid/...` URL.
 
@@ -67,6 +74,7 @@ The setup script now:
 - links the plugin without the incompatible `--enabled` flag;
 - verifies that `pageguide.evidence` is present and enabled;
 - ensures an explicitly disabled `ui.mouse_capture` setting is enabled;
+- configures Pi regular TUI mode and OSC 8 hyperlinks for reliable Ctrl-clicks;
 - detects a client/server Herdr version mismatch without killing active panes;
 - renders the example annotations; and
 - creates, loads, validates, and removes a temporary evidence snapshot.
@@ -137,6 +145,8 @@ Inside Herdr:
    separately.
 
 Herdr link handlers require `ui.mouse_capture = true`, which is the default.
+Pi must run in regular TUI mode for a plain Ctrl-click to reach Herdr; rerun
+`./setup.sh` and fully restart Pi if its plugin log gets no new entry.
 
 ### 5. Inspect click handling
 
