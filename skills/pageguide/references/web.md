@@ -73,7 +73,7 @@ LLM planner. Codex supplies reasoning and adapts using session mode.
 
 ## Screenshot callouts
 
-FIND and text assertions add a purple label, an arrow, and an outline pointing
+FIND and text assertions add a colored label, an arrow, and an outline pointing
 to the actual matching webpage element. Before GUIDE interactions, the same
 annotation points to the control the agent will use. These are visual aids,
 not additional source evidence. Webpage text is captured before adding them.
@@ -91,6 +91,17 @@ pane to compare the annotated image with the original unmarked screenshot.
 Both are embedded in the citation. The SVG overlay is removed after capture,
 including on screenshot failure. This annotates webpage content only, not
 browser chrome, other windows, or the desktop.
+
+Callout colors rotate across captured steps. Set a specific style when it helps
+the explanation: FIND accepts `--color blue --shape bend --style arrow --size M
+--corners round`. Colors accept auto, named red/orange/yellow/green/teal/blue/
+purple/pink/black/white, or a six-digit hex color. Shapes are bend, straight and
+zigzag; styles are arrow, ring and box; sizes are S/M/L; corners are round/sharp.
+GUIDE/session steps accept the equivalent `callout_style` object, for example
+`{"color":"green","shape":"straight","style":"box","corners":"sharp"}`.
+Choose colors to distinguish steps or match the meaning of an annotation; use
+labels as well, since color alone does not convey the finding. Earlier citations
+retain their original pixels and need recapturing for a new appearance.
 
 ## Evidence and scope
 

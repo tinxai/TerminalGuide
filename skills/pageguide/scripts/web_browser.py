@@ -38,7 +38,10 @@ class Browser:
         self.output.mkdir(parents=True, exist_ok=False, mode=0o700)
         self.events = []
 
-    def capture(self, label, query=None, target=None, callout=None):
+    def capture(self, label, query=None, target=None, callout=None, callout_style=None):
+        from web_callout import normalize_style
+        appearance=normalize_style(callout_style,index=len(self.events))
+        options={key:appearance[key] for key in ('color','shape','style','size','corners')}
         page = self.page
         title, url = pg.clean(page.title()), pg.clean(page.url)
         source = pg.clean(page.locator('body').inner_text())
@@ -71,7 +74,7 @@ class Browser:
                 from web_callout import capture_callout
                 try:
                     callout_capture = capture_callout(page, screenshot, highlighted,
-                                                      callout or query or label)
+                                                      callout or query or label, options)
                 except Exception as exc:
                     annotation_error = pg.clean(str(exc))[:500]
             if callout_capture is None:
@@ -114,6 +117,8 @@ class Browser:
     def execute(self, step):
         from playwright.sync_api import expect
         if not isinstance(step, dict): raise ValueError('Each step must be an object.')
+        from web_callout import normalize_style
+        normalize_style(step.get('callout_style'))  # Reject invalid options before any action.
         action = step.get('action')
         if action not in ('open', 'inspect', 'find', 'click', 'fill', 'press', 'select', 'check', 'assert_text', 'assert_url'):
             raise ValueError('Unknown browser action: ' + str(action))
@@ -129,7 +134,7 @@ class Browser:
             target.scroll_into_view_if_needed()
             target_name = next((step['target'][key] for key in ('name', 'label', 'text', 'css', 'role') if step['target'].get(key)), 'target')
             caption = step.get('callout') or step.get('label') or action.title() + ': ' + target_name
-            self.capture('Before ' + label, target=target, callout=caption)
+            self.capture('Before ' + label, target=target, callout=caption,callout_style=step.get('callout_style'))
             if action == 'click':
                 target.click()
                 # Follow a newly opened tab when the click created one.
@@ -151,7 +156,7 @@ class Browser:
             raise ValueError('find requires a nonempty query.')
         capture_target = locator(page, step['target']) if action in ('inspect', 'find', 'assert_text') and step.get('target') else None
         result = self.capture(label, step.get('query') if action == 'find' else step.get('text') if action == 'assert_text' else None,
-                              target=capture_target, callout=step.get('callout'))
+                              target=capture_target, callout=step.get('callout'),callout_style=step.get('callout_style'))
         result['action'] = action
         result['assertion_passed'] = action in ('assert_text', 'assert_url')
         self.save_manifest()
@@ -173,6 +178,11 @@ def main(argv=None):
         if name == 'find':
             p.add_argument('query')
             p.add_argument('--callout', help='Short screenshot label beside the matching element')
+            p.add_argument('--color',default='auto',help='auto, red, orange, yellow, green, teal, blue, purple, pink, black, white, or #RRGGBB')
+            p.add_argument('--shape',choices=('bend','straight','zigzag'),default='bend')
+            p.add_argument('--style',choices=('arrow','ring','box'),default='arrow')
+            p.add_argument('--size',choices=('S','M','L'),default='M')
+            p.add_argument('--corners',choices=('round','sharp'),default='round')
         if name == 'guide': p.add_argument('--steps', required=True)
         p.add_argument('-o', '--output', required=True, help='New artifact directory; never overwrite an old run')
         p.add_argument('--headed', action='store_true')
@@ -212,7 +222,8 @@ def main(argv=None):
                 else:
                     emit(browser.execute({'action': 'open', 'url': args.url}))
                     if args.mode == 'find':
-                        result = browser.execute({'action': 'find', 'query': args.query, 'callout': args.callout})
+                        result = browser.execute({'action':'find','query':args.query,'callout':args.callout,
+                                                  'callout_style':{key:getattr(args,key) for key in ('color','shape','style','size','corners')}})
                         emit(result)
                         return 0 if result['matches'] else 1
                     for step in steps: emit(browser.execute(step))

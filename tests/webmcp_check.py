@@ -63,6 +63,7 @@ class NativeWebMCPChecks(unittest.TestCase):
             doc,_=load_snapshot(evidence['citations'][0]['url'])
             self.assertIn('screenshot',doc)
             self.assertIn('original_screenshot',doc)
+            self.assertIn('appearance',doc['visual_annotation'])
             self.assertIn('Local PageGuide WebMCP test report',doc['source'])
         self.assertIn('temporary local PageGuide adapter',doc['source'])
 

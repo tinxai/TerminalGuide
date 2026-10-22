@@ -66,6 +66,18 @@ class WebChecks(unittest.TestCase):
         self.assertEqual(len(events), 6)
         self.assertTrue(events[-1]['assertion_passed'])
         self.assertIn('Before click', [e['label'] for e in events])
+
+    def test_find_exposes_style_controls_in_captured_evidence(self):
+        result=self.run_cli(['find',self.url,'two days','-o',str(self.root/'styled'),
+                             '--color','red','--shape','zigzag','--style','ring',
+                             '--size','S','--corners','sharp'])
+        self.assertEqual(result.returncode,0,result.stderr+result.stdout)
+        event=json.loads(result.stdout.splitlines()[-1])
+        self.assertIsNone(event['annotation_error'])
+        appearance=event['visual_annotation']['appearance']
+        self.assertEqual((appearance['color'],appearance['shape'],appearance['style']),
+                         ('#ff3b30','zigzag','ring'))
+        self.assertEqual((appearance['size'],appearance['corners']),('S','sharp'))
     def test_guide_stops_on_ambiguous_target(self):
         plan = self.root / 'steps.json'
         plan.write_text(json.dumps([dict(action='click', target={'role':'link','name':'Duplicate'}),dict(action='assert_text',text='Shipping help')]))
@@ -104,6 +116,13 @@ class WebChecks(unittest.TestCase):
                 self.assertNotEqual(Path(event['screenshot']).read_bytes(),Path(event['original_screenshot']).read_bytes())
                 self.assertEqual(page.locator('[data-pageguide-callout]').count(),0)
                 self.assertEqual(page.locator('body').inner_text(),before)
+                second=browser.capture('Another step','two days')
+                self.assertNotEqual(event['visual_annotation']['appearance']['color'],
+                                    second['visual_annotation']['appearance']['color'])
+                with self.assertRaises(ValueError):
+                    browser.execute(dict(action='click',target={'role':'button','name':'Search'},
+                                         callout_style={'shape':'invalid'}))
+                self.assertEqual(page.locator('#result').inner_text(),'')
                 from web_callout import capture_callout
                 from unittest.mock import patch
                 original=page.screenshot

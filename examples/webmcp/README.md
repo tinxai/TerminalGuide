@@ -15,7 +15,7 @@ From the repository root:
 ```sh
 python3 -m venv "$HOME/.local/share/pageguide-webmcp-venv"
 "$HOME/.local/share/pageguide-webmcp-venv/bin/python" -m pip install playwright==1.60.0
-"$HOME/.local/share/pageguide-webmcp-venv/bin/python" -m playwright install chromium
+PLAYWRIGHT_SKIP_BROWSER_GC=1 "$HOME/.local/share/pageguide-webmcp-venv/bin/python" -m playwright install chromium
 ```
 
 Linux may need Chromium system libraries; use Playwright's documented system
@@ -59,6 +59,31 @@ No login or project publishing is performed. The browser closes on completion or
 failure. Output directories must be new; old runs are never overwritten.
 
 Use `--headed` to watch in a desktop environment. Headless is the default.
+
+## Simple coding task: move the cat
+
+```sh
+"$HOME/.local/share/pageguide-webmcp-venv/bin/python" examples/webmcp/scratch_demo.py \
+  --demo-adapter --code-demo -o pageguide-output/scratch-cat-move
+```
+
+This adds **when green flag clicked → move 50 steps**, executes Scratch's green
+flag operation, and verifies both the actual sprite position and rendered x
+field change from `(0, 0)` to `(50, 0)`. It captures orange code evidence and green
+result evidence, then saves a locally downloadable `cat-move-50.sb3`. Load that
+file through Scratch's **File → Load from your computer** to keep editing.
+
+The coding tools are explicitly local WebMCP adapters. They use the current
+editor's Scratch VM, located through its React tree, to add the real connected
+blocks, run the real project and export its assets. This integration can break
+when Scratch changes its internals; it is a test, not a public Scratch API. The
+adapter requires an empty sprite workspace and never replaces an existing
+program. Execution uses native WebMCP; Playwright verifies the visible blocks,
+position field and resulting screenshots. The exported SB3 is checked for the
+connected commands and numeric input. No project is uploaded or published.
+
+Screenshot callouts now support colors and arrow/outline styles rather than a
+fixed purple label; see the main README for all `callout_style` options.
 
 ## Inspect evidence
 

@@ -68,9 +68,9 @@ CALL = '''async name => {
 }'''
 
 
-def evidence(browser, label, report, target=None, callout=None):
+def evidence(browser, label, report, target=None, callout=None, callout_style=None):
     """Embed both observed website pixels and an explicitly labelled local test report."""
-    event = browser.capture(label, target=target, callout=callout)
+    event = browser.capture(label, target=target, callout=callout,callout_style=callout_style)
     if event['screenshot_error']:
         raise RuntimeError('Screenshot capture failed: ' + event['screenshot_error'])
     if target is not None and event['annotation_error']:
@@ -85,15 +85,20 @@ def evidence(browser, label, report, target=None, callout=None):
         dict(start_line=1, end_line=len(report.splitlines())+1, label=label,
              note='Local browser-test observations appear above the captured website text. The image shows the actual page at this step. A local adapter is not native Scratch support.',
              quote=report.splitlines()[0], kind='evidence')], doc['lines'])
+    if event['visual_annotation']:
+        doc['visual_annotation']=event['visual_annotation']
     links = save_snapshot(doc, screenshot=event['screenshot'], source_url=event['url'],
                           original_screenshot=event['original_screenshot'])
     return dict(url=event['url'], citations=links, screenshot=event['screenshot'],
-                original_screenshot=event['original_screenshot'], report=str(report_path))
+                original_screenshot=event['original_screenshot'], report=str(report_path),
+                visual_annotation=event['visual_annotation'])
 
 
-def run_demo(output, demo_adapter=False, headed=False, before_open=None):
+def run_demo(output, demo_adapter=False, headed=False, before_open=None,code_demo=False):
     from playwright.sync_api import sync_playwright, expect
-    result = dict(task='Open Scratch Create editor', task_completed=False,
+    if code_demo and not demo_adapter:
+        raise ValueError('The coding demo requires explicit demo-adapter opt-in.')
+    result = dict(task='Make the Scratch cat move 50 steps' if code_demo else 'Open Scratch Create editor', task_completed=False,
                   adapter_enabled=demo_adapter, artifacts=str(Path(output).resolve()))
     browser = None
     with sync_playwright() as pw:
@@ -148,7 +153,6 @@ def run_demo(output, demo_adapter=False, headed=False, before_open=None):
             expect(code).to_be_visible(timeout=60000)
             if urlsplit(page.url).path != EDITOR_PATH:
                 raise RuntimeError('Did not arrive at the Scratch editor.')
-            result['task_completed'] = True
             result['status'] = 'completed_with_local_demo_adapter'
             result['final_evidence'] = evidence(browser, 'Scratch editor opened through WebMCP',
                 f'Browser: Chromium {engine.version}\n'
@@ -160,12 +164,24 @@ def run_demo(output, demo_adapter=False, headed=False, before_open=None):
                 'Verified: Scratch editor URL and visible Code tab\n'
                 'No login, publishing, or account changes were performed.',
                 target=code, callout='Editor Code tab is visible')
+            if code_demo:
+                from scratch_code_adapter import run_code_demo
+                result['opened_editor_evidence']=result.pop('final_evidence')
+                result['coding']=run_code_demo(browser)
+                result['final_evidence']=result['coding']['final_evidence']
+            result['task_completed'] = True
             return result
         except Exception as exc:
             result['status'] = 'failed'
             result['error'] = pg.clean(str(exc))
             if browser is not None:
                 browser.failure(exc)
+                try:
+                    browser.page.screenshot(path=str(browser.output/'failure.png'))
+                    (browser.output/'failure-inputs.json').write_text(json.dumps(browser.page.locator('input').evaluate_all(
+                        'els=>els.map(e=>({name:e.name,ariaLabel:e.getAttribute("aria-label"),value:e.value,visible:!!e.getClientRects().length}))'),indent=2))
+                except Exception:
+                    pass
             return result
         finally:
             # No browser/server stays running after either success or failure.
@@ -179,8 +195,11 @@ def main():
     parser.add_argument('-o','--output',required=True, help='New artifact directory; never overwritten')
     parser.add_argument('--demo-adapter',action='store_true',help='Explicitly register a temporary local WebMCP Create tool; this is not native Scratch support')
     parser.add_argument('--headed',action='store_true')
+    parser.add_argument('--code-demo',action='store_true',help='With --demo-adapter, build and run flag -> move 50 steps; save a local sb3 project')
     args = parser.parse_args()
-    result = run_demo(args.output,args.demo_adapter,args.headed)
+    if args.code_demo and not args.demo_adapter:
+        parser.error('--code-demo requires --demo-adapter')
+    result = run_demo(args.output,args.demo_adapter,args.headed,code_demo=args.code_demo)
     print(json.dumps(result,indent=2))
     return 2 if result['status'] in ('failed','webmcp_unavailable') else 0
 
