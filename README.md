@@ -373,8 +373,11 @@ A **code workspace** opens a repository explanation in one evidence pane:
 - File tabs switch between the selected files and retain each file's scroll and
   search position.
 - A directory tree on the left highlights annotated files and dims context files.
-- **G Flow** shows labeled arrows between explanation steps. Click a step or an
-  arrow target to open the exact file and cited lines.
+- **G Diagram** shows source-linked node cards and connector arrows. Click a
+  node (for example, a database) to open its file, exact highlighted lines and
+  annotation. Click an outgoing link to open its target. **G** returns to the
+  diagram; **L** switches to the text outline. Wheel/Page Up/Page Down scroll
+  larger diagrams. Node colors match their source citations.
 - **Tab / Shift+Tab** follows source annotations across files. Numbered source
   brackets and rounded, color-coded annotation cards use the same citation
   numbers. Arrows connect cards to source; each card has a clickable **COPY**
@@ -400,6 +403,22 @@ In the agent, ask:
 ```text
 $pg explain how examples/harness/main.py, runner.py and tools.py process a request, using one code workspace and a linked flow diagram
 ```
+
+For a small architecture diagram with a clickable database node:
+
+```text
+$pg explain examples/architecture/api.py, service.py and db.py as an interactive architecture diagram. Link each node to exact source lines and explain unfamiliar terms.
+```
+
+Or create its prepared evidence snapshot directly:
+
+```sh
+pg workspace examples/architecture/workspace.json --json
+```
+
+Ctrl-click a returned citation to start in diagram view. Click **SQLite task
+store** to inspect `db.py`; press **G** to return. This uses the same **$pg**
+skill (the terminal command is **pg**), with no new plugin or slash command.
 
 The workspace manifest lists explicit source files and annotations with checked
 quotes. Optional flow steps reference a file and annotation ID; edges describe

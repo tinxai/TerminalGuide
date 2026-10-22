@@ -61,6 +61,9 @@ open exact source annotations. Inspect the relevant source, verify quotes, and
 write the manifest before running `pageguide.py workspace MANIFEST.json --json`.
 Return those citations beside your explanation. No automatic repository scan or
 execution trace is implied. Keep web tasks in the web evidence workflow.
+For a diagram request, set `view: "diagram"` in the same manifest and link each
+meaningful node to a verified source annotation. Optional node `kind` values
+include `database`, `service` and `tool`; the viewer handles layout and clicks.
 
 ## Workflow
 
