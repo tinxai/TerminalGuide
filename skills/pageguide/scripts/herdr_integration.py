@@ -73,6 +73,9 @@ def save_snapshot(doc, screenshot=None, source_url=None, original_screenshot=Non
         from evidence_image import validate_screenshot
         validate_screenshot(snapshot['screenshot'])
         snapshot['version'] = 2
+    if 'detail_screenshot' in snapshot or 'evidence_region' in snapshot:
+        from evidence_image import validate_detail_region
+        validate_detail_region(snapshot)
     if doc['path'] != '-':
         snapshot['path'] = str(Path(doc['path']).resolve())
     data = json.dumps(snapshot, ensure_ascii=True).encode('utf-8')
@@ -126,6 +129,9 @@ def load_snapshot(url):
         validate_screenshot(doc['original_screenshot'])
         if 'screenshot' not in doc or (doc['original_screenshot']['width'], doc['original_screenshot']['height']) != (doc['screenshot']['width'], doc['screenshot']['height']):
             raise ValueError('Original and annotated screenshots must have the same dimensions.')
+    if 'detail_screenshot' in doc or 'evidence_region' in doc:
+        from evidence_image import validate_detail_region
+        validate_detail_region(doc)
     if 'source_url' in doc:
         from urllib.parse import urlsplit
         if not isinstance(doc['source_url'], str) or pg.clean(doc['source_url']) != doc['source_url']:

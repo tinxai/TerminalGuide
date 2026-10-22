@@ -506,6 +506,58 @@ drawn on browser tabs, other windows, or desktop UI. If the target cannot be
 labelled without covering it, `annotation_error` explains why a plain screenshot
 was kept. The overlay is removed even when screenshot capture fails.
 
+## Visual questions with PixelRAG or image search
+
+Use `$pg` to retrieve images and answer from their pixels, without a scrolling
+agent. For example:
+
+```text
+$pg what color are the Golden Gate Bridge towers in a photograph? Use PixelRAG and show cropped image evidence.
+```
+
+The bundled CLI queries a PixelRAG index and saves images plus local citations:
+
+```sh
+pg visual search 'Golden Gate Bridge photograph towers' --top-k 3 -o pageguide-output/bridge
+```
+
+Inspect `pageguide-output/bridge/001.png`, then attach an observation and optional
+region (x/y/width/height in that PNG's source pixels):
+
+```sh
+pg visual cite pageguide-output/bridge/results.json --rank 1 \
+  --label 'Tower color' --note 'The towers in this retrieved photo appear orange-red.' \
+  --box 551 97 290 182
+```
+
+Coordinates depend on the retrieved image; inspect it before choosing a region.
+Ctrl-click a citation to open the evidence pane with the selected crop first.
+**C** toggles crop/full; **V** restores the full source image, and **Q** closes. Both images stay embedded
+after the browser closes or run artifacts are removed. Retrieved candidates are
+labelled unreviewed until the agent inspects them and supplies an observation.
+
+The default hosted [PixelRAG API](https://pixelrag.ai/docs) searches Wikipedia
+screenshot tiles. It is not an arbitrary live image-search engine. For recent
+events or other images, the agent can use available image/web search and import
+an explicit candidate manifest with `pg visual import CANDIDATES.json -o NEW_RUN`.
+Import preserves search order and does not pretend to apply PixelRAG ranking.
+Use `--endpoint URL` with `visual search` for a compatible custom index whose
+hits provide original source-page URLs.
+
+PNG retrieval needs no dependencies beyond Python. For JPEG/WebP and other
+still images, use a separate environment with optional Pillow>=10:
+
+```sh
+python3 -m venv "$HOME/.local/share/pageguide-visual-venv"
+"$HOME/.local/share/pageguide-visual-venv/bin/python" -m pip install 'Pillow>=10'
+```
+
+Run the helper with that interpreter for imports needing format conversion.
+No model download, browser server or account is needed for hosted retrieval.
+Queries are sent to the configured index endpoint. See the
+[visual workflow reference](skills/pageguide/references/visual.md) for the
+candidate schema, source attribution, limits and agent workflow.
+
 ## Website FIND and GUIDE with Playwright
 
 PageGuide can browse rendered websites, search their text, and execute browser

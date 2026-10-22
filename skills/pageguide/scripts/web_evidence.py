@@ -18,12 +18,14 @@ class WebState:
     pan_x: float = .5
     pan_y: float = .5
     original: bool = False
+    crop: bool = False
     status: str = ''
 
 
-def toolbar(width, multiple, original):
+def toolbar(width, multiple, original, crop=False):
     buttons=[('v','Image'),('0','Fit'),('+','Zoom +'),('-','Zoom -')]
     if original: buttons.append(('o','Original'))
+    if crop: buttons.append(('c','Crop'))
     buttons += [('d','Details'),('?','Help')]
     if multiple: buttons += [('p','Prev'),('n','Next')]
     buttons.append(('q','Close'))
@@ -75,6 +77,7 @@ def detail_lines(doc,state,width):
                     'T Text / S Summary: change only the details panel.',
                     'Tab: move keyboard focus between image and details.',
                     'O Original: compare the original and annotated image.',
+                    'C Crop: inspect the saved pixel region; V returns to the full image.',
                     'N/P: choose another citation from this snapshot.',
                     'Clicking the screenshot does not navigate the live site.',
                     'Q or Escape: close the evidence pane.']
@@ -83,6 +86,10 @@ def detail_lines(doc,state,width):
                     '', 'Website: '+(doc.get('source_url') or doc['path']),
                     'Saved: '+doc['captured_at'],
                     'Saved screenshots and captured text remain available after the browser closes.']
+        if doc.get('evidence_region'):
+            r=doc['evidence_region']
+            paragraphs += [f"Crop: x={r['x']}, y={r['y']}, width={r['width']}, height={r['height']} source pixels.",
+                           'C shows the crop; V returns to the full image.']
     result=[]
     for text in paragraphs: result.extend(textwrap.wrap(text,max(1,width)) or [''])
     return result
@@ -92,6 +99,7 @@ def apply_action(state,action,doc,has_original):
     """Web actions never replace the image with a code/source view."""
     if action in ('v','i','e'):
         state.details=False;state.focus='image'
+        state.crop=False
         state.zoom,state.pan_x,state.pan_y=1.0,.5,.5
         state.status='Image restored. D opens details beside it.'
     elif action=='0':
@@ -111,8 +119,14 @@ def apply_action(state,action,doc,has_original):
         if state.details: state.focus='details' if state.focus=='image' else 'image'
         else: state.status='D opens details. The image stays on screen.'
     elif action=='o':
+        state.crop=False
         if has_original: state.original=not state.original
         else: state.status='This snapshot has no separate original image.'
+    elif action=='c':
+        if doc.get('detail_screenshot'):
+            state.crop=not state.crop;state.original=False;state.focus='image'
+            state.zoom,state.pan_x,state.pan_y=1.0,.5,.5
+        else: state.status='This snapshot has no saved pixel crop.'
     elif action in ('n','p'):
         state.index=(state.index+(1 if action=='n' else -1))%len(doc['annotations'])
         state.scroll=max(0,doc['annotations'][state.index]['start_line']-3) if state.tab=='text' else 0
@@ -126,7 +140,8 @@ def view_web(doc,index):
         if doc.get('screenshot') and os.environ.get('PAGEGUIDE_IMAGES')!='off':
             graphics['annotated']=evidence_image.KittyImage(doc['screenshot'])
             if doc.get('original_screenshot'): graphics['original']=evidence_image.KittyImage(doc['original_screenshot'])
-        run_terminal(lambda screen: run_web(screen,doc,WebState(index=index),graphics))
+            if doc.get('detail_screenshot'): graphics['crop']=evidence_image.KittyImage(doc['detail_screenshot'])
+        run_terminal(lambda screen: run_web(screen,doc,WebState(index=index,crop='crop' in graphics),graphics))
     finally:
         for image in graphics.values(): image.close()
 
@@ -159,10 +174,10 @@ def run_web(screen,doc,state,graphics):
         a=doc['annotations'][state.index]
         put(0,0,f"PAGEGUIDE / WEB EVIDENCE  [{state.index+1}/{len(doc['annotations'])}] {a['label']}",attr=curses.A_BOLD)
         put(1,0,doc.get('source_url') or doc['path'],attr=curses.A_DIM)
-        hits,body_top=toolbar(w,len(doc['annotations'])>1,'original' in graphics)
+        hits,body_top=toolbar(w,len(doc['annotations'])>1,'original' in graphics,'crop' in graphics)
         for hit in hits: put(hit['row'],hit['col'],hit['caption'],attr=curses.A_REVERSE)
-        current=graphics.get('original' if state.original else 'annotated')
-        variant='Original' if state.original else 'Annotated' if 'original' in graphics else 'Screenshot'
+        current=graphics.get('crop' if state.crop else 'original' if state.original else 'annotated')
+        variant='Crop' if state.crop else 'Original' if state.original else 'Annotated' if 'original' in graphics else 'Screenshot'
         metadata=f"{variant} | Zoom {state.zoom:.1f}x | Saved {doc['captured_at'][:19]} UTC"
         if not current: metadata='Images disabled by PAGEGUIDE_IMAGES=off' if doc.get('screenshot') else 'No screenshot was captured; saved webpage text is available below.'
         put(body_top-1,0,metadata,attr=curses.A_DIM)
