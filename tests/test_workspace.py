@@ -189,7 +189,7 @@ class WorkspaceTests(unittest.TestCase):
         self.assertIn('②  DO THE WORK',rendered)
         self.assertIn('╭'+'─'*34+'╮',rendered)
         self.assertIn('╰'+'─'*34+'╯',rendered)
-        self.assertIn('⧉ copy',rendered)
+        self.assertIn('[ COPY ]',rendered)
         self.assertIn('◀',rendered)
         _,screen = self.run_screen([ord('v'),ord('q')],state)
         self.assertTrue(any('[2] Do the work' in c.args[2] for c in screen.addnstr.call_args_list))
@@ -225,7 +225,7 @@ class WorkspaceTests(unittest.TestCase):
             self.assertTrue(copied.call_args.args[0].startswith('[2] Do the work'))
             self.assertIn('return "done"',copied.call_args.args[0])
             self.assertEqual(state.copied,1)
-            self.assertTrue(any('✓ copied' in c.args[2] for c in screen.addnstr.call_args_list))
+            self.assertTrue(any('[ COPIED ]' in c.args[2] for c in screen.addnstr.call_args_list))
 
     def test_offscreen_annotation_card_does_not_point_to_unrelated_source(self):
         doc,_ = self.saved()

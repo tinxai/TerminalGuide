@@ -24,7 +24,8 @@ def draw_annotation_card(put, row, col, width, number, label, lines, border,
         bar(row+offset,'  '+line,body_attr)
     bottom = row+card_height(lines)-1
     copy_row = bottom-1
-    label = ' ✓ copied ' if copied else ' ⧉ copy '
+    # ASCII action labels preserve main's fix for terminal symbol fonts.
+    label = '[ COPIED ]' if copied else '[ COPY ]'
     bar(copy_row,label.center(inner),border|button_attr)
     put(bottom,col,'╰'+'─'*inner+'╯',attr=border,width=width)
     return dict(x=col,y=row,width=width,height=card_height(lines),copy_row=copy_row)

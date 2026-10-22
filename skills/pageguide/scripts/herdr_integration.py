@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import shlex
 import subprocess
 import sys
 import textwrap
@@ -155,7 +156,20 @@ def open_overlay(url, target_pane=None, context=None):
         raise ValueError(state.stderr.strip() or 'Cannot locate the citation pane.')
     pane = json.loads(state.stdout).get('result', {}).get('pane', {})
     if not pane.get('focused'):
-        raise ValueError('Focus the citation pane first; Herdr overlays open over the active pane.')
+        # Pi can retain an obsolete pane id after its pane is recreated. For a
+        # real Herdr link click only, resolve the live focused pane and accept it
+        # when it is in the same tab/workspace as the click-origin pane. This
+        # avoids OpenCode-only behavior without focusing an unrelated pane.
+        trusted_click = context.get('clicked_url') == url
+        current = subprocess.run([herdr, 'pane', 'current', '--current'],
+                                 capture_output=True, text=True) if trusted_click else None
+        live = (json.loads(current.stdout).get('result', {}).get('pane', {})
+                if current is not None and current.returncode == 0 else {})
+        same_surface = (live.get('workspace_id') == pane.get('workspace_id')
+                        and live.get('tab_id') == pane.get('tab_id'))
+        if not live.get('focused') or not same_surface:
+            raise ValueError('Focus the citation pane first; Herdr overlays open over the active pane.')
+        pane = live
     # Herdr rejects explicit target/workspace parameters for overlays. Verify
     # the intended active pane above, then use the host's overlay placement.
     command = [herdr, 'plugin', 'pane', 'open',
@@ -173,10 +187,13 @@ def handle_link():
     if not isinstance(context, dict):
         raise ValueError('Invalid Herdr link context.')
     url = context.get('clicked_url') or os.environ.get('HERDR_PLUGIN_CLICKED_URL', '')
-    # Action commands receive the pane that originated the click through
-    # HERDR_PANE_ID. Prefer that fresh host context over focused_pane_id, which
-    # can describe the pane focused before the modified click was processed.
-    clicked_pane = context.get('pane_id') or os.environ.get('HERDR_PANE_ID')
+    # Prefer the live click context. Pi sessions can keep the HERDR_PANE_ID
+    # inherited at process startup after Herdr moves or recreates their pane;
+    # using that stale environment value caused Pi links to fail while the same
+    # links worked in OpenCode. Fall back to the environment only when the host
+    # did not provide pane metadata for this click.
+    clicked_pane = (context.get('pane_id') or context.get('focused_pane_id')
+                    or os.environ.get('HERDR_PANE_ID'))
     open_overlay(url, target_pane=clicked_pane, context=context)
 
 
@@ -198,6 +215,60 @@ def plain_excerpt(doc, index, number=None):
         result += [f"Screenshot: {image['width']}x{image['height']} PNG (embedded, SHA256 {image['sha256'][:12]})",
                    'Open this citation in Herdr to see the screenshot and text together.']
     return '\n'.join(result)
+
+
+def annotation_source_location(doc, index):
+    """Return the original file path and local line for an annotation."""
+    item = doc['annotations'][index]
+    line_map, files = doc.get('line_map'), doc.get('files') or []
+    if line_map and files:
+        file_index, local_line = line_map[item['start_line'] - 1]
+        return files[file_index]['path'], local_line
+    return doc['path'], item['start_line']
+
+
+def open_annotation_in_ide(doc, index):
+    """Open an annotation's original file in a graphical editor."""
+    path, line = annotation_source_location(doc, index)
+    source = Path(path).expanduser().resolve()
+    if not source.is_file():
+        raise OSError(f'Source file is unavailable: {source}')
+    location = f'{source}:{line}'
+    configured = os.environ.get('PAGEGUIDE_IDE')
+    if configured:
+        parts = shlex.split(configured)
+        if not parts:
+            raise OSError('PAGEGUIDE_IDE is empty.')
+        has_placeholder = any('{file}' in part or '{line}' in part or '{location}' in part
+                              for part in parts)
+        command = [part.replace('{file}', str(source)).replace('{line}', str(line))
+                   .replace('{location}', location) for part in parts]
+        if not has_placeholder:
+            command.append(location)
+    else:
+        command = None
+        for editor in ('code', 'cursor', 'codium'):
+            executable = shutil.which(editor)
+            if executable:
+                command = [executable, '--goto', location]
+                break
+        if command is None and sys.platform == 'darwin':
+            bundled_editors = (
+                '/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code',
+                '/Applications/Cursor.app/Contents/Resources/app/bin/cursor',
+            )
+            executable = next((item for item in bundled_editors if Path(item).is_file()), None)
+            if executable:
+                command = [executable, '--goto', location]
+        if command is None:
+            opener = shutil.which('xdg-open') or shutil.which('open')
+            if opener:
+                command = [opener, str(source)]
+        if command is None:
+            raise OSError('No supported IDE found. Set PAGEGUIDE_IDE, for example: code --goto {location}')
+    subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, start_new_session=True)
+    return source, line
 
 
 def annotation_copy_text(doc, index, number=None):
@@ -314,6 +385,13 @@ def _view_code_terminal(doc, index):
         # leave stdin in canonical mode. Ensure single-key commands are read.
         if input_mode is not None:
             tty.setcbreak(input_fd)
+        # setcbreak can restore terminal flags after curses.wrapper configured
+        # the screen. Re-disable echo so typed request text is drawn only by
+        # the request bar, never by the terminal at its last cursor position.
+        try:
+            curses.noecho()
+        except curses.error:
+            pass
         try:
             curses.curs_set(0)
         except curses.error:
@@ -334,7 +412,10 @@ def _view_code_terminal(doc, index):
             # keystrokes. We parse them ourselves below; a lone ESC still quits.
             # 1002: report drags, 1006: SGR encoding, 2004: bracketed paste so a
             # paste arrives wrapped and can be ignored instead of run as keys.
-            os.write(sys.stdout.fileno(), b'\033[?1002h\033[?1006h\033[?2004h')
+            # Kitty's disambiguate mode lets supporting terminals report
+            # Command+Enter distinctly as CSI 13;9u without changing ordinary
+            # printable-key input.
+            os.write(sys.stdout.fileno(), b'\033[?1002h\033[?1006h\033[?2004h\033[>1u')
             sgr_mouse = True
         except OSError:
             pass
@@ -382,17 +463,29 @@ def _view_code_terminal(doc, index):
                         return 'ignore'
                     if code in (ord('M'), ord('m')):
                         break
+                    if text.startswith('[') and code in (ord('A'), ord('B'), ord('u')):
+                        break
             finally:
                 screen.nodelay(False)
             if not chars:
                 return 'quit'
-            match = re.match(r'\[<(\d+);(\d+);(\d+)([Mm])',
-                             ''.join(chr(c) for c in chars if 0 <= c < 256))
+            sequence = ''.join(chr(c) for c in chars if 0 <= c < 256)
+            if sequence == '[13;9u':
+                return 'command_enter'
+            if sequence == '[47;5u':
+                return 'ctrl_slash'
+            # Kitty keyboard disambiguation can leave arrow sequences raw when
+            # the local terminfo does not recognize the extended form.
+            if sequence in ('[A', '[1;1A'):
+                return 'arrow_up'
+            if sequence in ('[B', '[1;1B'):
+                return 'arrow_down'
+            match = re.match(r'\[<(\d+);(\d+);(\d+)([Mm])', sequence)
             if not match:
                 return 'ignore'
             return (int(match.group(1)), int(match.group(2)) - 1,
                     int(match.group(3)) - 1, match.group(4) == 'M')
-        colors, panels, syntax = {}, {}, {}
+        colors, panels, syntax, tint = {}, {}, {}, {}
         if curses.has_colors():
             try:
                 curses.start_color()
@@ -433,28 +526,59 @@ def _view_code_terminal(doc, index):
                 syn_basic = {'keyword': curses.COLOR_MAGENTA, 'string': curses.COLOR_YELLOW,
                              'comment': curses.COLOR_BLUE, 'number': curses.COLOR_GREEN}
                 truecolor = getattr(curses, 'COLORS', 0) >= 256 and curses.can_change_color()
+                syn_fg = {'default': -1}
                 for syn_pair, key in enumerate(('keyword', 'string', 'comment', 'number'), 20):
                     try:
                         if truecolor:
                             slot = syn_pair + 20
                             r, g, b = syn_rgb[key]
                             curses.init_color(slot, r * 1000 // 255, g * 1000 // 255, b * 1000 // 255)
-                            curses.init_pair(syn_pair, slot, -1)
+                            fg = slot
                         elif getattr(curses, 'COLORS', 0) >= 256:
-                            curses.init_pair(syn_pair, syn_256[key], -1)
+                            fg = syn_256[key]
                         else:
-                            curses.init_pair(syn_pair, syn_basic[key], -1)
+                            fg = syn_basic[key]
+                        curses.init_pair(syn_pair, fg, -1)
                         syntax[key] = curses.color_pair(syn_pair)
+                        syn_fg[key] = fg
                     except curses.error:
                         pass
+                # Tinted region blocks: the same syntax colours on a *very*
+                # subtle tint of each evidence colour (~9% over the dark base),
+                # so a region reads as a faint card without the fill competing
+                # with the code. Falls back to the dark 256-colour blocks.
+                if getattr(curses, 'COLORS', 0) >= 256:
+                    base = (0x11, 0x15, 0x1c)
+                    tint_bg = []
+                    for region in range(6):
+                        slot = 50 + region
+                        if truecolor:
+                            try:
+                                r, g, b = (base[i] + (web[region][i] - base[i]) * 9 // 100 for i in range(3))
+                                curses.init_color(slot, r * 1000 // 255, g * 1000 // 255, b * 1000 // 255)
+                                tint_bg.append(slot)
+                            except curses.error:
+                                tint_bg.append(dark_backgrounds[region])
+                        else:
+                            tint_bg.append(dark_backgrounds[region])
+                    pair_num = 56
+                    for region in range(6):
+                        for kind in ('default', 'keyword', 'string', 'comment', 'number'):
+                            try:
+                                curses.init_pair(pair_num, syn_fg.get(kind, curses.COLOR_WHITE), tint_bg[region])
+                                tint[(region, kind)] = curses.color_pair(pair_num)
+                            except curses.error:
+                                pass
+                            pair_num += 1
             except curses.error:
                 pass
         marks = ['unread'] * len(doc['annotations'])
         top, left, query, status = max(0, doc['annotations'][index]['start_line'] - 3), 0, '', ''
-        mode, note_top, compact_list, focus = 'source', 0, False, 'source'
+        mode, note_top, compact_list, focus, search_active = 'source', 0, False, 'source', False
         # copied: annotation index whose [copy] button shows a check. sel_anchor
         # / sel_cur: (line_index, char_offset) endpoints of a drag selection.
         copied, sel_anchor, sel_cur = None, None, None
+        footer_evidence_targets = {}
         PREFIX_LEN = 11  # width of "NN NNNNN | " before the code column
         def put(y, x, text, attr=0, width=None):
             h, w = screen.getmaxyx()
@@ -467,6 +591,156 @@ def _view_code_terminal(doc, index):
             nonlocal index, top, left, note_top
             index = i % len(doc['annotations'])
             top, left, note_top = max(0, doc['annotations'][index]['start_line'] - 3), 0, 0
+        def goto_match(forward):
+            # Jump to the next/previous line matching the active search term
+            # (vim-style n / N). No query yet means nothing to step through.
+            nonlocal top, mode, compact_list, left, status
+            matches = [i for i, line in enumerate(doc['lines']) if query and query.lower() in line.lower()]
+            if matches:
+                later = [i for i in matches if i > top] if forward else [i for i in matches if i < top]
+                top = (later[0] if later else matches[0]) if forward else (later[-1] if later else matches[-1])
+                mode, compact_list, left = 'source', False, 0
+            status = f'Match {matches.index(top) + 1}/{len(matches)} for "{query}"' if (query and top in matches) \
+                else (f'{len(matches)} matching lines' if query else 'Use / to search first')
+        def show_help():
+            # A shortcuts panel laid out in four columns; any key closes it.
+            columns = [
+                ('NAVIGATION', [('↑/↓', 'Move up / down'), ('PgUp/PgDn', 'Scroll faster'),
+                                ('g', 'Top / next file'), ('G', 'Bottom / previous file'),
+                                ('Tab', 'Next panel'), ('Shift+Tab', 'Previous panel')]),
+                ('SEARCH', [('Ctrl+/', 'Toggle search'), ('Enter', 'Next match'),
+                            ('Cmd+Enter', 'Previous match')]),
+                ('ACTIONS', [('v', 'View source / evidence'), ('c', 'Citation index'),
+                             ('r', 'Reviewed'), ('f', 'Flag'), ('y', 'Copy line or selection')]),
+                ('OTHERS', [('?', 'Show this help'), ('q', 'Quit')]),
+            ]
+            screen.erase()
+            hh, ww = screen.getmaxyx()
+            put(0, 2, ' PAGEGUIDE ', curses.A_REVERSE | curses.A_BOLD, ww - 1)
+            put(0, 14, 'Keyboard & command shortcuts', curses.A_BOLD, ww - 1)
+            put(1, 2, ' Ctrl+/  Toggle search mode; type only while search is active', curses.A_DIM, ww - 1)
+            put(1, max(3, ww - 14), 'Esc to close', curses.A_DIM, ww - 1)
+            col_x = [2, ww // 4 + 1, ww // 2, 3 * ww // 4]
+            for ci, (title, entries) in enumerate(columns):
+                cx = col_x[ci]
+                put(3, cx, title, curses.A_BOLD | colors.get((ci % 6) + 1, 0), ww - 1 - cx)
+                for ei, (key, desc) in enumerate(entries):
+                    row = 5 + ei
+                    if row >= hh - 2:
+                        break
+                    put(row, cx, f' {key} ', curses.A_REVERSE | curses.A_BOLD, 14)
+                    put(row, cx + len(key) + 3, desc, 0, max(1, col_x[ci + 1] - (cx + len(key) + 4)) if ci + 1 < len(col_x) else ww - 1)
+            tip = '💡 Tip: type any text in the search box (error, citation, install.sh, ...)'
+            put(hh - 1, 2, tip, curses.A_DIM, ww - 1)
+            put(hh - 1, max(3, ww - 18), 'Press any key', curses.A_DIM, ww - 1)
+            screen.refresh()
+            screen.getch()
+        def draw_bottom_panel(message='', active=False, value='', searching=False, evidence_index=False):
+            """Draw a search field whose highlighted slash means active."""
+            hh, ww = screen.getmaxyx()
+            footer_evidence_targets.clear()
+            input_row, border = hh - 2, colors.get(2, 0) | curses.A_BOLD
+            inner = max(1, ww - 3)
+            put(hh - 3, 0, '╭' + '─' * inner + '╮', border, ww - 1)
+            put(input_row, 0, '│' + ' ' * inner + '│', border, ww - 1)
+            put(hh - 1, 0, '╰' + '─' * inner + '╯', border, ww - 1)
+
+            # The slash chip is reverse-video only in search mode.
+            slash_attr = (curses.A_REVERSE | curses.A_BOLD) if (active and searching) else (curses.A_BOLD | colors.get(2, 0))
+            put(input_row, 2, ' / ', slash_attr, 3)
+            if active and searching:
+                label = value or 'Search mode — type to filter the source'
+                matches = [i for i, line in enumerate(doc['lines'])
+                           if value and value.lower() in line.lower()]
+                if matches and top in matches:
+                    progress = f'Match {matches.index(top) + 1}/{len(matches)}'
+                else:
+                    progress = f'{len(matches)} matches' if value else 'Search active'
+                hint = f'{progress}  │  Enter: next  │  Cmd+Enter: previous  │  Ctrl+/: off'
+            elif message:
+                label = '✓ ' + message
+                hint = '?  shortcuts'
+            else:
+                label = ('Enter: open selected evidence in IDE' if evidence_index
+                         else 'Ctrl+/ to search')
+                hint = '[ ↑ ] [ ↓ ] evidence  │  ? shortcuts' if evidence_index else '?  shortcuts'
+            hint_x = max(8, ww - len(hint) - 4)
+            put(input_row, 6, label, 0 if (active and value) or message or query else curses.A_DIM,
+                max(1, hint_x - 8))
+            put(input_row, hint_x - 1, '│', border | curses.A_DIM, 1)
+            put(input_row, hint_x + 1, hint, curses.A_BOLD, max(1, ww - hint_x - 3))
+            if evidence_index and not active:
+                first = hint_x + 1
+                footer_evidence_targets[(input_row, first, first + 5)] = -1
+                footer_evidence_targets[(input_row, first + 6, first + 11)] = 1
+
+        def command_box(initial='', searching=True):
+            # Search captures text only after Ctrl+/ activates it. Returns
+            # (text, searching, direction); direction is 1 for Enter and -1
+            # for Command+Enter. Text is None if the box was cancelled.
+            value = initial
+            try:
+                # Some PTY hosts re-enable echo while handing focus to an
+                # overlay. Keep input private to our manually rendered field.
+                curses.noecho()
+                curses.curs_set(1)
+            except curses.error:
+                pass
+            try:
+                while True:
+                    hh, ww = screen.getmaxyx()
+                    draw_bottom_panel(active=True, value=value, searching=searching)
+                    try:
+                        screen.move(hh - 2, min(6 + len(value), ww - 2))
+                    except curses.error:
+                        pass
+                    screen.refresh()
+                    char = screen.get_wch()
+                    if char in ('\n', '\r', curses.KEY_ENTER):
+                        return value, searching, 1
+                    if char == getattr(curses, 'KEY_COMMAND_ENTER', -1):
+                        return value, searching, -1
+                    if char in ('\x1f',):
+                        return None, False, 0
+                    if char == '\x1b':
+                        event = read_input_escape()
+                        if event == 'command_enter':
+                            return value, searching, -1
+                        if event == 'ctrl_slash':
+                            return None, False, 0
+                        return None, searching, 1
+                    if char in (curses.KEY_BACKSPACE, '\x7f', '\b'):
+                        value = value[:-1]
+                    elif isinstance(char, str) and char.isprintable() and len(value) < 200:
+                        value += char
+            finally:
+                try:
+                    curses.curs_set(0)
+                except curses.error:
+                    pass
+        def apply_search(value, direction=1):
+            # Run a completed command box: open help for a help command, else
+            # search. None means the box was cancelled.
+            nonlocal query, top, left, mode, compact_list, status
+            if value is None:
+                return
+            if value.strip().lower() in ('help', '?', 'commands'):
+                show_help()
+                return
+            query = value
+            matches = [i for i, line in enumerate(doc['lines']) if query and query.lower() in line.lower()]
+            if matches:
+                top, left = (matches[0] if direction > 0 else matches[-1]), 0
+            mode, compact_list = 'source', False
+            status = f'{len(matches)} matches for "{query}" — n/N to step' if query else 'Search cleared'
+        def run_command(initial=''):
+            nonlocal search_active, query, status
+            text, is_search, direction = command_box(initial, True)
+            if not is_search and direction == 0:
+                search_active, query, status = False, '', 'Search off'
+            elif text is not None:
+                search_active = True
+                apply_search(text, direction)
         while True:
             screen.erase()
             h, w = screen.getmaxyx()
@@ -477,8 +751,26 @@ def _view_code_terminal(doc, index):
                     return
                 continue
             a = doc['annotations'][index]
-            put(0, 0, f"PAGEGUIDE / CODE & LOG EVIDENCE  [{index + 1}/{len(marks)}] {a['label']}", curses.A_BOLD | colors.get(1, 0))
-            put(1, 0, f"{doc['path']}  L{a['start_line']}-{a['end_line']}")
+            line_map, files = doc.get('line_map'), doc.get('files') or []
+            multi_file = bool(line_map and len(files) > 1)
+            if multi_file:
+                parents = [str(Path(item['path']).parent) for item in files]
+                try:
+                    breadcrumb = os.path.commonpath(parents)
+                except ValueError:
+                    breadcrumb = str(Path(files[0]['path']).parent)
+                nav_hint = '↑↓ navigate   g/G files   ? help'
+                put(0, 0, f'▣  PAGEGUIDE  ›  {breadcrumb}/', curses.A_BOLD | colors.get(1, 0),
+                    max(1, w - len(nav_hint) - 3))
+                put(0, max(2, w - len(nav_hint) - 1), nav_hint, curses.A_DIM)
+                annotation_file = files[a.get('file', line_map[a['start_line'] - 1][0])]
+                local_start = line_map[a['start_line'] - 1][1]
+                local_end = line_map[a['end_line'] - 1][1]
+                put(1, 0, f"EVIDENCE [{index + 1}/{len(marks)}]  {a['label']}  │  "
+                    f"{annotation_file['name']} L{local_start}-{local_end}", curses.A_BOLD)
+            else:
+                put(0, 0, f"PAGEGUIDE / CODE & LOG EVIDENCE  [{index + 1}/{len(marks)}] {a['label']}", curses.A_BOLD | colors.get(1, 0))
+                put(1, 0, f"{doc['path']}  L{a['start_line']}-{a['end_line']}")
             put(2, 0, f"Unread {marks.count('unread')} | Reviewed {marks.count('reviewed')} | Flagged {marks.count('flagged')}  (marks last until close)")
             wide = w >= 100
             # The source is the main canvas. The citation index is available on
@@ -500,35 +792,103 @@ def _view_code_terminal(doc, index):
                     put(row, 0, f"{symbol} {i + 1}. {item['label']}", attr, list_width)
                     list_rows[row] = i
             x = sidebar + 1 if sidebar else 0
-            panel_width = min(42, max(30, w // 3)) if wide and mode == 'source' and not show_list else 0
+            # Keep evidence visible beside both single-file source and stacked
+            # file cards. The source cards simply use the remaining canvas.
+            panel_width = (min(42, max(30, w // 3))
+                           if wide and mode == 'source' and not show_list else 0)
             panel_x = w - panel_width - 1
             content_width = (panel_x - x - 8) if panel_width else w - x - 1
-            visible = max(1, h - 10)
+            source_inset = 1 if multi_file else 0
+            # Three rows are reserved for the focused search panel.
+            visible = max(1, h - 11)
             if not show_list or sidebar:
                 source_label = '[Source]' if mode == 'source' else 'Source'
                 explanation_label = '[Explanation]' if mode == 'explanation' else 'Explanation'
                 focus_marker = ' ◀ focus' if focus == 'source' and show_list else ''
-                put(4, x, f'{source_label}  {explanation_label}{focus_marker}', curses.A_BOLD)
-                put(5, x, f"{a.get('kind', 'explanation')} | {marks[index]} | Tab next | v view | c index", colors.get((index % 6) + 1, 0))
+                if multi_file:
+                    active_file = line_map[min(max(0, top), len(line_map) - 1)][0]
+                    put(4, x, f'{source_label}  {explanation_label}{focus_marker}  │  '
+                        f'file {active_file + 1}/{len(files)}', curses.A_BOLD)
+                    put(5, x, 'Stacked files  │  g/G next/previous file  │  Tab next evidence  │  v details',
+                        colors.get((index % 6) + 1, 0))
+                else:
+                    put(4, x, f'{source_label}  {explanation_label}{focus_marker}', curses.A_BOLD)
+                    put(5, x, f"{a.get('kind', 'explanation')} | {marks[index]} | Tab next | v view | c index", colors.get((index % 6) + 1, 0))
                 if mode == 'source':
                     top = min(max(0, top), max(0, len(doc['lines']) - 1))
-                    source_rows = list(range(top, min(len(doc['lines']), top + visible)))
-                    for y, n in enumerate(source_rows, 8):
+                    starts = {it['start_line'] for it in doc['annotations']}
+                    line_y, y, n, bottom = {}, 8, top, 8 + visible
+                    while n < len(doc['lines']) and y < bottom:
+                        at_file_start = False
+                        if line_map:
+                            file_index, file_lineno = line_map[n]
+                            meta = files[file_index]
+                            at_file_start = file_lineno == 1
+                            # Always identify the card at the top of a scrolled
+                            # viewport; subsequent files get a labelled divider.
+                            if at_file_start and y > 8:
+                                put(y, x, ' FILE SEPARATOR '.center(content_width, '─'),
+                                    curses.A_DIM, content_width)
+                                y += 1
+                                if y >= bottom:
+                                    break
+                            if at_file_start or n == top:
+                                ext = Path(meta['name']).suffix.lstrip('.').lower()
+                                extension = {'md': 'MD', 'py': 'PY', 'toml': 'CFG', 'sh': 'SH',
+                                             'log': 'LOG', 'js': 'JS', 'ts': 'TS', 'json': 'JSON',
+                                             'yml': 'YAML', 'yaml': 'YAML', 'html': 'HTML',
+                                             'css': 'CSS', 'txt': 'TXT'}.get(ext, (ext.upper()[:4] or 'TXT'))
+                                relative = os.path.relpath(meta['path'], breadcrumb)
+                                left_head = f" [{extension}]  {file_index + 1}/{len(files)} │ {meta['name']}   {relative}"
+                                right_head = f"{meta['line_count']} lines "
+                                room = max(0, content_width - 2)
+                                if len(left_head) + len(right_head) < room:
+                                    heading = left_head + ' ' * (room - len(left_head) - len(right_head)) + right_head
+                                else:
+                                    # Preserve the useful right-side line count
+                                    # when the evidence panel narrows the card.
+                                    left_room = max(0, room - len(right_head))
+                                    heading = left_head[:left_room] + right_head[:room - left_room]
+                                put(y, x, '╭' + heading.ljust(room) + '╮',
+                                    curses.A_BOLD | colors.get((file_index % 6) + 1, 0), content_width)
+                                y += 1
+                                if y >= bottom:
+                                    break
+                        else:
+                            file_lineno, meta = n + 1, None
+                        if (n + 1) in starts and y > 8 and not at_file_start and not multi_file:
+                            # Blank spacer row so each evidence region reads as a
+                            # separated block, like stacked cards.
+                            y += 1
+                            if y >= bottom:
+                                break
                         owners = [i for i, item in enumerate(doc['annotations'])
                                   if item['start_line'] <= n + 1 <= item['end_line']]
                         owner = index if index in owners else (owners[0] if owners else None)
                         marker = str(owner + 1) if owner is not None else ' '
-                        prefix = f"{marker:>2} {n + 1:>5} | "
+                        prefix = f"{marker:>2} {file_lineno:>5} | "
                         text = doc['lines'][n].expandtabs(4)[left:]
+                        code_x = x + source_inset
+                        code_width = content_width - (2 if multi_file else 0)
+                        if multi_file:
+                            put(y, x, '│', colors.get((file_index % 6) + 1, 0) | curses.A_DIM, 1)
+                            put(y, x + content_width - 1, '│',
+                                colors.get((file_index % 6) + 1, 0) | curses.A_DIM, 1)
                         # The code keeps editor syntax colors; the evidence color
                         # is used only for the gutter marker and region bracket.
                         marker_attr = (colors.get((owner % 6) + 1, 0) | curses.A_BOLD) if owner is not None else curses.A_DIM
-                        put(y, x, prefix, marker_attr, content_width)
-                        col, limit = x + len(prefix), x + content_width
+                        region = owner % 6 if owner is not None else None
+                        tinted = region is not None and (region, 'default') in tint
+                        if tinted:  # fill the code area with the region's tint
+                            put(y, code_x + PREFIX_LEN, ' ' * max(0, code_width - PREFIX_LEN),
+                                tint[(region, 'default')], max(0, code_width - PREFIX_LEN))
+                        put(y, code_x, prefix, marker_attr, code_width)
+                        col, limit = code_x + len(prefix), code_x + code_width
                         for chunk, kind in syntax_segments(text):
                             if col >= limit:
                                 break
-                            put(y, col, chunk, syntax.get(kind, 0), limit - col)
+                            attr = tint.get((region, kind), syntax.get(kind, 0)) if tinted else syntax.get(kind, 0)
+                            put(y, col, chunk, attr, limit - col)
                             col += len(chunk)
                         if sel_anchor is not None and sel_cur is not None:
                             # Reverse-video the drag selection on this line.
@@ -538,7 +898,7 @@ def _view_code_terminal(doc, index):
                                 s = max(oa if n == la else 0, left)
                                 e = max(ob if n == lb else len(full), left)
                                 if e > s:
-                                    start_col = x + PREFIX_LEN + (s - left)
+                                    start_col = code_x + PREFIX_LEN + (s - left)
                                     put(y, start_col, full[s:e], curses.A_REVERSE, limit - start_col)
                         if owner is not None:
                             # Draw a colored bracket down the left of the owner's
@@ -548,13 +908,20 @@ def _view_code_terminal(doc, index):
                             item = doc['annotations'][owner]
                             edge = ('╭' if n + 1 == item['start_line']
                                     else '╰' if n + 1 == item['end_line'] else '│')
-                            put(y, x + len(f"{marker:>2} {n + 1:>5} "), edge,
+                            put(y, code_x + len(f"{marker:>2} {n + 1:>5} "), edge,
                                 colors.get((owner % 6) + 1, 0) | curses.A_BOLD, 1)
                         if query:
                             pos = text.lower().find(query.lower())
                             if pos >= 0:
-                                put(y, x + len(prefix) + pos, text[pos:pos + len(query)], curses.A_REVERSE,
-                                    max(1, content_width - len(prefix) - pos))
+                                put(y, code_x + len(prefix) + pos, text[pos:pos + len(query)], curses.A_REVERSE,
+                                    max(1, code_width - len(prefix) - pos))
+                        line_y[n] = y
+                        y += 1
+                        n += 1
+                        if multi_file and file_lineno == meta['line_count'] and y < bottom:
+                            put(y, x, '╰' + '─' * max(0, content_width - 2) + '╯',
+                                colors.get((file_index % 6) + 1, 0) | curses.A_DIM, content_width)
+                            y += 1
                     if panel_width:
                         panel_header = '  ANNOTATIONS  '.center(panel_width)
                         put(4, panel_x, panel_header, curses.A_BOLD | curses.A_REVERSE, panel_width)
@@ -577,32 +944,33 @@ def _view_code_terminal(doc, index):
                         cards.sort(key=lambda card: doc['annotations'][card[0]]['start_line'])
                         for position, (i, note_lines, card_height) in enumerate(cards):
                             item = doc['annotations'][i]
-                            target = 8 + min(visible - 1, max(0, item['start_line'] - 1 - top))
-                            last_card_start = max(6, h - 2 - card_height)
-                            card_y = min(max(6, target - 1, next_row), last_card_start)
+                            vis_rows = list(line_y.values()) or [8]
+                            target_top = line_y.get(item['start_line'] - 1, min(vis_rows))
+                            target_bottom = line_y.get(item['end_line'] - 1, max(vis_rows))
+                            last_card_start = max(6, h - 3 - card_height)
+                            card_y = min(max(6, target_top - 1, next_row), last_card_start)
                             next_row = card_y + card_height
                             line_attr = colors.get((i % 6) + 1, curses.A_BOLD) | curses.A_BOLD
                             panel_attr = panels.get((i % 6) + 1, curses.A_REVERSE) | curses.A_BOLD
-                            # Route each arrow through a small gutter so a card
-                            # can move to avoid overlap while still pointing to
-                            # the exact first line of its source range.
+                            # One clean arrow per callout: a left-pointing head at
+                            # the region's first visible line, aligned with every
+                            # other arrow, elbowing across to the bubble. The
+                            # arrowhead column is fixed so the heads line up.
                             source_edge = panel_x - 7
                             lane = panel_x - 2 - (position % 4)
                             anchor = card_y + 1
-                            # ASCII keeps every glyph in the user's configured
-                            # terminal font instead of mixing fallback fonts for
-                            # box-drawing and symbol characters.
-                            down_dir = anchor > target
-                            put(target, source_edge, '◀' + '─' * (lane - source_edge), line_attr,
-                                lane - source_edge + 1)
-                            if anchor != target:
+                            target = max(8, min(target_top, 8 + visible - 1))
+                            put(target, source_edge, '◀' + '─' * (lane - source_edge - 1),
+                                line_attr, lane - source_edge)
+                            if anchor == target:
+                                put(target, lane, '─' * (panel_x - lane), line_attr, panel_x - lane)
+                            else:
+                                down_dir = anchor > target
                                 put(target, lane, '┐' if down_dir else '┘', line_attr, 1)
-                                for arrow_row in range(min(target, anchor) + 1, max(target, anchor)):
-                                    put(arrow_row, lane, '│', line_attr, 1)
+                                for r in range(min(target, anchor) + 1, max(target, anchor)):
+                                    put(r, lane, '│', line_attr, 1)
                                 put(anchor, lane, ('└' if down_dir else '┌') + '─' * (panel_x - lane - 1),
                                     line_attr, panel_x - lane)
-                            else:
-                                put(anchor, lane, '─' * (panel_x - lane), line_attr, panel_x - lane)
                             # Outlined bubble: a rounded colored border on the default
                             # background, matching the reference callout cards. The
                             # border carries the evidence color; the title and body
@@ -625,9 +993,16 @@ def _view_code_terminal(doc, index):
                     note_top = min(max(0, note_top), max(0, len(lines) - visible))
                     for y, line in enumerate(lines[note_top:note_top + visible], 8):
                         put(y, x, line)
-            list_help = '↑/↓ select | → source' if show_list and focus == 'citations' else 'Tab/Shift-Tab evidence | v view | c index'
-            put(h - 2, 0, status or f'{list_help} | r reviewed | f flag | / search | ]/[ match', curses.A_DIM)
-            put(h - 1, 0, '[ UP ] [ DOWN ] | q/Esc | arrows move | Shift+arrows fast | y copy', curses.A_REVERSE)
+            draw_bottom_panel(message=status, active=search_active, value=query,
+                              searching=search_active, evidence_index=show_list)
+            # Keep the terminal's input/preedit anchor inside the request field
+            # even before request mode starts. macOS input methods otherwise
+            # render uncommitted text at the cursor left by the final right-side
+            # hint, which looks like typing at the end of the panel.
+            try:
+                screen.move(h - 2, 6)
+            except (AttributeError, curses.error):
+                pass
             screen.refresh()
             key = screen.getch()
             status = ''
@@ -636,14 +1011,29 @@ def _view_code_terminal(doc, index):
                 # input queue does not turn later pasted q or / into commands.
                 drain_paste(key)
                 continue
-            if key == ord('q'): return
+            if search_active and isinstance(key, int) and 32 <= key < 127:
+                # Search owns printable keys; evidence shortcuts remain normal
+                # only after Ctrl+/ toggles search off.
+                run_command(query + chr(key))
+                continue
             delta = 0
+            def toggle_search():
+                nonlocal search_active, query, status
+                if search_active:
+                    search_active, query, status = False, '', 'Search off'
+                else:
+                    search_active = True
+                    run_command(query)
             def dispatch_click(mx, my):
                 nonlocal mode, status, copied
-                if my == h - 1 and mx < 7:
-                    return -3
-                if my == h - 1 and 7 <= mx < 16:
-                    return 3
+                evidence_step = next((step for (row, start, end), step in footer_evidence_targets.items()
+                                      if my == row and start <= mx < end), None)
+                if evidence_step is not None:
+                    select(index + evidence_step)
+                    return 0
+                if my == h - 2 and 2 <= mx < 5:
+                    toggle_search()
+                    return 0
                 if my in copy_targets and mx >= copy_targets[my][1]:
                     idx = copy_targets[my][0]
                     try:
@@ -660,8 +1050,12 @@ def _view_code_terminal(doc, index):
                     mode = 'explanation' if mode == 'source' else 'source'
                 return 0
             def char_at(mx, my):
-                n = max(0, min(top + (my - 8), len(doc['lines']) - 1))
-                off = min(left + max(0, mx - (x + PREFIX_LEN)), len(doc['lines'][n].expandtabs(4)))
+                # File cards insert header, border, and separator rows, so map
+                # screen rows back to their actual source line when available.
+                n = next((line for line, row in line_y.items() if row == my),
+                         max(0, min(top + (my - 8), len(doc['lines']) - 1)))
+                off = min(left + max(0, mx - (x + source_inset + PREFIX_LEN)),
+                          len(doc['lines'][n].expandtabs(4)))
                 return n, off
             def selected_text(a, b):
                 (la, oa), (lb, ob) = sorted([a, b])
@@ -679,6 +1073,16 @@ def _view_code_terminal(doc, index):
                 event = read_input_escape()
                 if event == 'quit':
                     return
+                if event == 'ctrl_slash':
+                    toggle_search()
+                elif event == 'command_enter' and search_active and query:
+                    goto_match(False)
+                elif event in ('arrow_up', 'arrow_down'):
+                    step = -1 if event == 'arrow_up' else 1
+                    if show_list and focus == 'citations':
+                        select(index + step)
+                    else:
+                        delta = step
                 if isinstance(event, tuple):
                     button, mx, my, pressed = event
                     if button & 64:                        # wheel
@@ -688,9 +1092,13 @@ def _view_code_terminal(doc, index):
                             sel_cur = char_at(mx, my)
                     elif (button & 3) == 0:                # left button
                         if pressed:
+                            # Keep selection inside the source canvas. Without
+                            # the right-hand bound, SGR clicks on a callout's
+                            # COPY button were mistaken for source drags and the
+                            # button never received the click.
                             if (mode == 'source' and (not show_list or sidebar)
-                                    and 8 <= my < 8 + visible
-                                    and x + PREFIX_LEN <= mx < x + content_width):
+                                    and 8 <= my < 8 + visible and (not multi_file or my in line_y.values())
+                                    and x + source_inset + PREFIX_LEN <= mx < x + content_width - source_inset):
                                 sel_anchor = sel_cur = char_at(mx, my)
                             else:
                                 sel_anchor = sel_cur = None
@@ -740,7 +1148,13 @@ def _view_code_terminal(doc, index):
             elif key == curses.KEY_LEFT:
                 if show_list and focus == 'source' and left == 0: focus = 'citations'
                 else: left = max(0, left - 8)
-            elif key in (ord('n'), ord('p')): select(index + (1 if key == ord('n') else -1))
+            elif key == ord('n'):
+                if query: goto_match(True)
+                else: select(index + 1)
+            elif key == ord('N'):
+                if query: goto_match(False)
+                else: select(index - 1)
+            elif key == ord('p'): select(index - 1)
             elif key == ord('r'): marks[index] = 'unread' if marks[index] == 'reviewed' else 'reviewed'
             elif key == ord('f'): marks[index] = 'unread' if marks[index] == 'flagged' else 'flagged'
             elif key == ord('y'):
@@ -760,30 +1174,35 @@ def _view_code_terminal(doc, index):
                 compact_list, focus = False, 'source'
             elif key == ord('e'):
                 top, left, mode, compact_list, focus = max(0, a['start_line'] - 3), 0, 'source', False, 'source'
-            elif key in (ord(']'), ord('[')):
-                matches = [i for i, line in enumerate(doc['lines']) if query and query.lower() in line.lower()]
-                if matches:
-                    candidates = [i for i in matches if i > top] if key == ord(']') else [i for i in matches if i < top]
-                    top = (candidates[0] if candidates else matches[0]) if key == ord(']') else (candidates[-1] if candidates else matches[-1])
-                    mode, compact_list, left = 'source', False, 0
-                status = f'{len(matches)} matching lines' if query else 'Use / to search first'
-            elif key == ord('/'):
-                value = ''
-                while True:
-                    screen.move(h - 2, 0)
-                    screen.clrtoeol()
-                    put(h - 2, 0, 'Find source: ' + value)
-                    screen.refresh()
-                    char = screen.get_wch()
-                    if char in ('\n', '\r', curses.KEY_ENTER): break
-                    if char == '\x1b': value = ''; break
-                    if char in (curses.KEY_BACKSPACE, '\x7f', '\b'): value = value[:-1]
-                    elif isinstance(char, str) and char.isprintable() and len(value) < 200: value += char
-                query = value
-                matches = [i for i, line in enumerate(doc['lines']) if query and query.lower() in line.lower()]
-                if matches: top, left = matches[0], 0
-                mode, compact_list = 'source', False
-                status = f'{len(matches)} matching lines' if query else 'Search cleared'
+            elif key in (ord(']'), ord('[')): goto_match(key == ord(']'))
+            elif key in (ord('g'), ord('G')):
+                if multi_file:
+                    current_file = line_map[min(max(0, top), len(line_map) - 1)][0]
+                    step = 1 if key == ord('g') else -1
+                    target_file = (current_file + step) % len(files)
+                    top = next(i for i, mapped in enumerate(line_map) if mapped[0] == target_file)
+                    status = f"File {target_file + 1}/{len(files)}: {files[target_file]['name']}"
+                    left, mode, compact_list = 0, 'source', False
+                elif key == ord('g'):
+                    top, left, mode, compact_list = 0, 0, 'source', False
+                else:
+                    top, left, mode, compact_list = max(0, len(doc['lines']) - 1), 0, 'source', False
+            elif key in (31,):
+                toggle_search()
+            elif key == ord('q'): return
+            elif key == ord('?'): show_help()
+            elif key in ('\n', '\r', 10, 13, curses.KEY_ENTER):
+                if show_list and focus == 'citations':
+                    try:
+                        opened_path, opened_line = open_annotation_in_ide(doc, index)
+                        status = f'Opened {opened_path.name}:{opened_line} in IDE'
+                    except OSError as exc:
+                        status = str(exc)
+                elif search_active and query:
+                    goto_match(True)
+            elif key == getattr(curses, 'KEY_COMMAND_ENTER', -1):
+                if search_active and query:
+                    goto_match(False)
             if delta:
                 if compact_list and not wide: select(index + delta); compact_list = True
                 elif mode == 'source': top += delta
@@ -792,7 +1211,7 @@ def _view_code_terminal(doc, index):
         # Disable the SGR mouse reporting run() enabled, so the shell does not
         # receive stray mouse escapes once the overlay closes.
         try:
-            os.write(sys.stdout.fileno(), b'\033[?1002l\033[?1006l\033[?2004l')
+            os.write(sys.stdout.fileno(), b'\033[?1002l\033[?1006l\033[?2004l\033[<u')
         except OSError:
             pass
     if input_mode is None:

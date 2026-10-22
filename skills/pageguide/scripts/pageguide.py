@@ -85,6 +85,36 @@ def make_document(path, annotations=None, title=None):
                 sha256=hashlib.sha256(text.encode()).hexdigest())
 
 
+def combine_sources(specs, title=None):
+    """Build one multi-file document from several (path, annotations) specs.
+
+    Lines from every file are concatenated into a single list; `line_map`
+    records the (file_index, per-file line number) for each combined line, and
+    `files` carries each file's header metadata. Annotation line ranges are
+    shifted into the combined numbering and tagged with their file index.
+    """
+    from datetime import datetime, timezone
+    docs = [make_document(path, annotations) for path, annotations in specs]
+    combined, line_map, files, annotations, offset = [], [], [], [], 0
+    for index, doc in enumerate(docs):
+        files.append(dict(path=doc['path'], name=Path(doc['path']).name if doc['path'] != '-' else 'stdin',
+                          line_count=len(doc['lines'])))
+        for number, line in enumerate(doc['lines'], 1):
+            combined.append(line)
+            line_map.append([index, number])
+        for note in doc['annotations']:
+            shifted = dict(note, start_line=note['start_line'] + offset,
+                           end_line=note['end_line'] + offset, file=index)
+            annotations.append(shifted)
+        offset += len(doc['lines'])
+    text = '\n'.join(combined)
+    return dict(title=clean(title or f"{len(docs)} files"), path=f"{len(docs)} files",
+                source=text, lines=combined, line_map=line_map, files=files,
+                annotations=annotations, glossary=[],
+                sha256=hashlib.sha256(text.encode()).hexdigest(),
+                captured_at=datetime.now(timezone.utc).isoformat())
+
+
 def find_matches(text, query, context=2, case_sensitive=False):
     if not query:
         raise ValueError("Search query must not be empty.")
@@ -167,6 +197,9 @@ def main(argv=None):
     if argv and argv[0] == "web":
         from web_browser import main as web_main
         return web_main(argv[1:])
+    if argv and argv[0] == "diff":
+        from git_diff import main as diff_main
+        return diff_main(argv[1:])
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", action="version", version="PageGuide 0.2.0")
     sub = parser.add_subparsers(dest="action", required=True)
@@ -174,6 +207,7 @@ def main(argv=None):
     workspace = sub.add_parser("workspace", help="Save a multi-file code walkthrough with file tabs, a tree and a linked flow")
     workspace.add_argument("manifest", help="JSON manifest of explicit files, annotations and flow links")
     workspace.add_argument("--json", action="store_true", help="Print structured citation data")
+    sub.add_parser("diff", help="Explain a Git working-tree diff, optionally continuously")
     find = sub.add_parser("find", help="Find literal text in a saved log or source, with line references")
     find.add_argument("query")
     find.add_argument("source", help="File, or - for stdin")
@@ -182,8 +216,13 @@ def main(argv=None):
     find.add_argument("--json", action="store_true")
     for name in ("view", "guide", "cite"):
         p = sub.add_parser(name, help={"view": "Create a local annotated HTML report", "guide": "Print numbered terminal callouts", "cite": "Save evidence and print Herdr citation links"}[name])
-        p.add_argument("source", help="File, or - for stdin")
-        p.add_argument("--annotations", help="JSON callouts with inclusive line numbers")
+        if name == "cite":
+            p.add_argument("source", nargs="+", help="One or more files; multiple files are shown as separated cards")
+            p.add_argument("--annotations", action="append", default=[],
+                           help="JSON callouts for the matching source, in order (repeatable)")
+        else:
+            p.add_argument("source", help="File, or - for stdin")
+            p.add_argument("--annotations", help="JSON callouts with inclusive line numbers")
         p.add_argument("--title")
         if name == "cite":
             p.add_argument("--json", action="store_true", help="Print structured citation data")
@@ -199,6 +238,11 @@ def main(argv=None):
     cap = sub.add_parser("capture", help="Run an explicit command and save its combined output")
     cap.add_argument("-o", "--output", required=True)
     cap.add_argument("command", nargs=argparse.REMAINDER)
+    overlay = sub.add_parser("overlay", help="Open the terminal evidence overlay for one or more files")
+    overlay.add_argument("sources", nargs="+", help="Source files, shown stacked with file separators")
+    overlay.add_argument("--annotations", action="append", default=[],
+                         help="JSON callouts for the matching source, in order (repeatable)")
+    overlay.add_argument("--title")
     args = parser.parse_args(argv)
     try:
         if args.action == "workspace":
@@ -212,6 +256,16 @@ def main(argv=None):
                     print(f"[{item['number']}] {item['file']}:L{item['start_line']}-{item['end_line']} {item['label']}")
                     print(item['url'])
                 print("Ctrl-click any citation to browse all selected files in one evidence pane.")
+            return 0
+        if args.action == "overlay":
+            specs = [(src, (args.annotations[i] or None) if i < len(args.annotations) else None)
+                     for i, src in enumerate(args.sources)]
+            doc = combine_sources(specs, args.title)
+            if not doc["annotations"]:
+                raise ValueError("Add --annotations for at least one file to open the overlay.")
+            sys.path.insert(0, str(ROOT / "scripts"))
+            from herdr_integration import view_terminal
+            view_terminal(doc, 0)
             return 0
         if args.action == "capture":
             return capture(args)
@@ -237,8 +291,14 @@ def main(argv=None):
                 for hit in find_matches(read_source(args.source), args.term, 0):
                     print(f"{clean(args.source)}:{hit['line']}: {hit['text']}")
             return 0
-        doc = make_document(args.source, args.annotations, args.title)
         if args.action == "cite":
+            annotations = args.annotations or []
+            if len(args.source) > 1:
+                specs = [(source, annotations[i] if i < len(annotations) else None)
+                         for i, source in enumerate(args.source)]
+                doc = combine_sources(specs, args.title)
+            else:
+                doc = make_document(args.source[0], annotations[0] if annotations else None, args.title)
             from herdr_integration import save_snapshot
             citations = save_snapshot(doc, screenshot=args.screenshot, source_url=args.source_url)
             if args.json:
@@ -249,8 +309,10 @@ def main(argv=None):
                     print(citation['url'])
                 print("Ctrl-click a URL in Herdr to open its evidence overlay (PageGuide plugin required).")
         elif args.action == "guide":
+            doc = make_document(args.source, args.annotations, args.title)
             print_guide(doc)
         else:
+            doc = make_document(args.source, args.annotations, args.title)
             output = Path(args.output).resolve()
             protected = [Path(p).resolve() for p in (args.source, args.annotations) if p and p != "-"]
             if output in protected:

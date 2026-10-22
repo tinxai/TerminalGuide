@@ -81,12 +81,16 @@ at SKILL_DIR/scripts/pageguide.py using Python 3.9+; do not assume the CLI is on
    **Inside Herdr:** if HERDR_ENV=1, inspect `herdr plugin list`. When
    `pageguide.evidence` is enabled, prefer native evidence citations:
    python3 SKILL_DIR/scripts/pageguide.py cite SOURCE --annotations NOTES.json --json
+
+   For a stacked source view, cite several files together with the command below.
+   For a process walkthrough with tabs/tree/flow, use a code workspace as above:
+   python3 SKILL_DIR/scripts/pageguide.py cite FILE1 FILE2 --annotations NOTES1.json --annotations NOTES2.json --json
    Put the returned URLs in inline Markdown citations beside your explanation,
    such as [1](RETURNED_URL). Preserve each URL exactly; its identifier refers to
    a saved snapshot on this machine. Tell the user to **Ctrl-click** the citation
    to open a terminal overlay and press q or Escape to close it. No HTML needs
    to be opened. This is click activation, not hovering. In code/log evidence, n/p
-   selects another callout, arrows scroll, and / searches the saved source.
+   selects another callout, arrows scroll, and Ctrl+/ toggles source search.
    Web evidence keeps the screenshot visible with its own details controls.
 
    Do not open an overlay automatically while composing an answer. A click
@@ -113,16 +117,19 @@ For single-file code/log evidence, return this reference:
 Ctrl-click opens a citation; q/Escape closes; Up/Down or
 j/k scrolls; Shift+Up/Down moves by a page (or five citation-index entries) and
 Shift+Left/Right moves horizontally by half a pane; Page Up/Page Down (or Space for down)
-scrolls by a page; Left/Right scrolls long source lines; Tab/Shift+Tab selects
+scrolls by a page; in a multi-file snapshot g/G moves to the next/previous file;
+Left/Right scrolls long source lines; Tab/Shift+Tab selects
 the next/previous annotation in the same snapshot (n/p are aliases); v switches
 between source and the complete explanation; e returns to the selected evidence;
 c opens and focuses the citation index, where Up/Down selects evidence and Right returns to
-the source (Left returns to the open index); / searches; ]/[ moves through
-matches; r marks reviewed; f flags; y copies the selected annotation and exact
+the source (Left returns to the open index); Ctrl+/ toggles search, Enter moves
+to the next match, and Cmd+Enter moves to the previous match; r marks reviewed;
+f flags; y copies the selected annotation and exact
 source lines. Cards also have a clickable COPY button, and the footer has
 clickable UP/DOWN buttons. Mouse-wheel support depends on the host terminal
-forwarding both wheel directions. Legacy single-file citations are separate
-snapshots; use a workspace when n/p should cross files in one pane.
+forwarding both wheel directions. Files cited together are displayed as separated
+cards in one snapshot; files cited in separate commands remain separate snapshots.
+Use a workspace for file tabs, a directory tree and linked explanation steps.
 
 The optional HTML report has a searchable source panel, clickable colored callouts, and a
 built-in glossary. General glossary definitions are not contextual model answers.
@@ -140,3 +147,35 @@ its exit code. It is not a PTY or interactive shell recorder. Preserve the user'
 normal execution permissions. Do not rerun a mutating command merely to capture it.
 Reports and captured logs may contain the source's sensitive data; keep them local
 unless the user requests sharing.
+
+## Semantic Git diff watcher
+
+When the user asks to continuously explain code changes, use the bundled watcher:
+
+    pg diff --watch
+
+It captures every file in the unstaged Git diff plus untracked files and waits for
+rapid edits to settle. Files leave the active snapshot after `git add` stages them.
+Watch mode clears the terminal and automatically uses the active installed coding
+agent when detectable, otherwise Pi, OpenCode, Codex, or Claude Code in that order.
+Use `--agent` to override selection. It shows an exhaustive, short CHANGES list
+with at least one bullet per active file. Each settled edit
+replaces the list so only the current diff is shown; `--no-clear` appends instead.
+Each inline evidence reference is a highlighted Ctrl-clickable citation to its
+exact diff range. The renderer uses hanging-indented bullets and does not emit a
+duplicate evidence footer. Multi-file diffs render as separated, color-coded
+stacked file cards with labelled dividers. Each saved annotation contains only its
+corresponding bullet explanation, using a distinct narrow range. Each bullet shows deterministic
+added/deleted line counts for that range. The watcher prefers an authenticated fast
+model unless `--model` is supplied. Ctrl-C stops without an automatic summary; provide a summary
+only when the user separately requests one. While an agent works, a loading
+indicator reports the agent, patch-hunk count, affected-file count, and elapsed
+time. Exact prior snapshots are loaded from a local
+SHA-256 cache keyed by diff bytes, agent, model, and prompt version; `--no-cache`
+forces regeneration. Use `--once` for one snapshot, `--path PATH` to narrow scope,
+`--debounce SECONDS` to control settling time. Diff contents
+are attached as untrusted data and the analyzer is instructed not to use tools or
+edit files. Large snapshots are capped at 2 MiB; binary and oversized untracked
+files are represented by metadata rather than their contents. Git collection is
+local and deterministic. Agent requests are isolated, non-interactive, and instructed
+not to use tools or inspect the repository; the model only summarizes the supplied diff.

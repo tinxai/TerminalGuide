@@ -100,13 +100,15 @@ class PageGuideTests(unittest.TestCase):
     def test_installer_spaces_upgrade_and_collision(self):
         with tempfile.TemporaryDirectory(prefix="pageguide test ") as tmp:
             skill, bin_dir = Path(tmp) / "skills/pageguide", Path(tmp) / "bin"
-            command = [sys.executable, str(ROOT / "install.py"), "--skill-dir", str(skill), "--bin-dir", str(bin_dir)]
+            command = [sys.executable, str(ROOT / "install.py"), "--skill-dir", str(skill),
+                       "--bin-dir", str(bin_dir), "--agent-dir", str(Path(tmp) / "agents")]
             for _ in range(2):
                 result = subprocess.run(command, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                cli = subprocess.run([sys.executable, str(bin_dir / "pageguide"), "explain", "API"],
-                                     capture_output=True, text=True)
-                self.assertEqual(cli.returncode, 0, cli.stderr)
+                for launcher in ("pg", "pageguide"):
+                    cli = subprocess.run([sys.executable, str(bin_dir / launcher), "explain", "API"],
+                                         capture_output=True, text=True)
+                    self.assertEqual(cli.returncode, 0, cli.stderr)
             (skill / ".pageguide-managed").unlink()
             result = subprocess.run(command, capture_output=True, text=True)
             self.assertNotEqual(result.returncode, 0)

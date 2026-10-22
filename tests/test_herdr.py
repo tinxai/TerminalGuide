@@ -85,12 +85,35 @@ class HerdrTests(unittest.TestCase):
                 integration.open_overlay(self.url, 'w2:pR')
             run.assert_not_called()
 
+    def test_pi_stale_pane_id_falls_back_to_live_focused_pane_in_same_tab(self):
+        stale = subprocess.CompletedProcess([], 0, json.dumps({'result': {'pane': {
+            'focused': False, 'workspace_id': 'w1', 'tab_id': 't1'}}}), '')
+        live = subprocess.CompletedProcess([], 0, json.dumps({'result': {'pane': {
+            'focused': True, 'workspace_id': 'w1', 'tab_id': 't1', 'pane_id': 'new-pi'}}}), '')
+        opened = subprocess.CompletedProcess([], 0, '{"result":{"type":"plugin_pane_opened"}}', '')
+        context = {'clicked_url': self.url, 'focused_pane_id': 'old-pi'}
+        with patch.object(integration.subprocess, 'run', side_effect=[stale, live, opened]) as run:
+            integration.open_overlay(self.url, target_pane='old-pi', context=context)
+        self.assertEqual(run.call_args_list[1].args[0], ['herdr', 'pane', 'current', '--current'])
+        self.assertIn('plugin', run.call_args_list[2].args[0])
+
+    def test_stale_pane_fallback_rejects_another_tab(self):
+        stale = subprocess.CompletedProcess([], 0, json.dumps({'result': {'pane': {
+            'focused': False, 'workspace_id': 'w1', 'tab_id': 't1'}}}), '')
+        unrelated = subprocess.CompletedProcess([], 0, json.dumps({'result': {'pane': {
+            'focused': True, 'workspace_id': 'w1', 'tab_id': 'other'}}}), '')
+        with patch.object(integration.subprocess, 'run', side_effect=[stale, unrelated]) as run:
+            with self.assertRaisesRegex(ValueError, 'Focus'):
+                integration.open_overlay(self.url, target_pane='old-pi',
+                                         context={'clicked_url': self.url})
+        self.assertEqual(run.call_count, 2)
+
     def test_handle_passes_clicked_url_and_context(self):
         context = {'clicked_url': self.url, 'focused_pane_id': 'w2:old'}
         env = {'HERDR_PLUGIN_CONTEXT_JSON': json.dumps(context), 'HERDR_PANE_ID': 'w2:pR'}
         with patch.dict(os.environ, env), patch.object(integration, 'open_overlay') as opened:
             integration.handle_link()
-            opened.assert_called_once_with(self.url, target_pane='w2:pR', context=context)
+            opened.assert_called_once_with(self.url, target_pane='w2:old', context=context)
 
     def test_cite_and_plain_cli(self):
         notes = Path(self.temp.name) / 'notes.json'
@@ -101,6 +124,27 @@ class HerdrTests(unittest.TestCase):
         shown = subprocess.run([sys.executable, str(SCRIPTS / 'herdr_integration.py'), 'show', url, '--plain'], capture_output=True, text=True)
         self.assertEqual(shown.returncode, 0, shown.stderr)
         self.assertIn('original evidence', shown.stdout)
+
+    def test_multifile_cite_saves_one_snapshot_with_separated_files(self):
+        first = Path(self.temp.name) / 'first.py'
+        second = Path(self.temp.name) / 'second.toml'
+        first.write_text('def first():\n    return 1\n', encoding='utf-8')
+        second.write_text('[second]\nenabled = true\n', encoding='utf-8')
+        first_notes = Path(self.temp.name) / 'first.json'
+        second_notes = Path(self.temp.name) / 'second.json'
+        first_notes.write_text(json.dumps([dict(start_line=1, label='First', note='First file', quote='def first():')]))
+        second_notes.write_text(json.dumps([dict(start_line=1, label='Second', note='Second file', quote='[second]')]))
+        result = subprocess.run([
+            sys.executable, str(SCRIPTS / 'pageguide.py'), 'cite', str(first), str(second),
+            '--annotations', str(first_notes), '--annotations', str(second_notes), '--json'
+        ], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        citations = json.loads(result.stdout)
+        self.assertEqual(len(citations), 2)
+        doc, _ = integration.load_snapshot(citations[0]['url'])
+        self.assertEqual([item['name'] for item in doc['files']], ['first.py', 'second.toml'])
+        self.assertEqual(doc['line_map'][2], [1, 1])
+        self.assertIn('line_map', doc)
 
     def test_installed_launcher_can_import_snapshot_helper(self):
         skill, bin_dir = Path(self.temp.name) / 'skill', Path(self.temp.name) / 'bin'
@@ -144,6 +188,26 @@ class HerdrTests(unittest.TestCase):
             self.assertIn('original evidence', screen.frames[7])
         self.assertEqual(json.dumps(doc, sort_keys=True), before)
 
+    def test_annotation_source_location_uses_local_multifile_line(self):
+        first = Path(self.temp.name) / 'first.py'
+        second = Path(self.temp.name) / 'second.py'
+        first.write_text('one\ntwo\n', encoding='utf-8')
+        second.write_text('alpha\nbeta\n', encoding='utf-8')
+        notes = Path(self.temp.name) / 'second-notes.json'
+        notes.write_text(json.dumps([dict(start_line=2, label='Beta', note='Second line', quote='beta')]))
+        doc = pg.combine_sources([(str(first), None), (str(second), str(notes))])
+        self.assertEqual(integration.annotation_source_location(doc, 0), (str(second), 2))
+
+    def test_open_annotation_in_ide_uses_configured_command_without_shell(self):
+        doc, _ = integration.load_snapshot(self.url)
+        with patch.dict(os.environ, {'PAGEGUIDE_IDE': 'my-ide --line {line} {file}'}), \
+                patch.object(integration.subprocess, 'Popen') as opened:
+            path, line = integration.open_annotation_in_ide(doc, 0)
+        self.assertEqual((path, line), (self.source.resolve(), 2))
+        command = opened.call_args.args[0]
+        self.assertEqual(command, ['my-ide', '--line', '2', str(self.source.resolve())])
+        self.assertNotIn('shell', opened.call_args.kwargs)
+
     def test_clipboard_text_uses_exact_saved_evidence(self):
         doc, _ = integration.load_snapshot(self.url)
         copied = integration.annotation_copy_text(doc, 0)
@@ -186,9 +250,80 @@ class HerdrTests(unittest.TestCase):
         with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False):
             integration.view_terminal(doc, 0)
         self.assertIn('[CITATIONS]', screen.frames[1])
+        self.assertIn('[ ↑ ] [ ↓ ] evidence', screen.frames[1])
         self.assertIn('[2/2] Second citation', screen.frames[2])
         self.assertIn('[1/2] Evidence', screen.frames[3])
         self.assertIn('◀ focus', screen.frames[4])
+
+    def test_enter_opens_selected_citation_in_ide(self):
+        import curses
+        doc, _ = integration.load_snapshot(self.url)
+        doc['annotations'].append(dict(doc['annotations'][0], label='Second citation'))
+        class Screen:
+            def __init__(self):
+                self.frames, self.frame = [], []
+                self.keys = [ord('c'), curses.KEY_DOWN, ord('\n'), ord('q')]
+            def keypad(self, value): pass
+            def getmaxyx(self): return (24, 120)
+            def erase(self): self.frame = []
+            def addnstr(self, y, x, text, width, attr): self.frame.append(text[:width])
+            def refresh(self): self.frames.append('\n'.join(self.frame))
+            def getch(self): return self.keys.pop(0)
+        screen = Screen()
+        with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), \
+                patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), \
+                patch.object(curses, 'has_colors', return_value=False), \
+                patch.object(integration, 'open_annotation_in_ide', return_value=(self.source, 2)) as opened:
+            integration.view_terminal(doc, 0)
+        opened.assert_called_once_with(doc, 1)
+        self.assertIn('Enter: open selected evidence in IDE', screen.frames[1])
+        self.assertIn('Opened source.txt:2 in IDE', screen.frames[3])
+
+    def test_citation_index_footer_arrows_are_clickable(self):
+        import curses
+        doc, _ = integration.load_snapshot(self.url)
+        doc['annotations'].append(dict(doc['annotations'][0], label='Second citation'))
+        class Screen:
+            def __init__(self):
+                self.frames, self.frame = [], []
+                self.keys = [ord('c'), curses.KEY_MOUSE, curses.KEY_MOUSE, ord('q')]
+            def keypad(self, value): pass
+            def getmaxyx(self): return (24, 120)
+            def erase(self): self.frame = []
+            def addnstr(self, y, x, text, width, attr): self.frame.append(text[:width])
+            def refresh(self): self.frames.append('\n'.join(self.frame))
+            def getch(self): return self.keys.pop(0)
+        screen = Screen()
+        events = [(0, 88, 22, 0, curses.BUTTON1_CLICKED),
+                  (0, 82, 22, 0, curses.BUTTON1_CLICKED)]
+        with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False), patch.object(curses, 'getmouse', side_effect=events):
+            integration.view_terminal(doc, 0)
+        self.assertIn('[2/2] Second citation', screen.frames[2])
+        self.assertIn('[1/2] Evidence', screen.frames[3])
+
+    def test_raw_kitty_arrow_sequences_navigate_citation_index(self):
+        import curses
+        doc, _ = integration.load_snapshot(self.url)
+        doc['annotations'].append(dict(doc['annotations'][0], label='Second citation'))
+        class Screen:
+            def __init__(self):
+                self.frames, self.frame = [], []
+                down = [27] + [ord(char) for char in '[1;1B']
+                up = [27] + [ord(char) for char in '[1;1A']
+                self.keys = [ord('c')] + down + up + [ord('q')]
+            def keypad(self, value): pass
+            def nodelay(self, value): pass
+            def timeout(self, value): pass
+            def getmaxyx(self): return (24, 120)
+            def erase(self): self.frame = []
+            def addnstr(self, y, x, text, width, attr): self.frame.append(text[:width])
+            def refresh(self): self.frames.append('\n'.join(self.frame))
+            def getch(self): return self.keys.pop(0) if self.keys else -1
+        screen = Screen()
+        with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False):
+            integration.view_terminal(doc, 0)
+        self.assertIn('[2/2] Second citation', screen.frames[2])
+        self.assertIn('[1/2] Evidence', screen.frames[3])
 
     def test_tab_and_shift_tab_move_between_evidence(self):
         import curses
@@ -235,26 +370,6 @@ class HerdrTests(unittest.TestCase):
             integration.view_terminal(doc, 0)
         self.assertTrue(any('[2/2] Second citation' in call.args[2] for call in screen.addnstr.call_args_list))
 
-    def test_clickable_scroll_buttons_move_both_directions(self):
-        import curses
-        doc, _ = integration.load_snapshot(self.url)
-        class Screen:
-            def __init__(self): self.frames, self.frame = [], []
-            def keypad(self, value): pass
-            def getmaxyx(self): return (24, 120)
-            def erase(self): self.frame = []
-            def addnstr(self, y, x, text, width, attr): self.frame.append(text[:width])
-            def refresh(self): self.frames.append('\n'.join(self.frame))
-            def getch(self): return self.keys.pop(0)
-        screen = Screen()
-        screen.keys = [curses.KEY_MOUSE, curses.KEY_MOUSE, ord('q')]
-        events = [(0, 10, 23, 0, curses.BUTTON1_CLICKED),
-                  (0, 2, 23, 0, curses.BUTTON1_CLICKED)]
-        with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False), patch.object(curses, 'getmouse', side_effect=events):
-            integration.view_terminal(doc, 0)
-        self.assertNotIn('original evidence', screen.frames[1])
-        self.assertIn('original evidence', screen.frames[2])
-
     def test_annotation_copy_button_uses_system_clipboard(self):
         import curses
         doc, _ = integration.load_snapshot(self.url)
@@ -262,7 +377,25 @@ class HerdrTests(unittest.TestCase):
         screen = MagicMock()
         screen.getmaxyx.return_value = (24, 120)
         screen.getch.side_effect = [curses.KEY_MOUSE, ord('q')]
-        with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False), patch.object(curses, 'getmouse', return_value=(0, 90, 12, 0, curses.BUTTON1_CLICKED)), patch.object(integration, 'copy_to_clipboard') as copied:
+        with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False), patch.object(curses, 'getmouse', return_value=(0, 90, 13, 0, curses.BUTTON1_CLICKED)), patch.object(integration, 'copy_to_clipboard') as copied:
+            integration.view_terminal(doc, 0)
+        copied.assert_called_once()
+        self.assertIn('original evidence', copied.call_args.args[0])
+        rendered = [call.args[2] for call in screen.addnstr.call_args_list]
+        self.assertTrue(any('[ COPY ]' in text for text in rendered))
+        self.assertTrue(any('[ COPIED ]' in text for text in rendered))
+
+    def test_sgr_click_on_annotation_copy_button_uses_system_clipboard(self):
+        import curses
+        doc, _ = integration.load_snapshot(self.url)
+        from unittest.mock import MagicMock
+        screen = MagicMock()
+        screen.getmaxyx.return_value = (24, 120)
+        # SGR coordinates are one-based. (91, 14) lands on the first card's
+        # copy row and is converted by the reader to screen position (90, 13).
+        sgr_click = '\x1b[<0;91;14M\x1b[<0;91;14m'
+        screen.getch.side_effect = [ord(char) for char in sgr_click] + [ord('q')]
+        with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False), patch.object(integration, 'copy_to_clipboard') as copied:
             integration.view_terminal(doc, 0)
         copied.assert_called_once()
         self.assertIn('original evidence', copied.call_args.args[0])
@@ -273,7 +406,7 @@ class HerdrTests(unittest.TestCase):
         doc, _ = integration.load_snapshot(self.url)
         screen = MagicMock()
         screen.getmaxyx.return_value = (24, 120)
-        screen.getch.side_effect = list(map(ord, '\x1b[<0;91;13M\x1b[<0;91;13mq'))
+        screen.getch.side_effect = list(map(ord, '\x1b[<0;91;14M\x1b[<0;91;14mq'))
         with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False), patch.object(integration, 'copy_to_clipboard') as copied:
             integration.view_terminal(doc, 0)
         copied.assert_called_once()
@@ -339,6 +472,116 @@ class HerdrTests(unittest.TestCase):
                 process.kill()
                 process.wait()
             os.close(master)
+
+
+    def test_multifile_overlay_shows_headers_separators_and_per_file_numbers(self):
+        import curses
+        a = Path(self.temp.name) / 'a.py'
+        a.write_text('import os\n\ndef run():\n    return 1\n', encoding='utf-8')
+        b = Path(self.temp.name) / 'b.toml'
+        b.write_text('[plugin]\nname = "pg"\n', encoding='utf-8')
+        ann = Path(self.temp.name) / 'a.json'
+        ann.write_text(json.dumps([dict(start_line=3, end_line=4, label='Run', note='Entry', quote='def run():')]), encoding='utf-8')
+        doc = pg.combine_sources([(str(a), str(ann)), (str(b), None)])
+        self.assertIn('line_map', doc)
+        self.assertEqual([f['name'] for f in doc['files']], ['a.py', 'b.toml'])
+
+        class Screen:
+            def __init__(self): self.frame, self.frames, self.keys = [], [], [ord('g'), ord('G'), ord('q')]
+            def keypad(self, value): pass
+            def nodelay(self, value): pass
+            def getmaxyx(self): return (26, 100)
+            def erase(self): self.frame = []
+            def addnstr(self, y, x, text, width, attr=0): self.frame.append(text[:width])
+            def refresh(self): self.frames.append('\n'.join(self.frame))
+            def getch(self): return self.keys.pop(0)
+        screen = Screen()
+        with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'mouseinterval'), patch.object(curses, 'has_colors', return_value=False):
+            integration.view_terminal(doc, 0)
+        rendered = '\n'.join(screen.frame)
+        self.assertIn('FILE SEPARATOR', rendered)
+        self.assertIn('Stacked files', rendered)
+        self.assertIn('g/G files', rendered)
+        self.assertIn('ANNOTATIONS', rendered)
+        self.assertTrue(any('a.py' in piece and '1/2' in piece and '4 lines' in piece for piece in screen.frame))
+        self.assertTrue(any('b.toml' in piece and '2/2' in piece and '2 lines' in piece for piece in screen.frame))
+        self.assertTrue(any(piece.startswith('╭') for piece in screen.frame))
+        self.assertTrue(any(piece.startswith('╰') for piece in screen.frame))
+        self.assertIn('File 2/2: b.toml', screen.frames[1])
+        self.assertIn('File 1/2: a.py', screen.frames[2])
+
+
+    def test_bottom_panel_only_shows_search_and_shortcuts_hint(self):
+        import curses
+        from unittest.mock import MagicMock
+        screen = MagicMock()
+        screen.getmaxyx.return_value = (24, 120)
+        screen.getch.return_value = ord('q')
+        with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False):
+            integration.view_terminal(self.doc, 0)
+        rendered = [call.args[2] for call in screen.addnstr.call_args_list]
+        self.assertTrue(any('Ctrl+/ to search' in text for text in rendered))
+        self.assertTrue(any('?  shortcuts' in text for text in rendered))
+        for hidden_group in ('Navigation:', 'Search:', 'Evidence:', 'Actions:'):
+            self.assertFalse(any(hidden_group in text for text in rendered), hidden_group)
+        self.assertTrue(any(text.startswith('╭') for text in rendered))
+        self.assertTrue(any(text.startswith('╰') for text in rendered))
+        screen.move.assert_any_call(22, 6)
+
+    def test_search_slash_only_highlights_while_typing_and_click_focuses_it(self):
+        import curses
+        from unittest.mock import MagicMock
+        screen = MagicMock()
+        screen.getmaxyx.return_value = (24, 120)
+        screen.getch.side_effect = [curses.KEY_MOUSE, 31, ord('q')]
+        screen.get_wch.side_effect = ['r', 'e', 'v', 'i', 'e', 'w', '/', 't', 'h', 'i', 's', '\n']
+        with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False), patch.object(curses, 'getmouse', return_value=(0, 3, 22, 0, curses.BUTTON1_CLICKED)):
+            integration.view_terminal(self.doc, 0)
+        slash_calls = [call for call in screen.addnstr.call_args_list if call.args[2] == ' / ']
+        self.assertGreaterEqual(len(slash_calls), 3)
+        self.assertFalse(slash_calls[0].args[4] & curses.A_REVERSE)
+        self.assertTrue(any(call.args[4] & curses.A_REVERSE for call in slash_calls[1:-1]))
+        self.assertFalse(slash_calls[-1].args[4] & curses.A_REVERSE)
+        self.assertTrue(any(call.args[2] == 'review/this' for call in screen.addnstr.call_args_list))
+
+    def test_enter_moves_to_next_search_match_and_command_enter_moves_back(self):
+        import curses
+        doc, _ = integration.load_snapshot(self.url)
+        doc['source'] = 'hit one\nother\nhit two\nhit three'
+        doc['lines'] = doc['source'].splitlines()
+        class Screen:
+            def __init__(self):
+                self.frames, self.frame = [], []
+                self.keys = [31, 10, 777, 31, ord('q')]
+                self.search_keys = iter(['h', 'i', 't', '\n'])
+            def keypad(self, value): pass
+            def nodelay(self, value): pass
+            def timeout(self, value): pass
+            def getmaxyx(self): return (24, 120)
+            def erase(self): self.frame = []
+            def addnstr(self, y, x, text, width, attr=0): self.frame.append(text[:width])
+            def move(self, y, x): pass
+            def refresh(self): self.frames.append('\n'.join(self.frame))
+            def getch(self): return self.keys.pop(0)
+            def get_wch(self): return next(self.search_keys)
+        screen = Screen()
+        with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'KEY_COMMAND_ENTER', 777, create=True), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False):
+            integration.view_terminal(doc, 0)
+        match_two = next(i for i, frame in enumerate(screen.frames) if 'Match 2/3' in frame)
+        self.assertTrue(any('Match 1/3' in frame for frame in screen.frames[match_two + 1:]))
+
+    def test_question_mark_opens_shortcuts_panel(self):
+        import curses
+        from unittest.mock import MagicMock
+        screen = MagicMock()
+        screen.getmaxyx.return_value = (24, 120)
+        screen.getch.side_effect = [ord('?'), ord('x'), ord('q')]
+        with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False):
+            integration.view_terminal(self.doc, 0)
+        rendered = [call.args[2] for call in screen.addnstr.call_args_list]
+        for heading in ('NAVIGATION', 'SEARCH', 'ACTIONS', 'OTHERS'):
+            self.assertTrue(any(heading in text for text in rendered), heading)
+        self.assertTrue(any('Show this help' in text for text in rendered))
 
 
 if __name__ == '__main__':
