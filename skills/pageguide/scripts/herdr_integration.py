@@ -555,32 +555,37 @@ def _view_code_terminal(doc, index):
                         cards.sort(key=lambda card: doc['annotations'][card[0]]['start_line'])
                         for position, (i, note_lines, card_height) in enumerate(cards):
                             item = doc['annotations'][i]
-                            target = 8 + min(visible - 1, max(0, item['start_line'] - 1 - top))
+                            target_top = 8 + max(0, min(visible - 1, item['start_line'] - 1 - top))
+                            target_bottom = 8 + max(0, min(visible - 1, item['end_line'] - 1 - top))
                             last_card_start = max(6, h - 2 - card_height)
-                            card_y = min(max(6, target - 1, next_row), last_card_start)
+                            card_y = min(max(6, target_top - 1, next_row), last_card_start)
                             next_row = card_y + card_height
                             line_attr = colors.get((i % 6) + 1, curses.A_BOLD) | curses.A_BOLD
                             panel_attr = panels.get((i % 6) + 1, curses.A_REVERSE) | curses.A_BOLD
-                            # Route each arrow through a small gutter so a card
-                            # can move to avoid overlap while still pointing to
-                            # the exact first line of its source range.
+                            # Connect the bubble to its whole source region: a
+                            # vertical spine with a left-pointing arrow at the
+                            # region's first and last visible line, so each
+                            # callout visibly spans the lines it covers. Each card
+                            # uses its own lane so spines never collide.
                             source_edge = panel_x - 7
                             lane = panel_x - 2 - (position % 4)
                             anchor = card_y + 1
-                            # ASCII keeps every glyph in the user's configured
-                            # terminal font instead of mixing fallback fonts for
-                            # box-drawing and symbol characters.
-                            down_dir = anchor > target
-                            put(target, source_edge, '◀' + '─' * (lane - source_edge), line_attr,
-                                lane - source_edge + 1)
-                            if anchor != target:
-                                put(target, lane, '┐' if down_dir else '┘', line_attr, 1)
-                                for arrow_row in range(min(target, anchor) + 1, max(target, anchor)):
-                                    put(arrow_row, lane, '│', line_attr, 1)
-                                put(anchor, lane, ('└' if down_dir else '┌') + '─' * (panel_x - lane - 1),
-                                    line_attr, panel_x - lane)
-                            else:
-                                put(anchor, lane, '─' * (panel_x - lane), line_attr, panel_x - lane)
+                            heads = {target_top, target_bottom}
+                            spine_top, spine_bottom = min(target_top, anchor), max(target_bottom, anchor)
+                            junction = {(1, 0, 1, 0): '┘', (0, 1, 1, 0): '┐', (1, 0, 0, 1): '└',
+                                        (0, 1, 0, 1): '┌', (1, 1, 1, 0): '┤', (1, 1, 0, 1): '├',
+                                        (1, 1, 1, 1): '┼', (1, 0, 1, 1): '┴', (0, 1, 1, 1): '┬',
+                                        (0, 0, 1, 1): '─', (0, 0, 1, 0): '─', (0, 0, 0, 1): '─'}
+                            for r in range(spine_top, spine_bottom + 1):
+                                up, down = r > spine_top, r < spine_bottom
+                                head, bubble_row = r in heads, r == anchor
+                                if head:
+                                    put(r, source_edge, '◀' + '─' * (lane - source_edge - 1),
+                                        line_attr, lane - source_edge)
+                                if bubble_row and lane + 1 < panel_x:
+                                    put(r, lane + 1, '─' * (panel_x - lane - 1), line_attr, panel_x - lane - 1)
+                                put(r, lane, junction.get((int(up), int(down), int(head), int(bubble_row)), '│'),
+                                    line_attr, 1)
                             # Outlined bubble: a rounded colored border on the default
                             # background, matching the reference callout cards. The
                             # border carries the evidence color; the title and body
@@ -601,7 +606,10 @@ def _view_code_terminal(doc, index):
                             bottom = card_y + card_height - 1
                             copy_row = bottom - 1
                             put(copy_row, panel_x, '│', border, 1)
-                            copy_label = ' ✓ copied ' if copied == i else ' ⧉ copy '
+                            # Keep the action label ASCII-only: symbol fonts can
+                            # render the old clipboard/check glyphs as unrelated
+                            # icons or make the button look corrupted.
+                            copy_label = '[ COPIED ]' if copied == i else '[ COPY ]'
                             put(copy_row, panel_x + 1, copy_label.center(inner), border | curses.A_REVERSE, inner)
                             put(copy_row, panel_x + panel_width - 1, '│', border, 1)
                             copy_targets[copy_row] = (i, panel_x)
@@ -681,6 +689,10 @@ def _view_code_terminal(doc, index):
                             sel_cur = char_at(mx, my)
                     elif (button & 3) == 0:                # left button
                         if pressed:
+                            # Keep selection inside the source canvas. Without
+                            # the right-hand bound, SGR clicks on a callout's
+                            # COPY button were mistaken for source drags and the
+                            # button never received the click.
                             if (mode == 'source' and (not show_list or sidebar)
                                     and 8 <= my < 8 + visible
                                     and x + PREFIX_LEN <= mx < x + content_width):

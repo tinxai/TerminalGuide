@@ -266,6 +266,24 @@ class HerdrTests(unittest.TestCase):
             integration.view_terminal(doc, 0)
         copied.assert_called_once()
         self.assertIn('original evidence', copied.call_args.args[0])
+        rendered = [call.args[2] for call in screen.addnstr.call_args_list]
+        self.assertTrue(any('[ COPY ]' in text for text in rendered))
+        self.assertTrue(any('[ COPIED ]' in text for text in rendered))
+
+    def test_sgr_click_on_annotation_copy_button_uses_system_clipboard(self):
+        import curses
+        doc, _ = integration.load_snapshot(self.url)
+        from unittest.mock import MagicMock
+        screen = MagicMock()
+        screen.getmaxyx.return_value = (24, 120)
+        # SGR coordinates are one-based. (91, 13) lands on the first card's
+        # copy row and is converted by the reader to screen position (90, 12).
+        sgr_click = '\x1b[<0;91;13M\x1b[<0;91;13m'
+        screen.getch.side_effect = [ord(char) for char in sgr_click] + [ord('q')]
+        with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False), patch.object(integration, 'copy_to_clipboard') as copied:
+            integration.view_terminal(doc, 0)
+        copied.assert_called_once()
+        self.assertIn('original evidence', copied.call_args.args[0])
 
     def test_sgr_mouse_copy_button_is_not_a_source_drag(self):
         import curses
