@@ -21,10 +21,11 @@ def install(skill_dir, bin_dir):
         raise ValueError(f"Refusing to replace symlink: {skill_dir}")
     if skill_dir.exists() and not (skill_dir / MARKER).is_file():
         raise ValueError(f"{skill_dir} already exists and is not managed by this installer.")
-    launcher = bin_dir / "pageguide"
+    launchers = [bin_dir / "pg", bin_dir / "pageguide"]
     signature = "# PageGuide managed launcher\n"
-    if launcher.is_symlink() or (launcher.exists() and signature not in launcher.read_text(encoding="utf-8")):
-        raise ValueError(f"Refusing to replace unrelated launcher: {launcher}")
+    for launcher in launchers:
+        if launcher.is_symlink() or (launcher.exists() and signature not in launcher.read_text(encoding="utf-8")):
+            raise ValueError(f"Refusing to replace unrelated launcher: {launcher}")
     skill_dir.parent.mkdir(parents=True, exist_ok=True)
     bin_dir.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".pageguide-install-", dir=skill_dir.parent) as temp:
@@ -37,21 +38,22 @@ def install(skill_dir, bin_dir):
         try:
             stage.rename(skill_dir)
             content = "#!/usr/bin/env python3\n" + signature + "import runpy\nrunpy.run_path(" + repr(str(skill_dir / "scripts" / "pageguide.py")) + ", run_name='__main__')\n"
-            fd, name = tempfile.mkstemp(prefix=".pageguide-", dir=bin_dir)
-            try:
-                with os.fdopen(fd, "w", encoding="utf-8") as stream:
-                    stream.write(content)
-                os.chmod(name, 0o755)
-                os.replace(name, launcher)
-            finally:
-                if os.path.exists(name):
-                    os.unlink(name)
+            for launcher in launchers:
+                fd, name = tempfile.mkstemp(prefix=".pageguide-", dir=bin_dir)
+                try:
+                    with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                        stream.write(content)
+                    os.chmod(name, 0o755)
+                    os.replace(name, launcher)
+                finally:
+                    if os.path.exists(name):
+                        os.unlink(name)
         except Exception:
             shutil.rmtree(skill_dir, ignore_errors=True)
             if backup.exists():
                 backup.rename(skill_dir)
             raise
-    return skill_dir, launcher
+    return skill_dir, launchers[0]
 
 
 def install_opencode_agent(agent_dir):

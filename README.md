@@ -168,10 +168,10 @@ Website automation optionally requires Playwright and Chromium.
 ## Watch a semantic Git diff
 
 Run this inside any Git repository after installing PageGuide and authenticating
-OpenCode:
+at least one supported coding agent:
 
 ~~~sh
-pageguide diff --watch
+pg diff --watch
 ~~~
 
 PageGuide watches every file in the ordinary unstaged Git diff plus untracked
@@ -186,28 +186,37 @@ exact diff lines. Press Ctrl-C to stop; no session summary is generated unless t
 user separately requests one. Citations stay inline with hanging-indented bullets;
 PageGuide does not duplicate them in a large evidence footer. Bullets have extra
 vertical spacing, and each evidence overlay shows only that citation's focused
-explanation rather than the complete list. Every bullet also shows deterministic
+explanation rather than the complete list. Multi-file diffs render as separate,
+color-coded stacked file cards with labelled dividers and spacing between files.
+Every bullet also shows deterministic
 green `+N` and red `-N` counts calculated from its cited diff range. Git collection is performed
-locally and identically on every refresh. OpenCode runs an isolated one-step
-summarizer whose permissions deny every tool, so the model only reads the
-finished diff and returns the cited list.
+locally and identically on every refresh. PageGuide automatically uses the active
+coding agent when detectable, otherwise the first installed agent in this order:
+Pi, OpenCode, Codex, then Claude Code. The request is non-interactive and isolated;
+the agent receives the finished line-numbered diff and instructions not to use tools.
+A visible loading indicator reports the selected agent, number of diff changes
+(patch hunks), affected-file count, and elapsed time while generation runs.
 
 Useful variants:
 
 ~~~sh
-pageguide diff --once                 # one semantic snapshot
-pageguide diff --watch --path src     # only changes under src
-pageguide diff --watch --debounce 2   # wait longer after rapid saves
-pageguide diff --watch --no-clear     # preserve output from an earlier session
+pg diff --once                        # one semantic snapshot
+pg diff --watch --path src            # only changes under src
+pg diff --watch --debounce 2          # wait longer after rapid saves
+pg diff --watch --no-clear            # preserve output from an earlier session
+pg diff --watch --agent codex         # explicitly select an installed agent
+pg diff --once --no-cache             # force a fresh explanation
 ~~~
 
-Each changed snapshot is a new model request. Large diffs are capped at 2 MiB. Set
-`PAGEGUIDE_OPENCODE` or pass `--opencode` when the executable has another name,
-and use `--model provider/model#variant` to select a model explicitly. Without an
-override, watch mode selects an authenticated fast model to reduce startup delay
-and falls back to the normal OpenCode default if that model is unavailable.
-The optional HTML viewer is an offline file. Codex itself uses your normal
-Codex account and model connection.
+Explanations are cached locally by the SHA-256 digest of the exact diff, selected
+agent, model, and prompt version. Returning to an identical change loads the prior
+explanation immediately; any byte-level diff change causes a fresh request. Use
+`--no-cache` to bypass it. Large diffs are capped at 2 MiB. Select an agent with
+`--agent pi|opencode|codex|claude`, use `--executable PATH` for a custom binary,
+or set `PAGEGUIDE_PI`, `PAGEGUIDE_OPENCODE`, `PAGEGUIDE_CODEX`, or
+`PAGEGUIDE_CLAUDE`. `--model` is passed to the selected agent. OpenCode additionally
+selects an authenticated fast model when no model is specified, then falls back to
+its normal default if that model is unavailable.
 
 ## Install in Codex
 

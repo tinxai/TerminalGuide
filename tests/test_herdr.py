@@ -188,6 +188,26 @@ class HerdrTests(unittest.TestCase):
             self.assertIn('original evidence', screen.frames[7])
         self.assertEqual(json.dumps(doc, sort_keys=True), before)
 
+    def test_annotation_source_location_uses_local_multifile_line(self):
+        first = Path(self.temp.name) / 'first.py'
+        second = Path(self.temp.name) / 'second.py'
+        first.write_text('one\ntwo\n', encoding='utf-8')
+        second.write_text('alpha\nbeta\n', encoding='utf-8')
+        notes = Path(self.temp.name) / 'second-notes.json'
+        notes.write_text(json.dumps([dict(start_line=2, label='Beta', note='Second line', quote='beta')]))
+        doc = pg.combine_sources([(str(first), None), (str(second), str(notes))])
+        self.assertEqual(integration.annotation_source_location(doc, 0), (str(second), 2))
+
+    def test_open_annotation_in_ide_uses_configured_command_without_shell(self):
+        doc, _ = integration.load_snapshot(self.url)
+        with patch.dict(os.environ, {'PAGEGUIDE_IDE': 'my-ide --line {line} {file}'}), \
+                patch.object(integration.subprocess, 'Popen') as opened:
+            path, line = integration.open_annotation_in_ide(doc, 0)
+        self.assertEqual((path, line), (self.source.resolve(), 2))
+        command = opened.call_args.args[0]
+        self.assertEqual(command, ['my-ide', '--line', '2', str(self.source.resolve())])
+        self.assertNotIn('shell', opened.call_args.kwargs)
+
     def test_clipboard_text_uses_exact_saved_evidence(self):
         doc, _ = integration.load_snapshot(self.url)
         copied = integration.annotation_copy_text(doc, 0)
@@ -234,6 +254,30 @@ class HerdrTests(unittest.TestCase):
         self.assertIn('[2/2] Second citation', screen.frames[2])
         self.assertIn('[1/2] Evidence', screen.frames[3])
         self.assertIn('◀ focus', screen.frames[4])
+
+    def test_enter_opens_selected_citation_in_ide(self):
+        import curses
+        doc, _ = integration.load_snapshot(self.url)
+        doc['annotations'].append(dict(doc['annotations'][0], label='Second citation'))
+        class Screen:
+            def __init__(self):
+                self.frames, self.frame = [], []
+                self.keys = [ord('c'), curses.KEY_DOWN, ord('\n'), ord('q')]
+            def keypad(self, value): pass
+            def getmaxyx(self): return (24, 120)
+            def erase(self): self.frame = []
+            def addnstr(self, y, x, text, width, attr): self.frame.append(text[:width])
+            def refresh(self): self.frames.append('\n'.join(self.frame))
+            def getch(self): return self.keys.pop(0)
+        screen = Screen()
+        with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), \
+                patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), \
+                patch.object(curses, 'has_colors', return_value=False), \
+                patch.object(integration, 'open_annotation_in_ide', return_value=(self.source, 2)) as opened:
+            integration.view_terminal(doc, 0)
+        opened.assert_called_once_with(doc, 1)
+        self.assertIn('Enter: open selected evidence in IDE', screen.frames[1])
+        self.assertIn('Opened source.txt:2 in IDE', screen.frames[3])
 
     def test_citation_index_footer_arrows_are_clickable(self):
         import curses

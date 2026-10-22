@@ -100,6 +100,65 @@ class GitDiffTests(unittest.TestCase):
         self.assertEqual(seen["model"], "openai/gpt-5.3-codex-spark")
         self.assertIn("Useful", answer)
 
+    def test_pi_codex_and_claude_run_noninteractive_isolated_requests(self):
+        for agent in ("pi", "codex", "claude"):
+            seen = {}
+            def fake_run(command, **kwargs):
+                if command[:2] == ["git", "init"]:
+                    return subprocess.CompletedProcess(command, 0, "", "")
+                seen["command"] = command
+                seen["input"] = kwargs.get("input")
+                attachment = next((item[1:] for item in command if item.startswith("@")), None)
+                if attachment:
+                    seen["attachment"] = Path(attachment).read_text()
+                return subprocess.CompletedProcess(command, 0, "CHANGES\n- a.py: changed (L1)", "")
+            with self.subTest(agent=agent), \
+                    patch.object(git_diff.shutil, "which", return_value=f"/bin/{agent}"), \
+                    patch.object(git_diff.subprocess, "run", side_effect=fake_run):
+                answer = git_diff.explain(Path.cwd(), "+change\n", agent=agent)
+            self.assertIn("CHANGES", answer)
+            if agent == "pi":
+                self.assertIn("--no-tools", seen["command"])
+                self.assertIn("1 | +change", seen["attachment"])
+            elif agent == "codex":
+                self.assertIn("--ephemeral", seen["command"])
+                self.assertIn("1 | +change", seen["input"])
+            else:
+                self.assertIn("--no-session-persistence", seen["command"])
+                self.assertIn("1 | +change", seen["input"])
+
+    def test_agent_detection_prefers_active_agent_then_installed_order(self):
+        with patch.dict(git_diff.os.environ, {"PI_CODING_AGENT": "1"}, clear=True), \
+                patch.object(git_diff.shutil, "which", side_effect=lambda name: f"/bin/{name}"):
+            self.assertEqual(git_diff.detect_agent(), "pi")
+        with patch.dict(git_diff.os.environ, {}, clear=True), \
+                patch.object(git_diff.shutil, "which",
+                             side_effect=lambda name: "/bin/claude" if name == "claude" else None):
+            self.assertEqual(git_diff.detect_agent(), "claude")
+
+    def test_exact_diff_cache_is_agent_model_and_content_specific(self):
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.dict(git_diff.os.environ, {"XDG_CACHE_HOME": tmp}):
+            git_diff.save_cached_explanation("+same\n", "pi", "fast", "cached answer")
+            self.assertEqual(git_diff.load_cached_explanation("+same\n", "pi", "fast"),
+                             "cached answer")
+            self.assertIsNone(git_diff.load_cached_explanation("+changed\n", "pi", "fast"))
+            self.assertIsNone(git_diff.load_cached_explanation("+same\n", "codex", "fast"))
+            self.assertIsNone(git_diff.load_cached_explanation("+same\n", "pi", "other"))
+
+    def test_non_tty_loading_state_reports_agent_and_workload(self):
+        output = StringIO()
+        with patch("sys.stderr", output):
+            with git_diff.loading_state("pi", 3, 2):
+                pass
+        self.assertIn("pi is explaining 3 changes across 2 files", output.getvalue())
+
+    def test_diff_workload_counts_hunks_and_metadata_only_files(self):
+        diff = ("diff --git a/a.py b/a.py\n@@ -1 +1 @@\n-old\n+new\n"
+                "@@ -8 +8 @@\n-before\n+after\n"
+                "diff --git a/renamed.py b/moved.py\nsimilarity index 100%\n")
+        self.assertEqual(git_diff.diff_workload(diff), (3, 2))
+
     def test_watch_session_clears_old_output_once_by_default(self):
         class TtyOutput(StringIO):
             def isatty(self):
@@ -122,12 +181,12 @@ class GitDiffTests(unittest.TestCase):
         explain = unittest.mock.Mock(return_value="CHANGES\n- a.py: changed (L1-L2)")
         with patch.object(git_diff, "repository_root", return_value=Path("/repo")), \
              patch.object(git_diff, "git_snapshot", side_effect=[first, second]), \
-             patch.object(git_diff.time, "monotonic", side_effect=[0.0, 1.0]), \
+             patch.object(git_diff.time, "monotonic", side_effect=[0.0, 0.0, 1.0, 1.0]), \
              patch.object(git_diff.time, "sleep", side_effect=[None, KeyboardInterrupt]), \
              patch.object(git_diff, "explain", explain), \
              patch.object(git_diff, "save_evidence", return_value=[]), \
              patch("sys.stdout", output):
-            status = git_diff.main(["--watch", "--debounce", "0"])
+            status = git_diff.main(["--watch", "--debounce", "0", "--no-cache"])
         text = output.getvalue()
         self.assertEqual(status, 130)
         self.assertEqual(explain.call_count, 2)
@@ -239,6 +298,30 @@ class GitDiffTests(unittest.TestCase):
         self.assertEqual((citations[0]["additions"], citations[0]["deletions"]), (1, 1))
         self.assertIn("a.py", note["label"])
         self.assertEqual(note["note"], "Behavior changes (L2-L3).")
+
+    def test_saved_multifile_diff_uses_stacked_file_card_metadata(self):
+        captured = {}
+        def fake_save(doc):
+            captured['doc'] = doc
+            return [{"url": f"https://pageguide.invalid/evidence/abc/{index}",
+                     "label": note["label"]}
+                    for index, note in enumerate(doc['annotations'], 1)]
+        module = types.SimpleNamespace(save_snapshot=fake_save)
+        diff = ("diff --git a/src/a.py b/src/a.py\n-old\n+new\n"
+                "diff --git a/tests/test_a.py b/tests/test_a.py\n+test\n")
+        explanation = ("CHANGES\n- src/a.py: changes behavior (L2-L3)\n"
+                       "- tests/test_a.py: adds coverage (L5-L5)")
+        with patch.dict(sys.modules, {"herdr_integration": module}):
+            git_diff.save_evidence(Path('/repo'), diff, explanation)
+        doc = captured['doc']
+        self.assertEqual(doc['path'], '2 files')
+        self.assertEqual([item['name'] for item in doc['files']], ['a.py', 'test_a.py'])
+        self.assertEqual([item['path'] for item in doc['files']],
+                         ['/repo/src/a.py', '/repo/tests/test_a.py'])
+        self.assertEqual(doc['line_map'], [[0, 1], [0, 2], [0, 3],
+                                           [1, 1], [1, 2]])
+        self.assertEqual([item['file'] for item in doc['annotations']], [0, 1])
+        self.assertFalse(doc['lines'][0].startswith('     1 |'))
 
     def test_each_changed_file_becomes_separate_evidence(self):
         lines = git_diff.numbered("diff --git a/a.py b/a.py\n+a\n"

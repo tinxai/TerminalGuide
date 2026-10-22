@@ -59,7 +59,7 @@ command -v python3 >/dev/null 2>&1 || {
 python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else "Python 3.9+ is required.")'
 
 # Claude Code uses its own skill directory. Install it first, then install the
-# shared copy last so the pageguide launcher points at the canonical shared copy.
+# shared copy last so the pg launchers point at the canonical shared copy.
 if [ "$INSTALL_CLAUDE" -eq 1 ] && command -v claude >/dev/null 2>&1; then
     python3 "$SCRIPT_DIR/install.py" \
         --skill-dir "$CLAUDE_SKILL_DIR" \
@@ -198,11 +198,11 @@ fi
 
 # Smoke-test the launcher, renderer, snapshot writer, URL parser, hash/range
 # validation, and plain evidence reader without leaving a test snapshot behind.
-"$BIN_DIR/pageguide" --version
-"$BIN_DIR/pageguide" guide "$SCRIPT_DIR/examples/terminal.log" \
+"$BIN_DIR/pg" --version
+"$BIN_DIR/pg" guide "$SCRIPT_DIR/examples/terminal.log" \
     --annotations "$SCRIPT_DIR/examples/annotations.json" >/dev/null
 SMOKE_DIR=$(mktemp -d)
-XDG_STATE_HOME="$SMOKE_DIR/state" "$BIN_DIR/pageguide" cite \
+XDG_STATE_HOME="$SMOKE_DIR/state" "$BIN_DIR/pg" cite \
     "$SCRIPT_DIR/examples/terminal.log" \
     --annotations "$SCRIPT_DIR/examples/annotations.json" --json > "$SMOKE_DIR/citations.json"
 SMOKE_URL=$(python3 - "$SMOKE_DIR/citations.json" <<'PY'

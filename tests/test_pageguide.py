@@ -105,9 +105,10 @@ class PageGuideTests(unittest.TestCase):
             for _ in range(2):
                 result = subprocess.run(command, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                cli = subprocess.run([sys.executable, str(bin_dir / "pageguide"), "explain", "API"],
-                                     capture_output=True, text=True)
-                self.assertEqual(cli.returncode, 0, cli.stderr)
+                for launcher in ("pg", "pageguide"):
+                    cli = subprocess.run([sys.executable, str(bin_dir / launcher), "explain", "API"],
+                                         capture_output=True, text=True)
+                    self.assertEqual(cli.returncode, 0, cli.stderr)
             (skill / ".pageguide-managed").unlink()
             result = subprocess.run(command, capture_output=True, text=True)
             self.assertNotEqual(result.returncode, 0)
