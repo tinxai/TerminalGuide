@@ -262,7 +262,7 @@ class HerdrTests(unittest.TestCase):
         screen = MagicMock()
         screen.getmaxyx.return_value = (24, 120)
         screen.getch.side_effect = [curses.KEY_MOUSE, ord('q')]
-        with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False), patch.object(curses, 'getmouse', return_value=(0, 90, 12, 0, curses.BUTTON1_CLICKED)), patch.object(integration, 'copy_to_clipboard') as copied:
+        with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False), patch.object(curses, 'getmouse', return_value=(0, 90, 13, 0, curses.BUTTON1_CLICKED)), patch.object(integration, 'copy_to_clipboard') as copied:
             integration.view_terminal(doc, 0)
         copied.assert_called_once()
         self.assertIn('original evidence', copied.call_args.args[0])
@@ -276,9 +276,9 @@ class HerdrTests(unittest.TestCase):
         from unittest.mock import MagicMock
         screen = MagicMock()
         screen.getmaxyx.return_value = (24, 120)
-        # SGR coordinates are one-based. (91, 13) lands on the first card's
-        # copy row and is converted by the reader to screen position (90, 12).
-        sgr_click = '\x1b[<0;91;13M\x1b[<0;91;13m'
+        # SGR coordinates are one-based. (91, 14) lands on the first card's
+        # copy row and is converted by the reader to screen position (90, 13).
+        sgr_click = '\x1b[<0;91;14M\x1b[<0;91;14m'
         screen.getch.side_effect = [ord(char) for char in sgr_click] + [ord('q')]
         with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False), patch.object(integration, 'copy_to_clipboard') as copied:
             integration.view_terminal(doc, 0)
@@ -291,7 +291,7 @@ class HerdrTests(unittest.TestCase):
         doc, _ = integration.load_snapshot(self.url)
         screen = MagicMock()
         screen.getmaxyx.return_value = (24, 120)
-        screen.getch.side_effect = list(map(ord, '\x1b[<0;91;13M\x1b[<0;91;13mq'))
+        screen.getch.side_effect = list(map(ord, '\x1b[<0;91;14M\x1b[<0;91;14mq'))
         with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False), patch.object(integration, 'copy_to_clipboard') as copied:
             integration.view_terminal(doc, 0)
         copied.assert_called_once()
@@ -357,6 +357,50 @@ class HerdrTests(unittest.TestCase):
                 process.kill()
                 process.wait()
             os.close(master)
+
+
+    def test_multifile_overlay_shows_headers_separators_and_per_file_numbers(self):
+        import curses
+        a = Path(self.temp.name) / 'a.py'
+        a.write_text('import os\n\ndef run():\n    return 1\n', encoding='utf-8')
+        b = Path(self.temp.name) / 'b.toml'
+        b.write_text('[plugin]\nname = "pg"\n', encoding='utf-8')
+        ann = Path(self.temp.name) / 'a.json'
+        ann.write_text(json.dumps([dict(start_line=3, end_line=4, label='Run', note='Entry', quote='def run():')]), encoding='utf-8')
+        doc = pg.combine_sources([(str(a), str(ann)), (str(b), None)])
+        self.assertIn('line_map', doc)
+        self.assertEqual([f['name'] for f in doc['files']], ['a.py', 'b.toml'])
+
+        class Screen:
+            def __init__(self): self.frame = []
+            def keypad(self, value): pass
+            def nodelay(self, value): pass
+            def getmaxyx(self): return (26, 100)
+            def erase(self): self.frame = []
+            def addnstr(self, y, x, text, width, attr=0): self.frame.append(text[:width])
+            def refresh(self): pass
+            def getch(self): return ord('q')
+        screen = Screen()
+        with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'mouseinterval'), patch.object(curses, 'has_colors', return_value=False):
+            integration.view_terminal(doc, 0)
+        rendered = '\n'.join(screen.frame)
+        self.assertIn('FILE SEPARATOR', rendered)
+        self.assertTrue(any('a.py' in piece and '1/2' in piece for piece in screen.frame))
+        self.assertTrue(any('b.toml' in piece and '2/2' in piece for piece in screen.frame))
+
+
+    def test_question_mark_opens_shortcuts_panel(self):
+        import curses
+        from unittest.mock import MagicMock
+        screen = MagicMock()
+        screen.getmaxyx.return_value = (24, 120)
+        screen.getch.side_effect = [ord('?'), ord('x'), ord('q')]
+        with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False):
+            integration.view_terminal(self.doc, 0)
+        rendered = [call.args[2] for call in screen.addnstr.call_args_list]
+        for heading in ('NAVIGATION', 'SEARCH', 'ACTIONS', 'OTHERS'):
+            self.assertTrue(any(heading in text for text in rendered), heading)
+        self.assertTrue(any('Show this help' in text for text in rendered))
 
 
 if __name__ == '__main__':

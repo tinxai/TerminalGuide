@@ -85,6 +85,36 @@ def make_document(path, annotations=None, title=None):
                 sha256=hashlib.sha256(text.encode()).hexdigest())
 
 
+def combine_sources(specs, title=None):
+    """Build one multi-file document from several (path, annotations) specs.
+
+    Lines from every file are concatenated into a single list; `line_map`
+    records the (file_index, per-file line number) for each combined line, and
+    `files` carries each file's header metadata. Annotation line ranges are
+    shifted into the combined numbering and tagged with their file index.
+    """
+    from datetime import datetime, timezone
+    docs = [make_document(path, annotations) for path, annotations in specs]
+    combined, line_map, files, annotations, offset = [], [], [], [], 0
+    for index, doc in enumerate(docs):
+        files.append(dict(path=doc['path'], name=Path(doc['path']).name if doc['path'] != '-' else 'stdin',
+                          line_count=len(doc['lines'])))
+        for number, line in enumerate(doc['lines'], 1):
+            combined.append(line)
+            line_map.append([index, number])
+        for note in doc['annotations']:
+            shifted = dict(note, start_line=note['start_line'] + offset,
+                           end_line=note['end_line'] + offset, file=index)
+            annotations.append(shifted)
+        offset += len(doc['lines'])
+    text = '\n'.join(combined)
+    return dict(title=clean(title or f"{len(docs)} files"), path=f"{len(docs)} files",
+                source=text, lines=combined, line_map=line_map, files=files,
+                annotations=annotations, glossary=[],
+                sha256=hashlib.sha256(text.encode()).hexdigest(),
+                captured_at=datetime.now(timezone.utc).isoformat())
+
+
 def find_matches(text, query, context=2, case_sensitive=False):
     if not query:
         raise ValueError("Search query must not be empty.")
@@ -196,8 +226,23 @@ def main(argv=None):
     cap = sub.add_parser("capture", help="Run an explicit command and save its combined output")
     cap.add_argument("-o", "--output", required=True)
     cap.add_argument("command", nargs=argparse.REMAINDER)
+    overlay = sub.add_parser("overlay", help="Open the terminal evidence overlay for one or more files")
+    overlay.add_argument("sources", nargs="+", help="Source files, shown stacked with file separators")
+    overlay.add_argument("--annotations", action="append", default=[],
+                         help="JSON callouts for the matching source, in order (repeatable)")
+    overlay.add_argument("--title")
     args = parser.parse_args(argv)
     try:
+        if args.action == "overlay":
+            specs = [(src, (args.annotations[i] or None) if i < len(args.annotations) else None)
+                     for i, src in enumerate(args.sources)]
+            doc = combine_sources(specs, args.title)
+            if not doc["annotations"]:
+                raise ValueError("Add --annotations for at least one file to open the overlay.")
+            sys.path.insert(0, str(ROOT / "scripts"))
+            from herdr_integration import view_terminal
+            view_terminal(doc, 0)
+            return 0
         if args.action == "capture":
             return capture(args)
         if args.action == "find":
