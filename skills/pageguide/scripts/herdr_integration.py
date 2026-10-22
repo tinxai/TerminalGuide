@@ -34,12 +34,18 @@ def parse_url(url):
 
 
 def save_snapshot(doc, screenshot=None, source_url=None, original_screenshot=None):
+    workspace = doc.get('kind') == 'workspace'
+    if workspace:
+        from workspace_model import validate_workspace
+        if any(value is not None for value in (screenshot, source_url, original_screenshot)):
+            raise ValueError('Code workspaces cannot include web screenshots.')
+        doc = validate_workspace(doc)
     if not doc['annotations']:
         raise ValueError('Citations require at least one annotation.')
     root = storage_dir()
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     identifier = uuid.uuid4().hex
-    snapshot = dict(doc, version=1, captured_at=datetime.now(timezone.utc).isoformat())
+    snapshot = dict(doc, version=3 if workspace else 1, captured_at=datetime.now(timezone.utc).isoformat())
     if screenshot is not None:
         from evidence_image import read_screenshot
         snapshot['screenshot'] = read_screenshot(screenshot)
@@ -74,7 +80,8 @@ def save_snapshot(doc, screenshot=None, source_url=None, original_screenshot=Non
     with os.fdopen(fd, 'wb') as stream:
         stream.write(data)
     return [dict(number=i + 1, label=note['label'], start_line=note['start_line'],
-                 end_line=note['end_line'], url=f'https://pageguide.invalid/evidence/{identifier}/{i + 1}')
+                 end_line=note['end_line'], **({'file': note['file']} if workspace else {}),
+                 url=f'https://pageguide.invalid/evidence/{identifier}/{i + 1}')
             for i, note in enumerate(doc['annotations'])]
 
 
@@ -92,6 +99,13 @@ def load_snapshot(url):
     if len(raw) > MAX_SNAPSHOT_BYTES:
         raise ValueError('Snapshot exceeds 80 MiB.')
     doc = json.loads(raw)
+    if isinstance(doc, dict) and doc.get('version') == 3:
+        from workspace_model import validate_workspace, text
+        captured = text(doc.get('captured_at'), 'capture time')
+        doc = dict(validate_workspace(doc), version=3, captured_at=captured)
+        if not 0 <= index < len(doc['annotations']):
+            raise ValueError('Citation number is outside the workspace.')
+        return doc, index
     if not isinstance(doc, dict) or doc.get('version') not in (1, 2):
         raise ValueError('Unsupported evidence snapshot format.')
     for key in ('source', 'path', 'title', 'captured_at', 'sha256'):
@@ -166,6 +180,10 @@ def handle_link():
 
 
 def plain_excerpt(doc, index):
+    if doc.get('kind') == 'workspace':
+        from workspace_model import selected_document
+        selected, local_index = selected_document(doc, index)
+        return doc['title'] + '\n' + plain_excerpt(selected, local_index)
     a = doc['annotations'][index]
     first, last = max(1, a['start_line'] - 2), min(len(doc['lines']), a['end_line'] + 2)
     result = [f"[{index + 1}] {a['label']}", f"{doc['path']} : L{a['start_line']}-{a['end_line']}",
@@ -270,6 +288,9 @@ def syntax_segments(text):
 
 
 def view_terminal(doc, index):
+    if doc.get('kind') == 'workspace':
+        from workspace_evidence import view_workspace
+        return view_workspace(doc, index)
     if doc.get('source_url') or doc.get('screenshot'):
         from web_evidence import view_web
         return view_web(doc, index)

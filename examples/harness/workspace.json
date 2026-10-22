@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "title": "Follow a tool request through a tiny harness",
+  "root": ".",
+  "files": [
+    {
+      "path": "main.py",
+      "annotations": [
+        {
+          "id": "start",
+          "start_line": 4,
+          "end_line": 7,
+          "label": "Prepare a request and run the harness",
+          "note": "Create one uppercase request, hand it to the runner, and print the returned results.",
+          "quote": "results = run(requests)"
+        }
+      ]
+    },
+    {
+      "path": "runner.py",
+      "annotations": [
+        {
+          "id": "dispatch",
+          "start_line": 4,
+          "end_line": 7,
+          "label": "Dispatch each request to a tool",
+          "note": "The runner is the harness: it loops through requests and passes each tool name and input to execute.",
+          "quote": "result = execute(request[\"tool\"], request[\"input\"])"
+        },
+        {
+          "id": "collect",
+          "start_line": 8,
+          "end_line": 9,
+          "label": "Collect and return results",
+          "note": "Append the returned value to the result list and return the list to main.",
+          "quote": "results.append(result)"
+        }
+      ]
+    },
+    {
+      "path": "tools.py",
+      "annotations": [
+        {
+          "id": "execute",
+          "start_line": 1,
+          "end_line": 4,
+          "label": "Run the selected tool",
+          "note": "The uppercase tool changes hello to HELLO. Unknown names raise an error instead of running a different operation.",
+          "quote": "return value.upper()"
+        }
+      ]
+    }
+  ],
+  "flow": [
+    {"id": "main", "label": "Prepare the request", "file": "main.py", "annotation": "start"},
+    {"id": "dispatch", "label": "Dispatch through the harness", "file": "runner.py", "annotation": "dispatch"},
+    {"id": "tool", "label": "Execute uppercase", "file": "tools.py", "annotation": "execute"},
+    {"id": "collect", "label": "Collect the result", "file": "runner.py", "annotation": "collect"}
+  ],
+  "edges": [
+    {"from": "main", "to": "dispatch", "label": "calls run"},
+    {"from": "dispatch", "to": "tool", "label": "calls execute"},
+    {"from": "tool", "to": "collect", "label": "returns HELLO"},
+    {"from": "collect", "to": "main", "label": "returns results"}
+  ]
+}

@@ -171,6 +171,9 @@ def main(argv=None):
     parser.add_argument("--version", action="version", version="PageGuide 0.2.0")
     sub = parser.add_subparsers(dest="action", required=True)
     sub.add_parser("web", help="Browse websites with Playwright: find, guide, session")
+    workspace = sub.add_parser("workspace", help="Save a multi-file code walkthrough with file tabs, a tree and a linked flow")
+    workspace.add_argument("manifest", help="JSON manifest of explicit files, annotations and flow links")
+    workspace.add_argument("--json", action="store_true", help="Print structured citation data")
     find = sub.add_parser("find", help="Find literal text in a saved log or source, with line references")
     find.add_argument("query")
     find.add_argument("source", help="File, or - for stdin")
@@ -198,6 +201,18 @@ def main(argv=None):
     cap.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args(argv)
     try:
+        if args.action == "workspace":
+            from workspace_model import build_workspace
+            from herdr_integration import save_snapshot
+            citations = save_snapshot(build_workspace(args.manifest))
+            if args.json:
+                print(json.dumps(citations, ensure_ascii=True))
+            else:
+                for item in citations:
+                    print(f"[{item['number']}] {item['file']}:L{item['start_line']}-{item['end_line']} {item['label']}")
+                    print(item['url'])
+                print("Ctrl-click any citation to browse all selected files in one evidence pane.")
+            return 0
         if args.action == "capture":
             return capture(args)
         if args.action == "find":

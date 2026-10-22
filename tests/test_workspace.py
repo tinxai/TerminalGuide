@@ -1,0 +1,251 @@
+"""Multi-file evidence integrity and actual navigation across source anchors."""
+import copy
+import json
+import os
+from pathlib import Path
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import MagicMock, patch
+
+SCRIPTS = Path(__file__).resolve().parents[1]/'skills/pageguide/scripts'
+sys.path.insert(0,str(SCRIPTS))
+import workspace_model as model
+import workspace_evidence as ui
+import herdr_integration as integration
+
+
+class WorkspaceTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.env = patch.dict(os.environ,XDG_STATE_HOME=str(self.root/'state'))
+        self.env.start();self.addCleanup(self.env.stop)
+        (self.root/'pkg').mkdir()
+        (self.root/'app.py').write_text('from pkg.worker import run\n\nrun()\n')
+        (self.root/'pkg/worker.py').write_text('def run():\n    return "done"\n')
+        (self.root/'context.txt').write_text('Context only\n')
+        self.plan = dict(version=1,title='Request flow',root='.',files=[
+            dict(path='app.py',annotations=[dict(id='start',start_line=3,end_line=3,label='Call runner',note='Hand off to the worker.',quote='run()')]),
+            dict(path='pkg/worker.py',annotations=[dict(id='work',start_line=1,end_line=2,label='Do the work',note='Return the saved result.',quote='return "done"')]),
+            dict(path='context.txt',annotations=[])],flow=[
+                dict(id='entry',label='Start request',file='app.py',annotation='start'),
+                dict(id='worker',label='Run worker',file='pkg/worker.py',annotation='work')],
+            edges=[{'from':'entry','to':'worker','label':'calls'}])
+        self.manifest = self.root/'workspace.json'
+        self.write_plan()
+
+    def write_plan(self):
+        self.manifest.write_text(json.dumps(self.plan))
+
+    def document(self):
+        return model.build_workspace(self.manifest)
+
+    def saved(self):
+        citations = integration.save_snapshot(self.document())
+        doc,index = integration.load_snapshot(citations[0]['url'])
+        return doc,citations
+
+    def run_screen(self,keys,state=None):
+        import curses
+        doc = state.doc if state is not None else self.saved()[0]
+        state = state or ui.WorkspaceState(doc,0)
+        screen = MagicMock()
+        screen.getmaxyx.return_value = (30,140)
+        screen.getch.side_effect = keys
+        with patch.object(curses,'curs_set'),patch.object(curses,'mousemask'),patch.object(curses,'has_colors',return_value=False),patch.object(ui.os,'write'):
+            ui.run_workspace(screen,doc,state)
+        return state,screen
+
+    def test_snapshot_keeps_all_files_when_originals_change_or_disappear(self):
+        doc,citations = self.saved()
+        (self.root/'app.py').write_text('changed')
+        (self.root/'pkg/worker.py').unlink()
+        self.manifest.unlink()
+        loaded,index = integration.load_snapshot(citations[1]['url'])
+        self.assertEqual(index,1)
+        self.assertEqual(loaded['version'],3)
+        self.assertIn('return "done"',loaded['files'][1]['source'])
+        self.assertEqual(citations[1]['file'],'pkg/worker.py')
+        self.assertEqual([a['file_index'] for a in loaded['annotations']],[0,1])
+        self.assertIn('pkg/worker.py : L1-2',integration.plain_excerpt(loaded,index))
+        snapshot = next((self.root/'state/pageguide/evidence').glob('*.json'))
+        self.assertEqual(snapshot.stat().st_mode&0o777,0o600)
+
+    def test_rejects_invalid_quotes_duplicate_ids_and_missing_graph_anchors(self):
+        variants = []
+        bad = copy.deepcopy(self.plan);bad['files'][0]['annotations'][0]['quote']='missing';variants.append(bad)
+        bad = copy.deepcopy(self.plan);bad['files'][0]['annotations'][0].pop('quote');variants.append(bad)
+        bad = copy.deepcopy(self.plan);bad['files'].append(bad['files'][0]);variants.append(bad)
+        bad = copy.deepcopy(self.plan);bad['files'][0]['annotations']*=2;variants.append(bad)
+        bad = copy.deepcopy(self.plan);bad['flow'][0]['annotation']='absent';variants.append(bad)
+        bad = copy.deepcopy(self.plan);bad['flow'].append(bad['flow'][0]);variants.append(bad)
+        bad = copy.deepcopy(self.plan);bad['edges'][0]['to']='absent';variants.append(bad)
+        bad = copy.deepcopy(self.plan);bad['edges'][0]['to']=[];variants.append(bad)
+        for value in variants:
+            self.manifest.write_text(json.dumps(value))
+            with self.subTest(plan=value),self.assertRaises(ValueError):self.document()
+
+    def test_paths_and_symlinks_cannot_escape_selected_root(self):
+        for path in ('../outside.py','/etc/passwd','pkg/../app.py','./app.py','pkg\\worker.py'):
+            self.plan['files'][0]['path']=path;self.write_plan()
+            with self.subTest(path=path),self.assertRaises(ValueError):self.document()
+        with tempfile.TemporaryDirectory() as outside:
+            target = Path(outside)/'outside.py';target.write_text('run()')
+            (self.root/'escape.py').symlink_to(target)
+            self.plan['files'][0]['path']='escape.py';self.write_plan()
+            with self.assertRaisesRegex(ValueError,'escapes'):self.document()
+
+    def test_tampered_embedded_source_is_rejected(self):
+        _,citations = self.saved()
+        path = next((self.root/'state/pageguide/evidence').glob('*.json'))
+        value = json.loads(path.read_text());value['files'][1]['source']='changed'
+        path.write_text(json.dumps(value))
+        with self.assertRaisesRegex(ValueError,'hash mismatch'):integration.load_snapshot(citations[0]['url'])
+
+    def test_limits_and_invalid_citation_numbers(self):
+        with patch.object(model,'MAX_FILES',1),self.assertRaises(ValueError):self.document()
+        with patch.object(model,'MAX_WORKSPACE_BYTES',4),self.assertRaises(ValueError):self.document()
+        _,citations = self.saved()
+        with self.assertRaisesRegex(ValueError,'outside'):integration.load_snapshot(citations[0]['url'].rsplit('/',1)[0]+'/3')
+
+    def test_file_tree_and_flow_links_refer_to_exact_files_and_lines(self):
+        doc = self.document()
+        rows = model.tree_rows(doc)
+        self.assertTrue(any(row['label']=='pkg/' and row['file_index'] is None for row in rows))
+        self.assertTrue(any(row['label']=='  worker.py' and row['file_index']==1 for row in rows))
+        self.assertEqual(model.resolve_step(doc,1),(1,0))
+        graph = ui.flow_rows(doc)
+        self.assertIn(('    +-- calls --> [2] Run worker',1,'edge'),graph)
+        self.assertTrue(any('pkg/worker.py:L1-2' in row[0] for row in graph))
+
+    def test_file_switch_restores_scroll_search_and_annotation(self):
+        doc,_ = self.saved();state = ui.WorkspaceState(doc,0)
+        state.view.top,state.view.left,state.view.query = 2,8,'run'
+        state.select_file(1);state.view.query='done'
+        state.select_file(0)
+        self.assertEqual((state.view.top,state.view.left,state.view.query),(2,8,'run'))
+        state.select_file(1);self.assertEqual(state.view.query,'done')
+        state.next_annotation(1)
+        self.assertEqual(state.active,0)
+
+    def test_flow_keyboard_jump_and_tab_cross_file_navigation(self):
+        import curses
+        state,screen = self.run_screen([ord('g'),curses.KEY_RIGHT,10,ord('q')])
+        self.assertEqual((state.active,state.view.annotation,state.mode),(1,0,'code'))
+        self.assertTrue(any('AUTHORED FLOW' in c.args[2] for c in screen.addnstr.call_args_list))
+        state,_ = self.run_screen([9,ord('q')])
+        self.assertEqual(state.active,1)
+
+    def test_click_file_tab_and_graph_edge(self):
+        import curses
+        doc,_ = self.saved()
+        tab = next(t for t in ui.file_tabs(doc,0,139) if t['file']==1)
+        with patch.object(curses,'getmouse',return_value=(0,tab['col']+2,3,0,curses.BUTTON1_CLICKED)):
+            state,_ = self.run_screen([curses.KEY_MOUSE,ord('q')])
+        self.assertEqual(state.active,1)
+        # In the flow, the first outgoing edge is row 9, and links to worker.
+        with patch.object(curses,'getmouse',return_value=(0,40,9,0,curses.BUTTON1_CLICKED)):
+            state,_ = self.run_screen([ord('g'),curses.KEY_MOUSE,ord('q')])
+        self.assertEqual((state.active,state.mode),(1,'code'))
+
+    def test_sgr_file_tab_click_and_context_file_navigation(self):
+        import curses
+        doc,_ = self.saved()
+        tab = next(t for t in ui.file_tabs(doc,0,139) if t['file']==1)
+        packet = f"\x1b[<0;{tab['col']+3};4M"
+        state,_ = self.run_screen(list(map(ord,packet+'q')))
+        self.assertEqual(state.active,1)
+        # Context files are browsable even without a citation of their own.
+        state,_ = self.run_screen([ord(']'),ord(']'),ord('v'),9,ord('q')])
+        self.assertEqual(state.active,0)
+
+    def test_tree_click_opens_exact_file(self):
+        import curses
+        doc,_ = self.saved()
+        row = next(i for i,r in enumerate(model.tree_rows(doc)) if r['file_index']==1)
+        with patch.object(curses,'getmouse',return_value=(0,8,5+row,0,curses.BUTTON1_CLICKED)):
+            state,_ = self.run_screen([curses.KEY_MOUSE,ord('q')])
+        self.assertEqual(state.active,1)
+
+    def test_selected_file_tabs_and_note_keep_global_citation_numbers(self):
+        doc,_ = self.saved()
+        state = ui.WorkspaceState(doc,1)
+        _,screen = self.run_screen([ord('q')],state)
+        rendered='\n'.join(call.args[2] for call in screen.addnstr.call_args_list)
+        self.assertIn('[2] Do the work',rendered)
+        tabs=ui.file_tabs(doc,1,139)
+        self.assertEqual([t['file'] for t in tabs],[0,1,2])
+
+    def test_note_page_down_moves_by_viewport(self):
+        import curses
+        doc,_ = self.saved()
+        doc['files'][0]['annotations'][0]['note']='Long note sentence. '*500
+        state=ui.WorkspaceState(doc,0)
+        state,_=self.run_screen([ord('v'),curses.KEY_NPAGE,ord('q')],state)
+        self.assertGreater(state.view.note_top,10)
+
+    def test_active_tab_visible_and_responsive_tree_layout(self):
+        doc,_ = self.saved();state = ui.WorkspaceState(doc,1)
+        doc['files'][0]['title']='a'*500
+        for width in (50,80,100,140):
+            tabs = ui.file_tabs(doc,1,width-1)
+            self.assertTrue(any(t['file']==1 for t in tabs))
+            boxes = ui.layout(24,width,state)
+            self.assertIsNotNone(boxes['content'])
+            if width<100:self.assertIsNone(boxes['tree'])
+            else:self.assertIsNotNone(boxes['tree'])
+        state.tree_overlay=True
+        self.assertIsNone(ui.layout(24,60,state)['content'])
+
+    def test_fragmented_paste_does_not_switch_files_or_quit(self):
+        state,_ = self.run_screen(list(map(ord,'\x1b[200~x'))+[-1]+list(map(ord,'q]\x1b[201~rq')))
+        self.assertEqual(state.active,0)
+        self.assertEqual(state.marks[0],'reviewed')
+
+    def test_cli_creates_linked_workspace_and_plain_excerpt(self):
+        result = subprocess.run([sys.executable,str(SCRIPTS/'pageguide.py'),'workspace',str(self.manifest),'--json'],capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+        links = json.loads(result.stdout)
+        result = subprocess.run([sys.executable,str(SCRIPTS/'herdr_integration.py'),'show',links[1]['url'],'--plain'],capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertIn('pkg/worker.py : L1-2',result.stdout)
+        self.assertIn('return "done"',result.stdout)
+
+    @unittest.skipUnless(os.name=='posix','Requires a Unix PTY')
+    def test_real_pty_switches_files_opens_diagram_and_closes(self):
+        import fcntl,pty,select,termios,time
+        _,links = self.saved()
+        master,slave = pty.openpty()
+        fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',30,140,0,0))
+        process = subprocess.Popen([sys.executable,str(SCRIPTS/'herdr_integration.py'),'show',links[0]['url']],stdin=slave,stdout=slave,stderr=slave,env=dict(os.environ,TERM='xterm-256color'))
+        os.close(slave)
+        output=b''
+        def until(needle):
+            nonlocal output
+            deadline=time.monotonic()+5
+            while needle not in output and time.monotonic()<deadline:
+                if select.select([master],[],[],.1)[0]:
+                    try:output+=os.read(master,65536)
+                    except OSError:break
+            self.assertIn(needle,output)
+        try:
+            until(b'CODE WORKSPACE')
+            os.write(master,b']');until(b'pkg/worker.py')
+            os.write(master,b'g');until(b'AUTHORED FLOW')
+            os.write(master,b'q')
+            deadline=time.monotonic()+5
+            while process.poll() is None and time.monotonic()<deadline:
+                if select.select([master],[],[],.1)[0]:
+                    try:output+=os.read(master,65536)
+                    except OSError:break
+            self.assertEqual(process.wait(timeout=2),0)
+        finally:
+            if process.poll() is None:process.kill();process.wait()
+            os.close(master)
+
+
+if __name__=='__main__':unittest.main()
