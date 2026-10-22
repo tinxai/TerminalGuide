@@ -4,7 +4,7 @@ import unittest
 from xml.etree import ElementTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'skills/pageguide/scripts'))
-from web_callout import layout_callout, svg_callout
+from web_callout import layout_callout, svg_callout, normalize_style, COLORS
 
 
 class CalloutTests(unittest.TestCase):
@@ -32,6 +32,42 @@ class CalloutTests(unittest.TestCase):
     def test_offscreen_or_no_space_is_reported(self):
         for box in [dict(x=1100,y=100,width=20,height=40),dict(x=0,y=0,width=1000,height=700)]:
             with self.assertRaises(ValueError): layout_callout(box,dict(width=1000,height=700),'Evidence')
+
+    def test_color_rotation_explicit_colors_and_readable_contrast(self):
+        self.assertNotEqual(normalize_style(index=0)['color'],normalize_style(index=1)['color'])
+        for name,color in COLORS.items():
+            self.assertEqual(normalize_style({'color':name})['color'],color)
+        self.assertEqual(normalize_style({'color':'#123abc'})['color'],'#123abc')
+        self.assertEqual(normalize_style({'color':'white'})['contrast'],'#111111')
+        self.assertEqual(normalize_style({'color':'yellow'})['contrast'],'#111111')
+        self.assertEqual(normalize_style({'color':'black'})['contrast'],'#ffffff')
+
+    def test_shapes_target_styles_and_sizes_keep_svg_text_safe(self):
+        box=dict(x=400,y=400,width=160,height=40)
+        viewport=dict(width=1000,height=700)
+        dimensions=[]
+        for size in ('S','M','L'):
+            layout=layout_callout(box,viewport,'Inspect this result',{'color':'red','size':size})
+            dimensions.append(layout['label_box']['height'])
+        self.assertLess(dimensions[0],dimensions[1]);self.assertLess(dimensions[1],dimensions[2])
+        for shape in ('bend','straight','zigzag'):
+            for style in ('arrow','ring','box'):
+                layout=layout_callout(box,viewport,'Target <not markup>',
+                                      {'color':'green','shape':shape,'style':style,'corners':'sharp'})
+                root=ElementTree.fromstring(svg_callout(layout))
+                tags=[n.tag.rsplit('}',1)[-1] for n in root.iter()]
+                self.assertEqual('polygon' in tags,style=='arrow')
+                self.assertEqual('ellipse' in tags,style=='ring')
+                self.assertIn('Target <not markup>', ''.join(root.itertext()))
+                paths=[n.attrib['d'] for n in root.iter() if n.tag.endswith('path')]
+                self.assertTrue(all((' C ' in p)==(shape=='bend') for p in paths))
+
+    def test_invalid_styles_are_rejected_instead_of_interpreted_as_svg(self):
+        for options in ({'color':'url(javascript:alert(1))'},{'shape':'<script>'},
+                        {'size':'XL'},{'style':'solid'},{'corners':'unknown'},
+                        {'onload':'alert(1)'},'red'):
+            with self.subTest(options=options),self.assertRaises(ValueError):
+                normalize_style(options)
 
 
 if __name__=='__main__': unittest.main()

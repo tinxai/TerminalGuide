@@ -474,7 +474,7 @@ records what was visible; it does not by itself certify task completion.
 
 ## Arrows and labels in web evidence
 
-FIND captures and GUIDE controls now get a bold purple label, an arrow pointing
+FIND captures and GUIDE controls get a bold colored label, an arrow pointing
 to the actual webpage element, and a target outline. The style is inspired by
 [this callout example](https://github.com/franzenzenhofer/big-arrow-on-the-screen/blob/main/docs/images/real/chrome.png).
 The overlay is drawn temporarily in the page during capture; it does not require
@@ -482,8 +482,16 @@ an additional desktop application or change the website's saved content.
 
 ~~~sh
 pageguide web find https://pageguide.github.io/ "Add to Chrome" \
-  --callout "Install PageGuide here" -o ./install-evidence
+  --callout "Install PageGuide here" --color blue --shape bend -o ./install-evidence
 ~~~
+
+Colors rotate across steps by default. Choose a named color (red, orange,
+yellow, green, teal, blue, purple, pink, black, white) or `#RRGGBB`. Available
+looks are `--shape bend|straight|zigzag`, `--style arrow|ring|box`,
+`--size S|M|L`, and `--corners round|sharp`. Text and borders automatically use
+a contrasting color. GUIDE/session steps use the same options in
+`"callout_style":{"color":"green","shape":"straight","style":"box"}`.
+These options affect new captures; existing citations keep their saved pixels.
 
 Each annotated citation keeps **both the annotated and original screenshot**.
 Press **o** in the evidence pane to compare them. The arrow is an explanation
@@ -503,6 +511,12 @@ was kept. The overlay is removed even when screenshot capture fails.
 PageGuide can browse rendered websites, search their text, and execute browser
 actions while saving evidence. Codex chooses actions from your request; Playwright
 runs them. The CLI itself does not contain an LLM or autonomously invent a plan.
+
+For the separate **native WebMCP experiment on Scratch**, see
+[the Scratch test and setup instructions](examples/webmcp/README.md). It probes
+site-provided tools first and offers an explicit temporary local adapter demo
+with before/after screenshot citations. It uses a newer, separate browser
+environment; the adapter is not native Scratch support.
 
 Install the optional browser dependency in an isolated environment:
 
