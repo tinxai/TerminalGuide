@@ -78,6 +78,10 @@ automatically. In the pane:
   single-file evidence, with arrows to the cited lines. Click a card to select
   it or its **COPY** button to copy the explanation and exact source. Long notes
   show **V full note**; **V** opens their complete text and quote.
+- Cited code regions have the same background overlays as the stacked source
+  viewer, while retaining syntax colors. Their colors match the numbered cards
+  across files. Overlays require a 256-color terminal; basic terminals retain
+  colored brackets and readable source.
 - **G** opens the authored flow diagram. Arrows select a step; Enter or clicking
   a node/arrow target opens its exact file and line range.
 - **V** reads the complete annotation and quote; **E** returns to cited source.

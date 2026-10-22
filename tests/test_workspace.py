@@ -238,6 +238,44 @@ class WorkspaceTests(unittest.TestCase):
         self.assertIn('①  CALL RUNNER',rendered)
         self.assertNotIn('◀',rendered)
 
+    def test_source_overlay_follows_global_citation_colors_across_files(self):
+        doc,_ = self.saved()
+        palette=({1:10,2:20},{},{'keyword':30,'string':40},
+                 {(0,'default'):2560,(0,'keyword'):2562,(0,'string'):2561,
+                  (1,'default'):5120,(1,'keyword'):5122,(1,'string'):5121})
+        for index,default,keyword in ((0,2560,2562),(1,5120,5122)):
+            state=ui.WorkspaceState(doc,index)
+            with patch.object(ui,'init_code_palette',return_value=palette):
+                _,screen=self.run_screen([ord('q')],state)
+            writes=[c.args for c in screen.addnstr.call_args_list]
+            code_x=ui.layout(30,140,state)['content'][1]+11
+            fills=[c for c in writes if c[1]==code_x and c[2].isspace()
+                   and len(c[2])==c[3] and c[4]==default]
+            expected_rows=[7] if index==0 else [5,6]
+            self.assertEqual([c[0] for c in fills],expected_rows)
+            if index==0:
+                # The uncited import keeps ordinary syntax colors and no fill.
+                self.assertTrue(any(c[0]==5 and c[2]=='from' and c[4]==30 for c in writes))
+            else:
+                # File-local annotation 0 is global citation 2, so its source
+                # and syntax must use the second overlay color, not the first.
+                self.assertTrue(any(c[2]=='def' and c[4]==keyword for c in writes))
+                self.assertTrue(any(c[2]=='"done"' and c[4]==5121 for c in writes))
+
+    def test_blank_cited_lines_receive_overlay_after_horizontal_scroll(self):
+        doc,_=self.saved()
+        file=doc['files'][1]
+        file['lines'][1]=''
+        state=ui.WorkspaceState(doc,1)
+        state.view.left=80
+        with patch.object(ui,'init_code_palette',return_value=({},{},{},{(1,'default'):5120})):
+            _,screen=self.run_screen([ord('q')],state)
+        code_x=ui.layout(30,140,state)['content'][1]+11
+        fills=[c.args for c in screen.addnstr.call_args_list if c.args[1]==code_x and c.args[2].isspace() and c.args[4]==5120]
+        self.assertEqual([c[0] for c in fills],[5,6])
+        # Fill is clipped to the code column, leaving arrow gutter and cards clear.
+        self.assertTrue(all(c[1]+c[3]<=96 for c in fills))
+
     def test_note_page_down_moves_by_viewport(self):
         import curses
         doc,_ = self.saved()

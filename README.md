@@ -379,6 +379,9 @@ A **code workspace** opens a repository explanation in one evidence pane:
   brackets and rounded, color-coded annotation cards use the same citation
   numbers. Arrows connect cards to source; each card has a clickable **COPY**
   button. **V** opens its complete explanation and exact quote.
+- Cited source regions keep the collaborator's colored background overlays and
+  syntax colors in the tabbed workspace as well as the stacked source viewer.
+  Region colors match annotation cards across files (256-color terminals).
 
 Try the included three-file harness:
 

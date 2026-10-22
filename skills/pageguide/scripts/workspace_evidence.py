@@ -8,6 +8,7 @@ import textwrap
 from terminal_ui import run_terminal
 from workspace_model import resolve_step, tree_rows
 from annotation_card import draw_annotation_card, card_height, CHROME_ROWS
+from code_style import init_code_palette
 
 
 @dataclass
@@ -259,16 +260,7 @@ def run_workspace(screen,doc,state):
         curses.mousemask(curses.ALL_MOUSE_EVENTS)
         curses.mouseinterval(0)
     except curses.error: pass
-    colors,syntax = {},{}
-    if curses.has_colors():
-        try:
-            curses.start_color();curses.use_default_colors()
-            palette = (141,75,114,222,218,215) if getattr(curses,'COLORS',0)>=256 else (5,6,2,3,4,1)
-            for pair,color in enumerate(palette,1):
-                curses.init_pair(pair,color,-1);colors[pair] = curses.color_pair(pair)
-            for pair,(kind,color) in enumerate(zip(('keyword','string','comment','number'),(5,3,4,2)),7):
-                curses.init_pair(pair,color,-1);syntax[kind] = curses.color_pair(pair)
-        except curses.error: pass
+    colors,_,syntax,tint = init_code_palette(curses)
     reader = WorkspaceInput(screen)
     tree = tree_rows(doc)
     graph = flow_rows(doc)
@@ -395,8 +387,16 @@ def run_workspace(screen,doc,state):
                             put(row,x+len(prefix)-2,edge,1,annotation_color)
                         source = file['lines'][number].expandtabs(4)[view.left:]
                         col = x+len(prefix)
+                        region = (number_id-1)%6 if number_id else None
+                        tinted = region is not None and (region,'default') in tint
+                        if tinted:
+                            # Fill through the source edge, including blank cited
+                            # lines; keep the gutter, arrows and cards separate.
+                            put(row,col,' '*max(0,source_width-len(prefix)),
+                                max(0,source_width-len(prefix)),tint[(region,'default')])
                         for token,kind in syntax_segments(source):
-                            put(row,col,token,x+source_width-col,syntax.get(kind,0));col += len(token)
+                            attr = tint.get((region,kind),syntax.get(kind,0)) if tinted else syntax.get(kind,0)
+                            put(row,col,token,x+source_width-col,attr);col += len(token)
                             if col>=x+source_width: break
                         if view.query:
                             match = source.lower().find(view.query.lower())
