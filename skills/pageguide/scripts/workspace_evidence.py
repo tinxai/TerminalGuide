@@ -432,7 +432,7 @@ def run_workspace(screen,doc,state):
                     state.marks[global_index] = 'unread' if state.marks[global_index]==mark else mark
                 elif key==ord('y') and current:
                     try:
-                        copy_to_clipboard(annotation_copy_text(dict(file,captured_at=doc['captured_at']),view.annotation))
+                        copy_to_clipboard(annotation_copy_text(dict(file,captured_at=doc['captured_at']),view.annotation,number=global_index+1))
                         state.status = 'Copied annotation and exact source.'
                     except OSError as exc: state.status = str(exc)
                 elif key==ord('/'):

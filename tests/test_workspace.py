@@ -72,6 +72,7 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(citations[1]['file'],'pkg/worker.py')
         self.assertEqual([a['file_index'] for a in loaded['annotations']],[0,1])
         self.assertIn('pkg/worker.py : L1-2',integration.plain_excerpt(loaded,index))
+        self.assertIn('[2] Do the work',integration.plain_excerpt(loaded,index))
         snapshot = next((self.root/'state/pageguide/evidence').glob('*.json'))
         self.assertEqual(snapshot.stat().st_mode&0o777,0o600)
 
@@ -214,6 +215,13 @@ class WorkspaceTests(unittest.TestCase):
         state,_ = self.run_screen(list(map(ord,'\x1b[200~x'))+[-1]+list(map(ord,'q]\x1b[201~rq')))
         self.assertEqual(state.active,0)
         self.assertEqual(state.marks[0],'reviewed')
+
+    def test_copied_evidence_keeps_the_global_citation_number(self):
+        doc,_=self.saved();state=ui.WorkspaceState(doc,1)
+        with patch.object(integration,'copy_to_clipboard') as copied:
+            self.run_screen([ord('y'),ord('q')],state)
+        copied.assert_called_once()
+        self.assertTrue(copied.call_args.args[0].startswith('[2] Do the work'))
 
     def test_cli_creates_linked_workspace_and_plain_excerpt(self):
         result = subprocess.run([sys.executable,str(SCRIPTS/'pageguide.py'),'workspace',str(self.manifest),'--json'],capture_output=True,text=True)

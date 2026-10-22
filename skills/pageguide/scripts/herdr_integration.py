@@ -179,14 +179,14 @@ def handle_link():
     open_overlay(url, target_pane=clicked_pane, context=context)
 
 
-def plain_excerpt(doc, index):
+def plain_excerpt(doc, index, number=None):
     if doc.get('kind') == 'workspace':
         from workspace_model import selected_document
         selected, local_index = selected_document(doc, index)
-        return doc['title'] + '\n' + plain_excerpt(selected, local_index)
+        return doc['title'] + '\n' + plain_excerpt(selected, local_index, number=index+1)
     a = doc['annotations'][index]
     first, last = max(1, a['start_line'] - 2), min(len(doc['lines']), a['end_line'] + 2)
-    result = [f"[{index + 1}] {a['label']}", f"{doc['path']} : L{a['start_line']}-{a['end_line']}",
+    result = [f"[{number if number is not None else index + 1}] {a['label']}", f"{doc['path']} : L{a['start_line']}-{a['end_line']}",
               f"Saved {doc['captured_at']} | SHA256 {doc['sha256'][:12]}", a['note'], '']
     result += [f"{'>' if a['start_line'] <= n <= a['end_line'] else ' '} {n:>5} | {doc['lines'][n - 1]}"
                for n in range(first, last + 1)]
@@ -199,11 +199,11 @@ def plain_excerpt(doc, index):
     return '\n'.join(result)
 
 
-def annotation_copy_text(doc, index):
+def annotation_copy_text(doc, index, number=None):
     """Build clipboard text from the saved annotation and its exact source."""
     item = doc['annotations'][index]
     lines = '\n'.join(doc['lines'][item['start_line'] - 1:item['end_line']])
-    return (f"[{index + 1}] {item['label']}\n"
+    return (f"[{number if number is not None else index + 1}] {item['label']}\n"
             f"{doc['path']}:L{item['start_line']}-{item['end_line']}\n\n"
             f"{item['note']}\n\n{lines}")
 
