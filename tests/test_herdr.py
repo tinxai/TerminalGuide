@@ -520,7 +520,7 @@ class HerdrTests(unittest.TestCase):
         with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False):
             integration.view_terminal(self.doc, 0)
         rendered = [call.args[2] for call in screen.addnstr.call_args_list]
-        self.assertTrue(any('Ctrl+/ to search' in text for text in rendered))
+        self.assertTrue(any('Ctrl+L / Ctrl+/ to search' in text for text in rendered))
         self.assertTrue(any('?  shortcuts' in text for text in rendered))
         for hidden_group in ('Navigation:', 'Search:', 'Evidence:', 'Actions:'):
             self.assertFalse(any(hidden_group in text for text in rendered), hidden_group)
@@ -544,6 +544,31 @@ class HerdrTests(unittest.TestCase):
         self.assertFalse(slash_calls[-1].args[4] & curses.A_REVERSE)
         self.assertTrue(any(call.args[2] == 'review/this' for call in screen.addnstr.call_args_list))
 
+    def test_raw_kitty_ctrl_l_opens_search(self):
+        import curses
+        doc, _ = integration.load_snapshot(self.url)
+        class Screen:
+            def __init__(self):
+                self.frames, self.frame = [], []
+                self.keys = [27] + [ord(char) for char in '[108;5u'] + [12, ord('q')]
+                self.search_keys = iter(['e', 'v', 'i', 'd', 'e', 'n', 'c', 'e', '\n'])
+            def keypad(self, value): pass
+            def nodelay(self, value): pass
+            def timeout(self, value): pass
+            def getmaxyx(self): return (24, 120)
+            def erase(self): self.frame = []
+            def addnstr(self, y, x, text, width, attr=0): self.frame.append(text[:width])
+            def move(self, y, x): pass
+            def refresh(self): self.frames.append('\n'.join(self.frame))
+            def getch(self): return self.keys.pop(0) if self.keys else -1
+            def get_wch(self): return next(self.search_keys)
+        screen = Screen()
+        with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), \
+                patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), \
+                patch.object(curses, 'has_colors', return_value=False):
+            integration.view_terminal(doc, 0)
+        self.assertTrue(any('Match 1/' in frame for frame in screen.frames))
+
     def test_enter_moves_to_next_search_match_and_command_enter_moves_back(self):
         import curses
         doc, _ = integration.load_snapshot(self.url)
@@ -552,7 +577,7 @@ class HerdrTests(unittest.TestCase):
         class Screen:
             def __init__(self):
                 self.frames, self.frame = [], []
-                self.keys = [31, 10, 777, 31, ord('q')]
+                self.keys = [12, 10, 777, 12, ord('q')]
                 self.search_keys = iter(['h', 'i', 't', '\n'])
             def keypad(self, value): pass
             def nodelay(self, value): pass

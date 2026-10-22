@@ -450,7 +450,7 @@ def _view_code_terminal(doc, index):
             sequence = ''.join(chr(c) for c in chars if 0 <= c < 256)
             if sequence == '[13;9u':
                 return 'command_enter'
-            if sequence == '[47;5u':
+            if sequence in ('[47;5u', '[108;5u'):
                 return 'ctrl_slash'
             # Kitty keyboard disambiguation can leave arrow sequences raw when
             # the local terminfo does not recognize the extended form.
@@ -586,7 +586,7 @@ def _view_code_terminal(doc, index):
                 ('NAVIGATION', [('↑/↓', 'Move up / down'), ('PgUp/PgDn', 'Scroll faster'),
                                 ('g', 'Top / next file'), ('G', 'Bottom / previous file'),
                                 ('Tab', 'Next panel'), ('Shift+Tab', 'Previous panel')]),
-                ('SEARCH', [('Ctrl+/', 'Toggle search'), ('Enter', 'Next match'),
+                ('SEARCH', [('Ctrl+L / Ctrl+/', 'Toggle search'), ('Enter', 'Next match'),
                             ('Cmd+Enter', 'Previous match')]),
                 ('ACTIONS', [('v', 'View source / evidence'), ('c', 'Citation index'),
                              ('r', 'Reviewed'), ('f', 'Flag'), ('y', 'Copy line or selection')]),
@@ -596,7 +596,7 @@ def _view_code_terminal(doc, index):
             hh, ww = screen.getmaxyx()
             put(0, 2, ' PAGEGUIDE ', curses.A_REVERSE | curses.A_BOLD, ww - 1)
             put(0, 14, 'Keyboard & command shortcuts', curses.A_BOLD, ww - 1)
-            put(1, 2, ' Ctrl+/  Toggle search mode; type only while search is active', curses.A_DIM, ww - 1)
+            put(1, 2, ' Ctrl+L or Ctrl+/  Toggle search; type only while active', curses.A_DIM, ww - 1)
             put(1, max(3, ww - 14), 'Esc to close', curses.A_DIM, ww - 1)
             col_x = [2, ww // 4 + 1, ww // 2, 3 * ww // 4]
             for ci, (title, entries) in enumerate(columns):
@@ -634,13 +634,13 @@ def _view_code_terminal(doc, index):
                     progress = f'Match {matches.index(top) + 1}/{len(matches)}'
                 else:
                     progress = f'{len(matches)} matches' if value else 'Search active'
-                hint = f'{progress}  │  Enter: next  │  Cmd+Enter: previous  │  Ctrl+/: off'
+                hint = f'{progress}  │  Enter: next  │  Cmd+Enter: previous  │  Ctrl+L: off'
             elif message:
                 label = '✓ ' + message
                 hint = '?  shortcuts'
             else:
                 label = ('Enter: open selected evidence in IDE' if evidence_index
-                         else 'Ctrl+/ to search')
+                         else 'Ctrl+L / Ctrl+/ to search')
                 hint = '[ ↑ ] [ ↓ ] evidence  │  ? shortcuts' if evidence_index else '?  shortcuts'
             hint_x = max(8, ww - len(hint) - 4)
             put(input_row, 6, label, 0 if (active and value) or message or query else curses.A_DIM,
@@ -1183,7 +1183,7 @@ def _view_code_terminal(doc, index):
                     top, left, mode, compact_list = 0, 0, 'source', False
                 else:
                     top, left, mode, compact_list = max(0, len(doc['lines']) - 1), 0, 'source', False
-            elif key in (31,):
+            elif key in (12, 31):
                 toggle_search()
             elif key == ord('q'): return
             elif key == ord('?'): show_help()

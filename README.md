@@ -39,7 +39,7 @@ The installer registers the `pageguide.evidence` plugin and its link handler.
 Herdr intercepts the link and opens the saved source and explanation in an
 overlay. Press **q** or **Escape** to close it and return to your conversation.
 Use **n/p** for next/previous callout, arrows or Page Up/Down to scroll,
-**Ctrl+/** to toggle search, and **e** to return to the cited evidence. Cited lines are
+**Ctrl+L** or **Ctrl+/** to toggle search, and **e** to return to the cited evidence. Cited lines are
 bold and marked with `>`; left/right scroll long lines horizontally.
 
 ### Code and log walkthrough
@@ -62,7 +62,7 @@ one saved snapshot; it does not monitor live agents or infer task status.
 - **Track your review:** **r** toggles reviewed, **f** toggles flagged. Counts
   update at the top. Marks last only until the pane closes and represent your
   reading progress, not a correctness verdict. The saved evidence stays unchanged.
-- **Find text:** **Ctrl+/** toggles search; **Enter** moves to the next match and **Cmd+Enter** moves to the previous match.
+- **Find text:** **Ctrl+L** or **Ctrl+/** toggles search; **Enter** moves to the next match and **Cmd+Enter** moves to the previous match.
 - **Navigate:** arrows move one step; **Shift+Up/Down** moves by a page in the
   source or five entries in the citation index, while **Shift+Left/Right** moves
   horizontally by half a pane; Page Up/Page Down scroll by a page; **e** returns
