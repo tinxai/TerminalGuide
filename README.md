@@ -496,6 +496,12 @@ selected image interpreter. This does not change your shell's Python or the
 crop checks, and works with older citations. A citation click checks the exact
 crop once in the pane before display, rather than again in the link handler.
 
+Initial images use a combined Kitty upload-and-display transaction. The pane
+also resends the first image once after 180 ms of idle startup, using a fresh
+image ID, so a relay that attaches late can recover without a zoom keypress.
+That replay does not clear the text or run continuously. Terminal resize also
+resends pixels; ordinary input repaints reuse the uploaded image.
+
 | Web control | Action |
 | --- | --- |
 | **V Image** | Restore the full image canvas and reset zoom |

@@ -8,9 +8,9 @@ import sys
 import unittest
 import zlib
 from unittest.mock import patch
-import png_viewport
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'skills/pageguide/scripts'))
+import png_viewport
 from png_viewport import PNGViewport, chunk
 from evidence_image import KittyImage, SIGNATURE, png_size
 import hashlib
@@ -48,7 +48,7 @@ def fixture(color=2, mode=0):
 def uploaded_images(output):
     uploads=[]
     for controls,payload in re.findall(rb'\x1b_G([^;]*);(.*?)\x1b\\',output,re.S):
-        if controls.startswith(b'a=t,'): uploads.append(b'')
+        if controls.startswith((b'a=t,',b'a=T,')): uploads.append(b'')
         if payload: uploads[-1]+=payload
     return [base64.b64decode(data) for data in uploads]
 
@@ -102,8 +102,8 @@ class ViewportTests(unittest.TestCase):
         frames=re.findall(rb'\x1b_G([^;]*);(.*?)\x1b\\',stream.getvalue(),re.S)
         controls=[c for c,_ in frames]
         for i,c in enumerate(controls):
-            if c.startswith(b'a=d,'):self.assertTrue(controls[i-1].startswith(b'a=p,'))
-        self.assertTrue(all(b',x=' not in c and b',y=' not in c for c in controls if c.startswith(b'a=p,')))
+            if c.startswith(b'a=d,'):self.assertTrue(controls[i-1].startswith((b'a=p,',b'a=T,')))
+        self.assertTrue(all(b',x=' not in c and b',y=' not in c for c in controls if c.startswith((b'a=p,',b'a=T,'))))
         viewer.close()
 
     def test_invalid_crop_and_compressed_data(self):

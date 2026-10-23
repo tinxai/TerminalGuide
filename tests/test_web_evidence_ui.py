@@ -133,6 +133,26 @@ class WebEvidenceTests(unittest.TestCase):
         self.assertEqual(full.draw.call_count,1)
         self.assertTrue(any('PDF EVIDENCE' in c.args[2] for c in screen.addnstr.call_args_list))
 
+    def test_first_idle_frame_reuploads_once_without_zoom_or_screen_erase(self):
+        screen=screen_with([-1,ord('q')])
+        state,graphics=self.run_screen(screen)
+        image=graphics['annotated']
+        self.assertEqual(image.draw.call_count,2)
+        self.assertTrue(image.draw.call_args.kwargs['force_upload'])
+        self.assertEqual(image.draw.call_args.kwargs['zoom'],1)
+        self.assertEqual(screen.erase.call_count,1)
+        self.assertIn(180,[call.args[0] for call in screen.timeout.call_args_list])
+        self.assertEqual(screen.timeout.call_args_list[-1].args,(-1,))
+
+    def test_resize_resends_pixels_and_key_input_cancels_startup_timer(self):
+        import curses
+        screen=screen_with([curses.KEY_RESIZE,ord('d'),ord('q')])
+        state,graphics=self.run_screen(screen)
+        image=graphics['annotated']
+        self.assertTrue(image.draw.call_args_list[1].kwargs['force_upload'])
+        self.assertEqual(image.draw.call_count,3)
+        self.assertEqual(screen.timeout.call_args_list[-1].args,(-1,))
+
     def test_unsupported_zoom_restores_fit_with_explanation(self):
         screen=screen_with([ord('+'),ord('q')])
         image=MagicMock()
