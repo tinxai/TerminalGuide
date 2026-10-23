@@ -110,6 +110,9 @@ findings; include the real website link too. Each web citation now embeds its
 screenshot with the captured text. Ctrl-click opens both inside the evidence
 pane. Screenshots remain available as PNG artifacts too, but the pane does not
 need the original files or a running browser. No second image link is required.
+For an answer supported by several captures or source annotations, group the
+answer and relevant evidence using [collections.md](collections.md), and return
+those collection URLs so the user can verify everything in one pane.
 
 For task completion, inspect the final page and its screenshot, then cite the
 specific result: for example, the cart row with the item name and quantity 2.

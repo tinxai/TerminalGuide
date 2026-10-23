@@ -215,6 +215,9 @@ def main(argv=None):
     workspace = sub.add_parser("workspace", help="Save a multi-file code walkthrough with file tabs, a tree and a linked flow")
     workspace.add_argument("manifest", help="JSON manifest of explicit files, annotations and flow links")
     workspace.add_argument("--json", action="store_true", help="Print structured citation data")
+    collection = sub.add_parser('collection',help='Group an answer and PDF/web/image citations in one evidence pane')
+    collection.add_argument('manifest',help='JSON answer claims and explicit saved evidence citations')
+    collection.add_argument('--json',action='store_true',help='Print structured citation data')
     sub.add_parser("diff", help="Explain a Git working-tree diff, optionally continuously")
     find = sub.add_parser("find", help="Find literal text in a saved log or source, with line references")
     find.add_argument("query")
@@ -253,6 +256,14 @@ def main(argv=None):
     overlay.add_argument("--title")
     args = parser.parse_args(argv)
     try:
+        if args.action=='collection':
+            from collection_model import build_collection
+            from herdr_integration import save_snapshot
+            citations=save_snapshot(build_collection(args.manifest))
+            if args.json: print(json.dumps(citations,ensure_ascii=True))
+            else:
+                for item in citations: print(f"[{item['number']}] {item['label']} {item['url']}")
+            return 0
         if args.action == "workspace":
             from workspace_model import build_workspace
             from herdr_integration import save_snapshot

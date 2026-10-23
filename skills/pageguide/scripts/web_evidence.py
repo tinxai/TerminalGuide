@@ -22,8 +22,9 @@ class WebState:
     status: str = ''
 
 
-def toolbar(width, multiple, original, crop=False):
+def toolbar(width, multiple, original, crop=False, collection=False):
     buttons=[('v','Image'),('0','Fit'),('+','Zoom +'),('-','Zoom -')]
+    if collection: buttons=[('a','Answer'),('l','Evidence')]+buttons
     if original: buttons.append(('o','Original'))
     if crop: buttons.append(('c','Crop'))
     buttons += [('d','Details'),('?','Help')]
@@ -38,8 +39,17 @@ def toolbar(width, multiple, original, crop=False):
     return hits,row+2
 
 
-def workspace_layout(height, width, body_top, details, has_image=True):
+def workspace_layout(height, width, body_top, details, has_image=True, collection=False):
     """Details consume a side panel or small drawer; an existing image keeps a canvas."""
+    if collection:
+        rail_width=27 if width>=135 else 0
+        offset=rail_width+1 if rail_width else 0
+        result=workspace_layout(height,width-offset,body_top,details,has_image)
+        for key in ('image','details'):
+            if result[key]:
+                y,x,rows,cols=result[key];result[key]=(y,x+offset,rows,cols)
+        result['evidence']=(body_top,0,max(1,height-body_top-2),rail_width) if rail_width else None
+        return result
     rows=max(1,height-body_top-2)
     if not has_image:
         return dict(image=None,details=(body_top,0,rows,width-1),vertical=False)
@@ -147,7 +157,7 @@ def view_web(doc,index):
         for image in graphics.values(): image.close()
 
 
-def run_web(screen,doc,state,graphics):
+def run_web(screen,doc,state,graphics,collection=None):
     import curses
     try: curses.curs_set(0)
     except curses.error: pass
@@ -157,6 +167,7 @@ def run_web(screen,doc,state,graphics):
     screen.timeout(-1)
     try: curses.mousemask(curses.ALL_MOUSE_EVENTS)
     except curses.error: pass
+    if collection: collection.init_colors(curses)
     previous=None
     startup_replay=True
     force_upload=False
@@ -166,44 +177,62 @@ def run_web(screen,doc,state,graphics):
             try: screen.addnstr(row,col,text,min(width if width is not None else w,w-col-1),attr)
             except curses.error: pass
     while True:
+        if collection:
+            doc,state,graphics=collection.source,collection.state,collection.graphics()
+            collection.clicks=[]
         screen.erase()
         h,w=screen.getmaxyx()
-        if h<12 or w<40:
+        if h<(14 if collection else 12) or w<40:
             if previous: previous[0].hide();previous=None
-            put(0,0,'Resize to 40x12 for web evidence; Q closes.')
+            put(0,0,'Resize to 40x14 for answer evidence; Q closes.' if collection else 'Resize to 40x12 for web evidence; Q closes.')
             screen.refresh()
             if screen.getch() in (ord('q'),ord('Q'),27): return
             continue
         a=doc['annotations'][state.index]
-        evidence_kind = 'PDF' if doc.get('pdf_evidence') else 'WEB'
-        put(0,0,f"PAGEGUIDE / {evidence_kind} EVIDENCE  [{state.index+1}/{len(doc['annotations'])}] {a['label']}",attr=curses.A_BOLD)
+        evidence_kind = 'ANSWER' if collection else 'PDF' if doc.get('pdf_evidence') else 'WEB'
+        heading=(f"[{collection.active+1}/{len(collection.doc['items'])}] "+collection.doc['title'] if collection
+                 else f"[{state.index+1}/{len(doc['annotations'])}] {a['label']}")
+        put(0,0,f"PAGEGUIDE / {evidence_kind} EVIDENCE  "+heading,attr=curses.A_BOLD)
         put(1,0,doc.get('source_url') or doc['path'],attr=curses.A_DIM)
-        hits,body_top=toolbar(w,len(doc['annotations'])>1,'original' in graphics,'crop' in graphics)
+        hits,body_top=toolbar(w,len(collection.doc['items'])>1 if collection else len(doc['annotations'])>1,
+                             'original' in graphics,'crop' in graphics,bool(collection))
         for hit in hits: put(hit['row'],hit['col'],hit['caption'],attr=curses.A_REVERSE)
+        if collection:
+            for tab in collection.tabs(w-1):
+                put(body_top-1,tab['col'],tab['label'],width=tab['width'],
+                    attr=collection.color(tab['file'])|(curses.A_REVERSE if tab['file']==collection.active else curses.A_DIM))
+                collection.register(tab['col'],body_top-1,tab['width'],1,tab['file'])
+            body_top+=1
         current=graphics.get('crop' if state.crop else 'original' if state.original else 'annotated')
         variant='Crop' if state.crop else 'Original' if state.original else 'Annotated' if 'original' in graphics else 'Screenshot'
         metadata=f"{variant} | Zoom {state.zoom:.1f}x | Saved {doc['captured_at'][:19]} UTC"
         if not current: metadata='Images disabled by PAGEGUIDE_IMAGES=off' if doc.get('screenshot') else 'No screenshot was captured; saved webpage text is available below.'
         put(body_top-1,0,metadata,attr=curses.A_DIM)
-        layout=workspace_layout(h,w,body_top,state.details,bool(current))
+        layout=workspace_layout(h,w,body_top,state.details,bool(current),bool(collection))
+        if collection and layout.get('evidence'):collection.draw_rail(put,layout['evidence'],curses)
         panel=layout['details'];panel_tabs=[]
         if panel:
             y,x,rows,cols=panel
             if layout['vertical']:
                 for row in range(y,h-2): put(row,x-1,'|',attr=curses.A_DIM)
             col=x
-            for key,name in [('s','Summary'),('t','Text'),('?','Help')]:
-                caption=f'[{name}]' if state.tab=={'s':'summary','t':'text','?':'help'}[key] else ' '+name+' '
+            choices=[('a','Answer'),('s','Note'),('t','Text'),('l','List')] if collection else [('s','Summary'),('t','Text'),('?','Help')]
+            for key,name in choices:
+                caption=f'[{name}]' if state.tab=={'a':'answer','s':'summary','t':'text','?':'help','l':'evidence'}[key] else ' '+name+' '
                 put(y,col,caption,width=max(0,x+cols-col),attr=curses.A_BOLD)
                 panel_tabs.append(dict(action=key,row=y,col=col,width=len(caption)))
                 col+=len(caption)+1
-            lines=detail_lines(doc,state,cols)
-            state.scroll=max(0,min(state.scroll,max(0,len(lines)-max(1,rows-1))))
-            for row,line in enumerate(lines[state.scroll:state.scroll+max(1,rows-1)],y+1):
-                put(row,x,line,width=cols)
+            if collection:
+                collection.draw_panel(put,(y+1,x,max(1,rows-1),cols),curses)
+            else:
+                lines=detail_lines(doc,state,cols)
+                state.scroll=max(0,min(state.scroll,max(0,len(lines)-max(1,rows-1))))
+                for row,line in enumerate(lines[state.scroll:state.scroll+max(1,rows-1)],y+1):
+                    put(row,x,line,width=cols)
         hint='Screenshot stays visible. V Image resets it; D toggles details.' if current else 'Saved text only: no image is available in this viewer.'
         put(h-2,0,state.status or hint,attr=curses.A_DIM)
-        put(h-1,0,'+/- Zoom | arrows pan | Tab focus: '+state.focus+' | Q/Esc close',attr=curses.A_REVERSE)
+        footer=('N/P evidence | A answer | S note | R/F review | ' if collection else '+/- Zoom | arrows pan | ')
+        put(h-1,0,footer+'Tab focus: '+state.focus+' | Q/Esc close',attr=curses.A_REVERSE)
         area=layout['image']
         desired=(current,area) if current and area else None
         old_image=previous[0] if previous and (not desired or previous[0] is not current) else None
@@ -245,6 +274,11 @@ def run_web(screen,doc,state,graphics):
             try:
                 _,mx,my,_,buttons=curses.getmouse()
                 if buttons & (curses.BUTTON1_CLICKED|curses.BUTTON1_PRESSED):
+                    if collection:
+                        try:
+                            if collection.click(mx,my):continue
+                        except (ValueError,OSError) as exc:
+                            state.status='Evidence unavailable: '+str(exc);continue
                     match=next((hit for hit in hits+panel_tabs if hit['row']==my and hit['col']<=mx<hit['col']+hit['width']),None)
                     if match: action=match['action']
                     elif panel and panel[0]<=my<panel[0]+panel[2] and panel[1]<=mx<panel[1]+panel[3]: state.focus='details'
@@ -267,7 +301,14 @@ def run_web(screen,doc,state,graphics):
         elif 0<=key<256:
             action=chr(key).lower()
             if action=='=':action='+'
-        if action: apply_action(state,action,doc,'original' in graphics)
+        if action:
+            try:
+                handled=collection.action(action) if collection else False
+                if not handled:
+                    apply_action(state,action,doc,'original' in graphics)
+                    if collection and action in ('v','i','e'):
+                        state.details=True
+            except (ValueError,OSError) as exc: state.status='Evidence unavailable: '+str(exc)
         if dy or dx:
             if state.focus=='details' and panel:state.scroll=max(0,state.scroll+dy)
             elif state.zoom>1:
