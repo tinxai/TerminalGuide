@@ -16,10 +16,10 @@ from workspace_evidence import file_tabs
 
 class CollectionSession:
     def __init__(self,doc,index):
-        from web_evidence import WebState
+        from web_evidence import WebState,initial_crop
         self.doc=doc;self.active=index
         self.views=[WebState(index=item['annotation'],details=True,tab='answer',focus='details',
-            crop=bool(doc['documents'][item['document']]['snapshot'].get('detail_screenshot')))
+            crop=initial_crop(doc['documents'][item['document']]['snapshot']))
             for item in doc['items']]
         self.verified={doc['items'][index]['document']}
         self.cache=OrderedDict();self.marks=['unread']*len(doc['items'])
@@ -72,8 +72,10 @@ class CollectionSession:
     def color(self,index): return self.colors.get(index%6+1,0)
 
     def location(self,index):
+        from web_evidence import is_slide
         source,_=selected_document(self.doc,index)
         pdf=source.get('pdf_evidence')
+        if is_slide(source):return f"Slide {pdf.get('page', '?')}"
         if isinstance(pdf,dict) and type(pdf.get('page')) is int and pdf['page']>0:return f"PDF page {pdf['page']}"
         return urlsplit(source.get('source_url','')).hostname or 'Saved text'
 
@@ -149,6 +151,7 @@ class CollectionSession:
             for line in ['A: answer and clickable source numbers. L: all evidence.',
                          'Click an evidence tab, left list entry or source number to inspect it.',
                          'N/P or [/] follows evidence across PDFs and websites.',
+                         'For saved PDF documents: Page Up/Down (image focus) or { / } browses pages; E returns to cited evidence.',
                          'S: annotation card. T: captured source text. R: reviewed. F: flag. Y: copy.',
                          'Each item keeps its own zoom, crop, original comparison and reading position.',
                          'V: full image; C: crop; O: original; +/-: zoom; D: details; Q: close.',

@@ -42,6 +42,19 @@ Use `pageguide.py pdf cite` with a checked page and supporting quote to create
 text-coordinate highlights, a focused crop, the original page and a highlighted
 PDF copy. Prefer these citations to unmarked page screenshots. The agent writes
 the explanation; the helper locates text deterministically and does not run OCR.
+New PDF citations open on the full highlighted page in a terminal PDF reader.
+**Page Up/Down** (with image focus) or **{ / }** browses the saved document;
+**E** returns to the cited page. **N/P** still switches evidence items. Pages
+render locally on demand, with citation highlights drawn on their PDF pages.
+The evidence-pane interpreter needs PyMuPDF for document browsing; see the PDF
+reference for installation. Existing capture-only citations remain readable.
+
+For slide decks exported to PDF, add **`--slides`** to `pdf cite`. Each PDF page
+must correspond to one slide. Slide evidence opens on the **full highlighted
+slide**, preserving its layout and diagram; **C** optionally zooms to the saved
+passage crop, and **V** returns to the full slide. Use this mode for the slide
+demo and other known slide exports; do not infer slides from landscape pages.
+Direct `.pptx` import is not implemented; use a PDF export first.
 
 ## Answers supported by several captures
 

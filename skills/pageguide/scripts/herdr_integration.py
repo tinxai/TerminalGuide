@@ -129,6 +129,8 @@ def validate_snapshot(doc,index,verify_crop=True,verify_images=True):
         return doc, index
     if not isinstance(doc, dict) or doc.get('version') not in (1, 2):
         raise ValueError('Unsupported evidence snapshot format.')
+    from pdf_reader import validate_metadata
+    validate_metadata(doc)
     for key in ('source', 'path', 'title', 'captured_at', 'sha256'):
         if not isinstance(doc.get(key), str):
             raise ValueError(f'Invalid snapshot field: {key}.')

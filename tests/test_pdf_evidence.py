@@ -135,6 +135,22 @@ class PDFEvidenceTests(unittest.TestCase):
         self.assertEqual(result['sha256'],self.digest)
         self.assertTrue(result['citations'][0]['url'].startswith('https://pageguide.invalid/'))
 
+    def test_slide_cli_saves_full_page_highlights_and_an_optional_verified_crop(self):
+        process=subprocess.run([sys.executable,str(SCRIPTS/'pageguide.py'),'pdf','cite',str(self.source),
+            '--slides','--page','1','--quote','current screenshot','--note','Read this slide in context.',
+            '--dpi','72','-o',str(self.root/'slide'),'--json'],capture_output=True,text=True,timeout=30)
+        self.assertEqual(process.returncode,0,process.stderr)
+        result=json.loads(process.stdout)
+        doc,_=integration.load_snapshot(result['citations'][0]['url'])
+        self.assertEqual(result['document_kind'],'slides')
+        self.assertEqual(doc['pdf_evidence']['document_kind'],'slides')
+        self.assertTrue(doc['title'].startswith('Slide 1:'))
+        self.assertEqual((doc['screenshot']['width'],doc['screenshot']['height']),(480,340))
+        self.assertNotEqual(doc['screenshot']['sha256'],doc['original_screenshot']['sha256'])
+        self.assertLess(doc['detail_screenshot']['width'],doc['screenshot']['width'])
+        self.assertIn('Unrelated material',doc['source'])
+        self.assertEqual(hashlib.sha256(self.source.read_bytes()).hexdigest(),self.digest)
+
 
 class PDFMatchingTests(unittest.TestCase):
     def test_ligature_normalization_keeps_original_rectangles(self):
