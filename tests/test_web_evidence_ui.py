@@ -94,6 +94,19 @@ class WebEvidenceTests(unittest.TestCase):
         self.assertGreater(original.draw.call_args.kwargs['zoom'],1)
         self.assertFalse(state.original)
 
+    def test_frames_animate_play_pause_step_and_speed(self):
+        import curses
+        frames=[MagicMock(),MagicMock(),MagicMock()]
+        # idle tick auto-advances; Right steps+pauses; ] faster; [ slower; Space resumes; q quits.
+        screen=screen_with([-1,curses.KEY_RIGHT,ord(']'),ord('['),ord(' '),ord('q')])
+        state=web.WebState(playing=True,delay=600)
+        with patch.object(curses,'curs_set'),patch.object(curses,'mousemask'):
+            web.run_web(screen,document(),state,{'annotated':MagicMock()},frames=frames)
+        self.assertEqual(state.frame,2)        # tick 0->1, Right 1->2
+        self.assertTrue(state.playing)         # Space resumed after the step paused it
+        self.assertEqual(state.delay,601)      # ] (600->400) then [ (400->601)
+        self.assertTrue(frames[0].draw.called and frames[1].draw.called and frames[2].draw.called)
+
     def test_web_and_code_route_to_different_viewers(self):
         with patch.object(integration,'_view_code_terminal') as code,patch.object(web,'view_web') as browser:
             integration.view_terminal({'path':'tasks.py'},0)

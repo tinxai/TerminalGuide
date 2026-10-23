@@ -50,6 +50,11 @@ async def run(headed=False, info_only=False):
                 raise RuntimeError("tldraw MCP task failed: " + json.dumps(result))
             if result.get("shape_counts") != {"geo": 2, "text": 2, "arrow": 1}:
                 raise RuntimeError("tldraw MCP result failed shape verification.")
+            if result.get("frame_count", 0) < 3:
+                raise RuntimeError("tldraw MCP result did not record a multi-frame build.")
+            gif_path = Path(result.get("gif_path", ""))
+            if not gif_path.is_file() or gif_path.read_bytes()[:6] not in (b"GIF89a", b"GIF87a"):
+                raise RuntimeError("tldraw MCP result did not write a readable build.gif.")
             return {"protocol_check": "passed", "tools": names, "result": result}
 
 
@@ -61,9 +66,15 @@ def main():
     payload = asyncio.run(run(args.headed, args.info_only))
     print(json.dumps(payload, indent=2))
     if not args.info_only:
-        print("\nPageGuide evidence (Ctrl-click inside Herdr):")
-        for citation in payload["result"].get("evidence", {}).get("citations", []):
+        result = payload["result"]
+        print(f"\nAnimated PageGuide evidence: {result.get('frame_count')} frames "
+              "(watch the agent build and verify the diagram).")
+        print("Ctrl-click a citation inside Herdr to play it:")
+        for citation in result.get("evidence", {}).get("citations", []):
             print(f"- {citation['label']}: {citation['url']}")
+        gif_path = result.get("gif_path")
+        if gif_path:
+            print(f"\nShareable animation (open in a browser or Finder): {gif_path}")
     return 0
 
 

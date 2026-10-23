@@ -23,6 +23,24 @@ The test is visible by default. Use
 `PAGEGUIDE_MCP_HEADLESS=1 ./test-mcp.sh` for headless execution. It performs no
 sign-in, sharing, or publication.
 
+### Animated (GIF) evidence
+
+```sh
+./test-mcp-gif.sh
+```
+
+Same verified flow, but the evidence is the whole build rather than a single
+still: `create_evidence_flow` records one frame per draw-and-verify step and
+returns an animated citation. Ctrl-clicking it in Herdr replays the build in the
+Web Evidence pane (**Space** play/pause, **←/→** step frames, **[ ]** speed), and
+a shareable `build.gif` is written beside the run under
+`pageguide-output/mcp-tldraw/<id>/`. The frames are embedded in the local
+snapshot, so the animation survives the browser and output folder being removed.
+Everything stays local — no sign-in, sharing, or publication. The script adds
+Pillow to the venv for fast, high-quality GIF assembly; the encoder falls back to
+a pure-Python writer when Pillow is absent. `PAGEGUIDE_MCP_HEADLESS=1` runs it
+headless.
+
 Register the tldraw server with Pi after running the test:
 
 ```sh
