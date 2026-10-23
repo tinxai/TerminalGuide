@@ -478,6 +478,24 @@ No additional image library is required. Browser screenshots use the supported
 non-interlaced, 8-bit PNG format; unsupported PNG formats keep the fitted image
 visible and show a message if zoom is requested.
 
+For faster image loading and zoom, use optional **Pillow>=10**. Without it,
+decoding large, filtered PNGs uses the Python fallback and can take several
+seconds. Point the installed Herdr link handler and evidence pane at the same
+accelerated interpreter:
+
+```sh
+python3 -m venv ~/.local/share/pageguide-visual-venv
+~/.local/share/pageguide-visual-venv/bin/pip install 'Pillow>=10'
+python3 install.py --skill-dir ~/.codex/skills/pageguide \
+  --image-python ~/.local/share/pageguide-visual-venv/bin/python --herdr
+```
+
+Use your existing skill installation path if different. Upgrades preserve the
+selected image interpreter. This does not change your shell's Python or the
+`pg` command's interpreter. Native decoding preserves exact pixels and existing
+crop checks, and works with older citations. A citation click checks the exact
+crop once in the pane before display, rather than again in the link handler.
+
 | Web control | Action |
 | --- | --- |
 | **V Image** | Restore the full image canvas and reset zoom |

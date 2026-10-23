@@ -119,6 +119,22 @@ class VisualRetrievalTests(unittest.TestCase):
         doc['detail_screenshot']=read_screenshot(other);snapshot.write_text(json.dumps(doc))
         with self.assertRaisesRegex(ValueError,'pixels'):integration.load_snapshot(url)
 
+    def test_link_preflight_defers_crop_decoding_but_opening_still_checks_pixels(self):
+        import evidence_image
+        value=self.imported();observed=visual.cite(value['manifest'],1,'A region',box=[2,1,4,3])
+        url=observed['citations'][0]['url']
+        with patch.object(evidence_image,'validate_detail_region',wraps=evidence_image.validate_detail_region) as validate:
+            integration.load_snapshot(url,verify_crop=False)
+            validate.assert_not_called()
+            integration.load_snapshot(url)
+            self.assertEqual(validate.call_count,1)
+        identifier,_=integration.parse_url(url)
+        snapshot=integration.storage_dir()/(identifier+'.json')
+        doc=json.loads(snapshot.read_text());doc['evidence_region']['source_sha256']='0'*64
+        snapshot.write_text(json.dumps(doc))
+        integration.load_snapshot(url,verify_crop=False)
+        with self.assertRaisesRegex(ValueError,'source image'):integration.load_snapshot(url)
+
     def test_bad_images_and_partial_failures_are_explicit(self):
         bad=self.root/'bad.png';bad.write_text('<html>not an image</html>')
         with patch.object(visual,'canonical_png',side_effect=ValueError('Invalid image')):

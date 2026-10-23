@@ -7,6 +7,8 @@ import struct
 import sys
 import unittest
 import zlib
+from unittest.mock import patch
+import png_viewport
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'skills/pageguide/scripts'))
 from png_viewport import PNGViewport, chunk
@@ -70,6 +72,18 @@ class ViewportTests(unittest.TestCase):
                     expected=b''.join(b'\0'+pixels[(y*8+2)*channels:(y*8+5)*channels] for y in range(1,5))
                     self.assertEqual(zlib.decompress(compressed),expected)
                     if color==3:self.assertIn(b'PLTE',crop);self.assertIn(b'tRNS',crop)
+
+    @unittest.skipUnless(png_viewport.native_image_decoder() is not None,'Optional Pillow>=10 is not installed')
+    def test_native_decoder_preserves_exact_crop_bytes_for_existing_snapshots(self):
+        for color in (0,2,3,4,6):
+            for mode in range(5):
+                with self.subTest(color=color,mode=mode):
+                    data,pixels,channels=fixture(color,mode)
+                    with patch.object(png_viewport,'native_image_decoder',return_value=None):
+                        original=PNGViewport(data).crop(2,1,3,4)
+                    accelerated=PNGViewport(data)
+                    self.assertEqual(accelerated.crop(2,1,3,4),original)
+                    self.assertEqual(accelerated.pixels,pixels)
 
     def test_zoom_pan_fit_and_repeated_zoom_have_real_pixels(self):
         data,_,_=fixture(mode=4)
