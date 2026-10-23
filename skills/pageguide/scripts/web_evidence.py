@@ -19,6 +19,9 @@ class WebState:
     pan_y: float = .5
     original: bool = False
     status: str = ''
+    frame: int = 0
+    playing: bool = True
+    delay: int = 600
 
 
 def toolbar(width, multiple, original):
@@ -75,6 +78,8 @@ def detail_lines(doc,state,width):
                     'T Text / S Summary: change only the details panel.',
                     'Tab: move keyboard focus between image and details.',
                     'O Original: compare the original and annotated image.',
+                    'Space: play or pause an animated capture.',
+                    'Left/Right or , .: step frames. [ and ]: slower / faster.',
                     'N/P: choose another citation from this snapshot.',
                     'Clicking the screenshot does not navigate the live site.',
                     'Q or Escape: close the evidence pane.']
@@ -122,16 +127,20 @@ def apply_action(state,action,doc,has_original):
 
 def view_web(doc,index):
     graphics={}
+    frames=[]
     try:
         if doc.get('screenshot') and os.environ.get('PAGEGUIDE_IMAGES')!='off':
             graphics['annotated']=evidence_image.KittyImage(doc['screenshot'])
             if doc.get('original_screenshot'): graphics['original']=evidence_image.KittyImage(doc['original_screenshot'])
-        run_terminal(lambda screen: run_web(screen,doc,WebState(index=index),graphics))
+            frames=[evidence_image.KittyImage(frame) for frame in doc.get('frames') or []]
+        state=WebState(index=index,playing=bool(frames),delay=int(doc.get('frame_delay_ms') or 600))
+        run_terminal(lambda screen: run_web(screen,doc,state,graphics,frames))
     finally:
         for image in graphics.values(): image.close()
+        for image in frames: image.close()
 
 
-def run_web(screen,doc,state,graphics):
+def run_web(screen,doc,state,graphics,frames=()):
     import curses
     try: curses.curs_set(0)
     except curses.error: pass
@@ -154,6 +163,7 @@ def run_web(screen,doc,state,graphics):
             if previous: previous[0].hide();previous=None
             put(0,0,'Resize to 40x12 for web evidence; Q closes.')
             screen.refresh()
+            screen.timeout(-1)
             if screen.getch() in (ord('q'),ord('Q'),27): return
             continue
         a=doc['annotations'][state.index]
@@ -161,8 +171,13 @@ def run_web(screen,doc,state,graphics):
         put(1,0,doc.get('source_url') or doc['path'],attr=curses.A_DIM)
         hits,body_top=toolbar(w,len(doc['annotations'])>1,'original' in graphics)
         for hit in hits: put(hit['row'],hit['col'],hit['caption'],attr=curses.A_REVERSE)
-        current=graphics.get('original' if state.original else 'annotated')
-        variant='Original' if state.original else 'Annotated' if 'original' in graphics else 'Screenshot'
+        if frames and not state.original:
+            state.frame%=len(frames)
+            current=frames[state.frame]
+            variant=f'Frame {state.frame+1}/{len(frames)} {"PLAY" if state.playing else "PAUSE"}'
+        else:
+            current=graphics.get('original' if state.original else 'annotated')
+            variant='Original' if state.original else 'Annotated' if 'original' in graphics else 'Screenshot'
         metadata=f"{variant} | Zoom {state.zoom:.1f}x | Saved {doc['captured_at'][:19]} UTC"
         if not current: metadata='Images disabled by PAGEGUIDE_IMAGES=off' if doc.get('screenshot') else 'No screenshot was captured; saved webpage text is available below.'
         put(body_top-1,0,metadata,attr=curses.A_DIM)
@@ -182,9 +197,16 @@ def run_web(screen,doc,state,graphics):
             state.scroll=max(0,min(state.scroll,max(0,len(lines)-max(1,rows-1))))
             for row,line in enumerate(lines[state.scroll:state.scroll+max(1,rows-1)],y+1):
                 put(row,x,line,width=cols)
-        hint='Screenshot stays visible. V Image resets it; D toggles details.' if current else 'Saved text only: no image is available in this viewer.'
+        if frames and not state.original:
+            hint='Animated evidence. Space play/pause; left/right step frames; [ ] speed.'
+        elif current:
+            hint='Screenshot stays visible. V Image resets it; D toggles details.'
+        else:
+            hint='Saved text only: no image is available in this viewer.'
         put(h-2,0,state.status or hint,attr=curses.A_DIM)
-        put(h-1,0,'+/- Zoom | arrows pan | Tab focus: '+state.focus+' | Q/Esc close',attr=curses.A_REVERSE)
+        footer=('Space play/pause | </> step frame | [ ] speed | Q/Esc close' if frames and not state.original
+                else '+/- Zoom | arrows pan | Tab focus: '+state.focus+' | Q/Esc close')
+        put(h-1,0,footer,attr=curses.A_REVERSE)
         area=layout['image']
         desired=(current,area) if current and area else None
         old_image=previous[0] if previous and (not desired or previous[0] is not current) else None
@@ -204,9 +226,30 @@ def run_web(screen,doc,state,graphics):
         # On comparison, place the next image before hiding the old one.
         if old_image: old_image.hide()
         previous=desired
+        animating=bool(frames) and state.playing and not state.original
+        screen.timeout(state.delay if animating else -1)
         key=screen.getch()
-        if key==-1: continue
+        if key==-1:
+            if animating: state.frame=(state.frame+1)%len(frames)
+            continue
         state.status=''
+        if frames and not state.original:
+            if key==ord(' '):
+                state.playing=not state.playing
+                state.status='Playing.' if state.playing else 'Paused. Use left/right to step.'
+                continue
+            if key in (curses.KEY_LEFT,ord(',')):
+                state.playing=False;state.frame=(state.frame-1)%len(frames)
+                state.status=f'Paused on frame {state.frame+1}/{len(frames)}.';continue
+            if key in (curses.KEY_RIGHT,ord('.')):
+                state.playing=False;state.frame=(state.frame+1)%len(frames)
+                state.status=f'Paused on frame {state.frame+1}/{len(frames)}.';continue
+            if key==ord('['):
+                state.delay=min(3000,int(state.delay*1.5)+1)
+                state.status=f'Slower: {state.delay} ms per frame.';continue
+            if key==ord(']'):
+                state.delay=max(80,int(state.delay/1.5))
+                state.status=f'Faster: {state.delay} ms per frame.';continue
         if key in (ord('q'),ord('Q'),27): return
         action=None;dy=0;dx=0
         if key==curses.KEY_MOUSE:

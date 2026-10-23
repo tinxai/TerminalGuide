@@ -36,13 +36,16 @@ def parse_url(url):
     return match.group(1), int(match.group(2)) - 1
 
 
-def save_snapshot(doc, screenshot=None, source_url=None, original_screenshot=None):
+def save_snapshot(doc, screenshot=None, source_url=None, original_screenshot=None,
+                  frames=None, frame_delay_ms=600):
     workspace = doc.get('kind') == 'workspace'
     if workspace:
         from workspace_model import validate_workspace
-        if any(value is not None for value in (screenshot, source_url, original_screenshot)):
+        if any(value is not None for value in (screenshot, source_url, original_screenshot, frames)):
             raise ValueError('Code workspaces cannot include web screenshots.')
         doc = validate_workspace(doc)
+    if frames is not None and screenshot is None:
+        raise ValueError('Animated evidence needs a still screenshot as its fallback.')
     if not doc['annotations']:
         raise ValueError('Citations require at least one annotation.')
     root = storage_dir()
@@ -73,6 +76,11 @@ def save_snapshot(doc, screenshot=None, source_url=None, original_screenshot=Non
         from evidence_image import validate_screenshot
         validate_screenshot(snapshot['screenshot'])
         snapshot['version'] = 2
+    if frames is not None:
+        from evidence_image import read_frames, validate_frame_delay, validate_frames
+        snapshot['frames'] = read_frames(frames)
+        snapshot['frame_delay_ms'] = validate_frame_delay(int(frame_delay_ms))
+        validate_frames(snapshot['frames'], snapshot['screenshot'])
     if doc['path'] != '-':
         snapshot['path'] = str(Path(doc['path']).resolve())
     data = json.dumps(snapshot, ensure_ascii=True).encode('utf-8')
@@ -126,6 +134,12 @@ def load_snapshot(url):
         validate_screenshot(doc['original_screenshot'])
         if 'screenshot' not in doc or (doc['original_screenshot']['width'], doc['original_screenshot']['height']) != (doc['screenshot']['width'], doc['screenshot']['height']):
             raise ValueError('Original and annotated screenshots must have the same dimensions.')
+    if 'frames' in doc:
+        from evidence_image import validate_frame_delay, validate_frames
+        if 'screenshot' not in doc:
+            raise ValueError('Animated evidence requires a still screenshot.')
+        validate_frames(doc['frames'], doc['screenshot'])
+        validate_frame_delay(doc.get('frame_delay_ms'))
     if 'source_url' in doc:
         from urllib.parse import urlsplit
         if not isinstance(doc['source_url'], str) or pg.clean(doc['source_url']) != doc['source_url']:
