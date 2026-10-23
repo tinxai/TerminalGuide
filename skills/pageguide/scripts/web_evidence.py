@@ -69,7 +69,7 @@ def detail_lines(doc,state,width):
         return [('> ' if a['start_line']<=i<=a['end_line'] else '  ')+line
                 for i,line in enumerate(doc['lines'],1)]
     if state.tab=='help':
-        paragraphs=['This is a saved webpage, not a live browser.',
+        paragraphs=['This is a saved PDF page.' if doc.get('pdf_evidence') else 'This is a saved webpage, not a live browser.',
                     'The screenshot stays on screen while you read details.',
                     'V Image: restore the full image and reset zoom.',
                     '+/-: zoom. Arrow keys or mouse wheel pan a zoomed image.',
@@ -83,9 +83,9 @@ def detail_lines(doc,state,width):
                     'Q or Escape: close the evidence pane.']
     else:
         paragraphs=[a['label'],'',a['note'],'','Quoted evidence:',a.get('quote') or '(No quote recorded)',
-                    '', 'Website: '+(doc.get('source_url') or doc['path']),
+                    '', ('Document: ' if doc.get('pdf_evidence') else 'Website: ')+(doc.get('source_url') or doc['path']),
                     'Saved: '+doc['captured_at'],
-                    'Saved screenshots and captured text remain available after the browser closes.']
+                    'Saved images and extracted PDF text remain available after the document closes.' if doc.get('pdf_evidence') else 'Saved screenshots and captured text remain available after the browser closes.']
         if doc.get('evidence_region'):
             r=doc['evidence_region']
             paragraphs += [f"Crop: x={r['x']}, y={r['y']}, width={r['width']}, height={r['height']} source pixels.",
@@ -100,6 +100,7 @@ def apply_action(state,action,doc,has_original):
     if action in ('v','i','e'):
         state.details=False;state.focus='image'
         state.crop=False
+        if doc.get('pdf_evidence'): state.original=False
         state.zoom,state.pan_x,state.pan_y=1.0,.5,.5
         state.status='Image restored. D opens details beside it.'
     elif action=='0':
@@ -172,7 +173,8 @@ def run_web(screen,doc,state,graphics):
             if screen.getch() in (ord('q'),ord('Q'),27): return
             continue
         a=doc['annotations'][state.index]
-        put(0,0,f"PAGEGUIDE / WEB EVIDENCE  [{state.index+1}/{len(doc['annotations'])}] {a['label']}",attr=curses.A_BOLD)
+        evidence_kind = 'PDF' if doc.get('pdf_evidence') else 'WEB'
+        put(0,0,f"PAGEGUIDE / {evidence_kind} EVIDENCE  [{state.index+1}/{len(doc['annotations'])}] {a['label']}",attr=curses.A_BOLD)
         put(1,0,doc.get('source_url') or doc['path'],attr=curses.A_DIM)
         hits,body_top=toolbar(w,len(doc['annotations'])>1,'original' in graphics,'crop' in graphics)
         for hit in hits: put(hit['row'],hit['col'],hit['caption'],attr=curses.A_REVERSE)

@@ -366,6 +366,35 @@ reports with the updated renderer to get this feature.
 On a remote/headless host, omit --open and download the HTML file to open locally.
 There is no server or port to expose.
 
+## Highlight evidence inside a paper or PDF
+
+`$pg explain this paper` can cite the supporting passage **highlighted on the
+paper page**, rather than returning an unmarked screenshot. The citation opens
+on a highlighted crop in the same evidence pane. **O** compares the original
+page; **V** returns to the full highlighted page; **C** toggles the crop.
+
+PDF highlighting needs an optional isolated dependency:
+
+```sh
+python3 -m venv ~/.local/share/pageguide-pdf-venv
+~/.local/share/pageguide-pdf-venv/bin/pip install 'PyMuPDF>=1.24'
+source ~/.local/share/pageguide-pdf-venv/bin/activate
+pg pdf cite paper.pdf --page 6 \
+  --quote 'A dedicated evidence annotator call then receives the current screenshot' \
+  --label 'Visual evidence annotator' \
+  --note 'A separate model call uses the screenshot to locate visual evidence.' \
+  --source-url https://arxiv.org/pdf/2604.23772 \
+  -o pageguide-output/paper-passage-1 --json
+```
+
+A PDF URL can replace `paper.pdf`. Page numbers are one-based PDF pages. The
+helper matches actual text coordinates, preserves the original PDF and saves a
+separate one-page `highlighted-page.pdf` with native highlights. Multiple matches
+require `--occurrence N` or a more specific quote. Missing text fails rather than
+guessing; scanned PDFs need OCR, which this helper does not perform. Earlier
+citations retain their old pixels, so generate fresh links for highlighted
+evidence. See the [PDF workflow](skills/pageguide/references/pdfs.md).
+
 ## Explain a process across several files
 
 A **code workspace** opens a repository explanation in one evidence pane:

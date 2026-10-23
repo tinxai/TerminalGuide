@@ -121,6 +121,18 @@ class WebEvidenceTests(unittest.TestCase):
             web.view_web(doc,0)
         self.assertTrue(rendered.call_args.args[2].crop)
 
+    def test_pdf_original_comparison_returns_to_full_highlighted_page(self):
+        doc=document();doc['pdf_evidence']={'page':6}
+        doc['detail_screenshot']={'fixture':True}
+        full,original,crop=MagicMock(),MagicMock(),MagicMock()
+        screen=screen_with([ord('o'),ord('v'),ord('c'),ord('t'),ord('q')])
+        state,_=self.run_screen(screen,state=web.WebState(crop=True),
+            graphics={'annotated':full,'original':original,'crop':crop},doc=doc)
+        self.assertTrue(state.crop);self.assertFalse(state.original)
+        self.assertEqual(original.draw.call_count,1)
+        self.assertEqual(full.draw.call_count,1)
+        self.assertTrue(any('PDF EVIDENCE' in c.args[2] for c in screen.addnstr.call_args_list))
+
     def test_unsupported_zoom_restores_fit_with_explanation(self):
         screen=screen_with([ord('+'),ord('q')])
         image=MagicMock()

@@ -101,7 +101,10 @@ def validate_detail_region(doc):
     values=[region.get(key) for key in ('x','y','width','height')]
     if any(type(value) is not int for value in values):
         raise ValueError('Crop coordinates must be integers.')
-    original=doc.get('original_screenshot') or doc['screenshot']
+    variant=region.get('source_variant','original')
+    if variant not in ('original','annotated'):
+        raise ValueError('Crop source variant must be original or annotated.')
+    original=doc['screenshot'] if variant=='annotated' else doc.get('original_screenshot') or doc['screenshot']
     source=validate_screenshot(original)
     if region.get('source_sha256')!=original['sha256']:
         raise ValueError('Crop refers to a different source image.')
