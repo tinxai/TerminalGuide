@@ -8,6 +8,20 @@ Playwright starts the browser, transports JavaScript calls, verifies the resulti
 UI and captures evidence. The navigation action itself is executed through a
 registered WebMCP tool. No external MCP server or model API key is needed.
 
+## One-command setup and test
+
+From the repository root, run:
+
+```sh
+./test-web-mcp-scratch.sh
+```
+
+The script creates or reuses the isolated environment below, installs Chromium,
+runs the offline regression checks, opens the visible local-adapter demonstration,
+and prints the resulting PageGuide citation URLs. Run it inside Herdr so those
+URLs can be Ctrl-clicked. Set `PAGEGUIDE_WEBMCP_HEADLESS=1` to suppress the visible
+browser.
+
 ## Install in a separate environment
 
 From the repository root:

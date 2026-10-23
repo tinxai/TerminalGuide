@@ -164,6 +164,18 @@ normal execution permissions. Do not rerun a mutating command merely to capture 
 Reports and captured logs may contain the source's sensitive data; keep them local
 unless the user requests sharing.
 
+## Standard MCP server demo
+
+For a standard MCP-over-stdio evidence test, use `./test-mcp.sh` from the
+repository root. It creates an isolated Python 3.10+ environment, validates MCP
+initialization/list/call, invokes a local tldraw MCP tool, verifies the rendered
+shape records, labels, and positions with Playwright, and prints a persistent
+PageGuide web-evidence citation with original and annotated screenshots. The tool
+performs no sign-in, sharing, or publication. A separate
+`./test-pageguide-mcp-scratch.sh` exercises Scratch. See `examples/mcp/README.md`
+for Pi registration. These are separate from native WebMCP: Playwright runs inside
+the stdio MCP server and no browser-native tool is registered.
+
 ## Semantic Git diff watcher
 
 When the user asks to continuously explain code changes, use the bundled watcher:

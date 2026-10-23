@@ -5,3 +5,5 @@ playwright-report/
 test-results/
 pageguide-output/
 pageguide_output/
+tests/test_palindromes.py
+tests/test_temperature.py
