@@ -261,6 +261,16 @@ HELP = [
 
 
 def view_workspace(doc,index):
+    # A component diagram opens in the truecolor Tier 1 + Tier 2 viewer (material
+    # cards, braille connectors, clickable OSC 8 source links). Any failure or a
+    # non-colour terminal falls back to the classic curses workspace below.
+    if doc.get('view') == 'diagram':
+        try:
+            from diagram_viewer_v2 import view_diagram
+            if view_diagram(doc,index):
+                return
+        except Exception:
+            pass
     run_terminal(lambda screen: run_workspace(screen,doc,WorkspaceState(doc,index)))
 
 

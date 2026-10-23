@@ -80,6 +80,7 @@ def diagram(doc, width, compact=False, sidebar=False, trace=None, all_edges=Fals
         box_width = min(COMPACT_MAX_CARD,
                         max(COMPACT_MIN_CARD,(layout_width-(columns-1)*gutter-2)//columns))
     inner = box_width-4
+    lane_mode = columns > 1
     indices = {step['id']: i for i, step in enumerate(doc['flow'])}
     numbers = {(a['file'], a['id']): i+1 for i, a in enumerate(doc['annotations'])}
     outgoing = [[] for _ in doc['flow']]
@@ -126,12 +127,12 @@ def diagram(doc, width, compact=False, sidebar=False, trace=None, all_edges=Fals
     row_heights = []
     for start in range(0, count, columns):
         row_heights.append(max(node['height'] for node in nodes[start:start+columns]))
-    # Grouped dashboards reserve one row for the region heading and another for
-    # full relationship labels above the cards.
-    row_tops, top = [], (2 if region_mode else 0)
+    # Every multi-column row reserves a relationship lane above its cards.
+    # Grouped dashboards reserve one additional row for the region heading.
+    row_tops, top = [], (2 if region_mode else 1 if lane_mode else 0)
     for height in row_heights:
         row_tops.append(top)
-        top += height+ROW_GAP+(3 if region_mode else 0)
+        top += height+ROW_GAP+(3 if region_mode else 1 if lane_mode else 0)
     # Keep the last routing/region gutter: non-adjacent connections use it as a
     # horizontal bus rather than crossing unrelated component cards.
     canvas_height = max(1, top)
@@ -214,7 +215,7 @@ def diagram(doc, width, compact=False, sidebar=False, trace=None, all_edges=Fals
         if not (all_edges or adjacent or wraps or traced):
             continue
         if adjacent:
-            if region_mode:
+            if lane_mode:
                 sx = source['x']+source['width']//2
                 tx = target['x']+target['width']//2
                 connector_y = source['y']-1

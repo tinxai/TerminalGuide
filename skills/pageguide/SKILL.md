@@ -1,6 +1,6 @@
 ---
 name: pg
-description: Find evidence in logs, explain jargon, create code walkthroughs, and retrieve visual image evidence with PixelRAG or image search. Use for PageGuide requests, code/log explanations, visual questions, and website FIND or GUIDE tasks.
+description: Find evidence in logs, explain jargon, create code walkthroughs and source-linked terminal architecture diagrams, and retrieve visual image evidence with PixelRAG or image search. Use for PageGuide requests, code/log explanations, architecture/component/pipeline/flow diagrams, visual questions, and website FIND or GUIDE tasks.
 ---
 
 # PageGuide
@@ -61,9 +61,15 @@ open exact source annotations. Inspect the relevant source, verify quotes, and
 write the manifest before running `pageguide.py workspace MANIFEST.json --json`.
 Return those citations beside your explanation. No automatic repository scan or
 execution trace is implied. Keep web tasks in the web evidence workflow.
-For a diagram request, set `view: "diagram"` in the same manifest and link each
-meaningful node to a verified source annotation. Optional node `kind` values
-include `database`, `service` and `tool`; the viewer handles layout and clicks.
+For any architecture, component, pipeline, dependency or flow diagram request,
+read [references/diagram.md](references/diagram.md) in addition to the workspace
+reference. Set `view: "diagram"`, link every meaningful node to a verified source
+annotation, give every evidenced edge a concise relationship label, and use
+contiguous `group` values for subsystem rectangles. Optional node `kind` values
+select terminal badges; the viewer supplies the responsive layout, 4×4 dashboard,
+full relationship lanes, cross-region arrows, pipeline sidebar and interactions.
+Do not write drawing coordinates or invent edges. Validate the manifest with
+`pageguide.py workspace MANIFEST.json --json` before returning its citation.
 
 ## Workflow
 

@@ -50,8 +50,9 @@ row-wrapping forward handoffs. Returns, cycles and dense branches use sharp `↩
 connections for the selected component without showing every long rail at once.
 **A** toggles all authored connectors for a complete dense view.
 The compact overview shows numbered relationship badges; **+** expands them into
-individually clickable labels. Grouped rows reserve a relationship lane above
-component cards, allowing complete labels and explicit `▶` direction markers.
+individually clickable labels. Every multi-column row reserves a relationship
+lane above component cards, allowing complete labels and explicit `▶` direction
+markers even when the manifest has no groups.
 Cross-region handoffs carry endpoint text such as `[4→5]`. Component headers use
 larger multi-cell badges such
 as `⟦ ⛁ ⟧`; this is more predictable in terminal layouts than a double-width

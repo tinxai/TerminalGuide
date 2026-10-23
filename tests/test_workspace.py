@@ -231,6 +231,7 @@ class WorkspaceTests(unittest.TestCase):
 
     def test_diagram_uses_responsive_columns_and_spatial_navigation(self):
         doc=self.document()
+        doc['edges'][0]['label']='calls worker with input'
         for i in range(2,8):
             doc['flow'].append(dict(doc['flow'][1],id='component'+str(i),label='Component '+str(i)))
             doc['edges'].append({'from':doc['flow'][i-1]['id'],'to':doc['flow'][i]['id'],'label':'next'})
@@ -240,6 +241,7 @@ class WorkspaceTests(unittest.TestCase):
         self.assertGreaterEqual(wide['columns'],4)
         self.assertGreater(len({node['x'] for node in wide['nodes']}),1)
         self.assertLess(len(wide['rows']),len(narrow['rows']))
+        self.assertIn('calls worker with input','\n'.join(wide['rows']))
         self.assertEqual(move_node(wide,0,'right'),1)
         below=move_node(wide,0,'down')
         self.assertGreater(below,0)

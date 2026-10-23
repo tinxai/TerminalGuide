@@ -384,8 +384,9 @@ A **code workspace** opens a repository explanation in one evidence pane:
   have arrows; **F** highlights a component and draws its cross-region, return and
   self connections. **A** toggles every authored connector when a complete dense
   view is preferred. **+** expands cards and clickable relationship labels, while
-  **-** restores the overview. Grouped rows reserve a dedicated connector lane,
-  so complete relationship names sit above the cards with visible `▶` direction
+  **-** restores the overview. Every multi-column row reserves a dedicated
+  connector lane, so complete relationship names sit above the cards with visible
+  `▶` direction
   markers. Cross-region handoffs include explicit endpoints such as `[4→5]`.
   Component symbols use larger multi-cell badges such
   as `⟦ ⛁ ⟧`, and the right sidebar presents colored circled step numbers inside
@@ -457,7 +458,9 @@ local snapshot, so the walkthrough survives source edits or deletion. The tree
 includes only selected files, not an automatic scan of the entire repository.
 Workspaces support up to 64 files and 40 MiB of source in total. See the
 [workspace authoring reference](skills/pageguide/references/workspaces.md) for
-the schema, limits and full controls.
+the schema, limits and full controls, and the
+[diagram authoring guide](skills/pageguide/references/diagram.md) for grouping,
+component kinds, relationship labels, 4×4 dashboards and validation.
 
 ## Web evidence and code evidence use separate viewers
 
