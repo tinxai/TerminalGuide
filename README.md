@@ -366,6 +366,78 @@ reports with the updated renderer to get this feature.
 On a remote/headless host, omit --open and download the HTML file to open locally.
 There is no server or port to expose.
 
+## Keep one answer and all its evidence in one pane
+
+For an answer supported by several PDF passages, web pages or screenshot
+observations, `$pg` can create an **evidence collection**. Every citation opens
+the same collection with the clicked source selected:
+
+- The explanation and its clickable source numbers stay beside the image.
+- Evidence tabs and a list switch between PDF passages, web screenshots and
+  visual observations. Each item keeps its source URL, highlight, original,
+  crop, zoom and reading position.
+- **S Note** uses the code viewer's rounded annotation cards with exact quotes
+  and COPY. **R/F** tracks reviewed or flagged items while the pane is open.
+- **N/P** or **[ / ]** navigates evidence; **A** shows the answer, **L** lists
+  sources, **T** reads captured text and **Q** closes. Narrow panes use a drawer
+  and tabs so the image remains available.
+
+Ask:
+
+```text
+$pg explain how this paper's system works, using one evidence collection with the explanation and all supporting highlighted passages.
+```
+
+For web research:
+
+```text
+$pg find the project's installation instructions and source repository. Keep the answer and both screenshot evidence items in one pane.
+```
+
+The CLI groups already saved evidence without fetching pages or generating
+another model answer:
+
+```sh
+pg collection answer-evidence.json --json
+```
+
+The manifest has `version: 1`, `title`, `items` with unique IDs and saved citation
+URLs, and `answer` claims with `text` and referenced evidence IDs. Use the new
+collection URLs in the response. Captures are embedded and survive deletion of
+the originals; image pixels are verified on demand before display. See the
+[collection authoring reference](skills/pageguide/references/collections.md)
+for the schema, controls and limits. Existing separate citations remain separate
+until a collection is explicitly generated.
+
+## Highlight evidence inside a paper or PDF
+
+`$pg explain this paper` can cite the supporting passage **highlighted on the
+paper page**, rather than returning an unmarked screenshot. The citation opens
+on a highlighted crop in the same evidence pane. **O** compares the original
+page; **V** returns to the full highlighted page; **C** toggles the crop.
+
+PDF highlighting needs an optional isolated dependency:
+
+```sh
+python3 -m venv ~/.local/share/pageguide-pdf-venv
+~/.local/share/pageguide-pdf-venv/bin/pip install 'PyMuPDF>=1.24'
+source ~/.local/share/pageguide-pdf-venv/bin/activate
+pg pdf cite paper.pdf --page 6 \
+  --quote 'A dedicated evidence annotator call then receives the current screenshot' \
+  --label 'Visual evidence annotator' \
+  --note 'A separate model call uses the screenshot to locate visual evidence.' \
+  --source-url https://arxiv.org/pdf/2604.23772 \
+  -o pageguide-output/paper-passage-1 --json
+```
+
+A PDF URL can replace `paper.pdf`. Page numbers are one-based PDF pages. The
+helper matches actual text coordinates, preserves the original PDF and saves a
+separate one-page `highlighted-page.pdf` with native highlights. Multiple matches
+require `--occurrence N` or a more specific quote. Missing text fails rather than
+guessing; scanned PDFs need OCR, which this helper does not perform. Earlier
+citations retain their old pixels, so generate fresh links for highlighted
+evidence. See the [PDF workflow](skills/pageguide/references/pdfs.md).
+
 ## Explain a process across several files
 
 A **code workspace** opens a repository explanation in one evidence pane:
@@ -373,8 +445,11 @@ A **code workspace** opens a repository explanation in one evidence pane:
 - File tabs switch between the selected files and retain each file's scroll and
   search position.
 - A directory tree on the left highlights annotated files and dims context files.
-- **G Flow** shows labeled arrows between explanation steps. Click a step or an
-  arrow target to open the exact file and cited lines.
+- **G Diagram** shows source-linked node cards and connector arrows. Click a
+  node (for example, a database) to open its file, exact highlighted lines and
+  annotation. Click an outgoing link to open its target. **G** returns to the
+  diagram; **L** switches to the text outline. Wheel/Page Up/Page Down scroll
+  larger diagrams. Node colors match their source citations.
 - **Tab / Shift+Tab** follows source annotations across files. Numbered source
   brackets and rounded, color-coded annotation cards use the same citation
   numbers. Arrows connect cards to source; each card has a clickable **COPY**
@@ -400,6 +475,22 @@ In the agent, ask:
 ```text
 $pg explain how examples/harness/main.py, runner.py and tools.py process a request, using one code workspace and a linked flow diagram
 ```
+
+For a small architecture diagram with a clickable database node:
+
+```text
+$pg explain examples/architecture/api.py, service.py and db.py as an interactive architecture diagram. Link each node to exact source lines and explain unfamiliar terms.
+```
+
+Or create its prepared evidence snapshot directly:
+
+```sh
+pg workspace examples/architecture/workspace.json --json
+```
+
+Ctrl-click a returned citation to start in diagram view. Click **SQLite task
+store** to inspect `db.py`; press **G** to return. This uses the same **$pg**
+skill (the terminal command is **pg**), with no new plugin or slash command.
 
 The workspace manifest lists explicit source files and annotations with checked
 quotes. Optional flow steps reference a file and annotation ID; edges describe
@@ -429,6 +520,30 @@ avoids relying on terminal source-rectangle cropping through a multiplexer.
 No additional image library is required. Browser screenshots use the supported
 non-interlaced, 8-bit PNG format; unsupported PNG formats keep the fitted image
 visible and show a message if zoom is requested.
+
+For faster image loading and zoom, use optional **Pillow>=10**. Without it,
+decoding large, filtered PNGs uses the Python fallback and can take several
+seconds. Point the installed Herdr link handler and evidence pane at the same
+accelerated interpreter:
+
+```sh
+python3 -m venv ~/.local/share/pageguide-visual-venv
+~/.local/share/pageguide-visual-venv/bin/pip install 'Pillow>=10'
+python3 install.py --skill-dir ~/.codex/skills/pageguide \
+  --image-python ~/.local/share/pageguide-visual-venv/bin/python --herdr
+```
+
+Use your existing skill installation path if different. Upgrades preserve the
+selected image interpreter. This does not change your shell's Python or the
+`pg` command's interpreter. Native decoding preserves exact pixels and existing
+crop checks, and works with older citations. A citation click checks the exact
+crop once in the pane before display, rather than again in the link handler.
+
+Initial images use a combined Kitty upload-and-display transaction. The pane
+also resends the first image once after 180 ms of idle startup, using a fresh
+image ID, so a relay that attaches late can recover without a zoom keypress.
+That replay does not clear the text or run continuously. Terminal resize also
+resends pixels; ordinary input repaints reuse the uploaded image.
 
 | Web control | Action |
 | --- | --- |
@@ -505,6 +620,58 @@ assertion checks that element. Callouts use observed DOM geometry; they are not
 drawn on browser tabs, other windows, or desktop UI. If the target cannot be
 labelled without covering it, `annotation_error` explains why a plain screenshot
 was kept. The overlay is removed even when screenshot capture fails.
+
+## Visual questions with PixelRAG or image search
+
+Use `$pg` to retrieve images and answer from their pixels, without a scrolling
+agent. For example:
+
+```text
+$pg what color are the Golden Gate Bridge towers in a photograph? Use PixelRAG and show cropped image evidence.
+```
+
+The bundled CLI queries a PixelRAG index and saves images plus local citations:
+
+```sh
+pg visual search 'Golden Gate Bridge photograph towers' --top-k 3 -o pageguide-output/bridge
+```
+
+Inspect `pageguide-output/bridge/001.png`, then attach an observation and optional
+region (x/y/width/height in that PNG's source pixels):
+
+```sh
+pg visual cite pageguide-output/bridge/results.json --rank 1 \
+  --label 'Tower color' --note 'The towers in this retrieved photo appear orange-red.' \
+  --box 551 97 290 182
+```
+
+Coordinates depend on the retrieved image; inspect it before choosing a region.
+Ctrl-click a citation to open the evidence pane with the selected crop first.
+**C** toggles crop/full; **V** restores the full source image, and **Q** closes. Both images stay embedded
+after the browser closes or run artifacts are removed. Retrieved candidates are
+labelled unreviewed until the agent inspects them and supplies an observation.
+
+The default hosted [PixelRAG API](https://pixelrag.ai/docs) searches Wikipedia
+screenshot tiles. It is not an arbitrary live image-search engine. For recent
+events or other images, the agent can use available image/web search and import
+an explicit candidate manifest with `pg visual import CANDIDATES.json -o NEW_RUN`.
+Import preserves search order and does not pretend to apply PixelRAG ranking.
+Use `--endpoint URL` with `visual search` for a compatible custom index whose
+hits provide original source-page URLs.
+
+PNG retrieval needs no dependencies beyond Python. For JPEG/WebP and other
+still images, use a separate environment with optional Pillow>=10:
+
+```sh
+python3 -m venv "$HOME/.local/share/pageguide-visual-venv"
+"$HOME/.local/share/pageguide-visual-venv/bin/python" -m pip install 'Pillow>=10'
+```
+
+Run the helper with that interpreter for imports needing format conversion.
+No model download, browser server or account is needed for hosted retrieval.
+Queries are sent to the configured index endpoint. See the
+[visual workflow reference](skills/pageguide/references/visual.md) for the
+candidate schema, source attribution, limits and agent workflow.
 
 ## Website FIND and GUIDE with Playwright
 

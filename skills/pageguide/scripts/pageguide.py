@@ -197,6 +197,12 @@ def main(argv=None):
     if argv and argv[0] == "web":
         from web_browser import main as web_main
         return web_main(argv[1:])
+    if argv and argv[0] == "visual":
+        from visual_retrieval import main as visual_main
+        return visual_main(argv[1:])
+    if argv and argv[0] == "pdf":
+        from pdf_evidence import main as pdf_main
+        return pdf_main(argv[1:])
     if argv and argv[0] == "diff":
         from git_diff import main as diff_main
         return diff_main(argv[1:])
@@ -204,9 +210,14 @@ def main(argv=None):
     parser.add_argument("--version", action="version", version="PageGuide 0.2.0")
     sub = parser.add_subparsers(dest="action", required=True)
     sub.add_parser("web", help="Browse websites with Playwright: find, guide, session")
+    sub.add_parser("visual",help="Retrieve images with PixelRAG or image search, inspect and cite pixels")
+    sub.add_parser("pdf",help="Highlight a checked passage in a PDF and create evidence")
     workspace = sub.add_parser("workspace", help="Save a multi-file code walkthrough with file tabs, a tree and a linked flow")
     workspace.add_argument("manifest", help="JSON manifest of explicit files, annotations and flow links")
     workspace.add_argument("--json", action="store_true", help="Print structured citation data")
+    collection = sub.add_parser('collection',help='Group an answer and PDF/web/image citations in one evidence pane')
+    collection.add_argument('manifest',help='JSON answer claims and explicit saved evidence citations')
+    collection.add_argument('--json',action='store_true',help='Print structured citation data')
     sub.add_parser("diff", help="Explain a Git working-tree diff, optionally continuously")
     find = sub.add_parser("find", help="Find literal text in a saved log or source, with line references")
     find.add_argument("query")
@@ -245,6 +256,14 @@ def main(argv=None):
     overlay.add_argument("--title")
     args = parser.parse_args(argv)
     try:
+        if args.action=='collection':
+            from collection_model import build_collection
+            from herdr_integration import save_snapshot
+            citations=save_snapshot(build_collection(args.manifest))
+            if args.json: print(json.dumps(citations,ensure_ascii=True))
+            else:
+                for item in citations: print(f"[{item['number']}] {item['label']} {item['url']}")
+            return 0
         if args.action == "workspace":
             from workspace_model import build_workspace
             from herdr_integration import save_snapshot

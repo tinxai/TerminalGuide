@@ -18,15 +18,18 @@ class WebState:
     pan_x: float = .5
     pan_y: float = .5
     original: bool = False
+    crop: bool = False
     status: str = ''
     frame: int = 0
     playing: bool = True
     delay: int = 600
 
 
-def toolbar(width, multiple, original):
+def toolbar(width, multiple, original, crop=False, collection=False):
     buttons=[('v','Image'),('0','Fit'),('+','Zoom +'),('-','Zoom -')]
+    if collection: buttons=[('a','Answer'),('l','Evidence')]+buttons
     if original: buttons.append(('o','Original'))
+    if crop: buttons.append(('c','Crop'))
     buttons += [('d','Details'),('?','Help')]
     if multiple: buttons += [('p','Prev'),('n','Next')]
     buttons.append(('q','Close'))
@@ -39,8 +42,17 @@ def toolbar(width, multiple, original):
     return hits,row+2
 
 
-def workspace_layout(height, width, body_top, details, has_image=True):
+def workspace_layout(height, width, body_top, details, has_image=True, collection=False):
     """Details consume a side panel or small drawer; an existing image keeps a canvas."""
+    if collection:
+        rail_width=27 if width>=135 else 0
+        offset=rail_width+1 if rail_width else 0
+        result=workspace_layout(height,width-offset,body_top,details,has_image)
+        for key in ('image','details'):
+            if result[key]:
+                y,x,rows,cols=result[key];result[key]=(y,x+offset,rows,cols)
+        result['evidence']=(body_top,0,max(1,height-body_top-2),rail_width) if rail_width else None
+        return result
     rows=max(1,height-body_top-2)
     if not has_image:
         return dict(image=None,details=(body_top,0,rows,width-1),vertical=False)
@@ -70,7 +82,7 @@ def detail_lines(doc,state,width):
         return [('> ' if a['start_line']<=i<=a['end_line'] else '  ')+line
                 for i,line in enumerate(doc['lines'],1)]
     if state.tab=='help':
-        paragraphs=['This is a saved webpage, not a live browser.',
+        paragraphs=['This is a saved PDF page.' if doc.get('pdf_evidence') else 'This is a saved webpage, not a live browser.',
                     'The screenshot stays on screen while you read details.',
                     'V Image: restore the full image and reset zoom.',
                     '+/-: zoom. Arrow keys or mouse wheel pan a zoomed image.',
@@ -78,6 +90,7 @@ def detail_lines(doc,state,width):
                     'T Text / S Summary: change only the details panel.',
                     'Tab: move keyboard focus between image and details.',
                     'O Original: compare the original and annotated image.',
+                    'C Crop: inspect the saved pixel region; V returns to the full image.',
                     'Space: play or pause an animated capture.',
                     'Left/Right or , .: step frames. [ and ]: slower / faster.',
                     'N/P: choose another citation from this snapshot.',
@@ -85,9 +98,13 @@ def detail_lines(doc,state,width):
                     'Q or Escape: close the evidence pane.']
     else:
         paragraphs=[a['label'],'',a['note'],'','Quoted evidence:',a.get('quote') or '(No quote recorded)',
-                    '', 'Website: '+(doc.get('source_url') or doc['path']),
+                    '', ('Document: ' if doc.get('pdf_evidence') else 'Website: ')+(doc.get('source_url') or doc['path']),
                     'Saved: '+doc['captured_at'],
-                    'Saved screenshots and captured text remain available after the browser closes.']
+                    'Saved images and extracted PDF text remain available after the document closes.' if doc.get('pdf_evidence') else 'Saved screenshots and captured text remain available after the browser closes.']
+        if doc.get('evidence_region'):
+            r=doc['evidence_region']
+            paragraphs += [f"Crop: x={r['x']}, y={r['y']}, width={r['width']}, height={r['height']} source pixels.",
+                           'C shows the crop; V returns to the full image.']
     result=[]
     for text in paragraphs: result.extend(textwrap.wrap(text,max(1,width)) or [''])
     return result
@@ -97,6 +114,8 @@ def apply_action(state,action,doc,has_original):
     """Web actions never replace the image with a code/source view."""
     if action in ('v','i','e'):
         state.details=False;state.focus='image'
+        state.crop=False
+        if doc.get('pdf_evidence'): state.original=False
         state.zoom,state.pan_x,state.pan_y=1.0,.5,.5
         state.status='Image restored. D opens details beside it.'
     elif action=='0':
@@ -116,8 +135,14 @@ def apply_action(state,action,doc,has_original):
         if state.details: state.focus='details' if state.focus=='image' else 'image'
         else: state.status='D opens details. The image stays on screen.'
     elif action=='o':
+        state.crop=False
         if has_original: state.original=not state.original
         else: state.status='This snapshot has no separate original image.'
+    elif action=='c':
+        if doc.get('detail_screenshot'):
+            state.crop=not state.crop;state.original=False;state.focus='image'
+            state.zoom,state.pan_x,state.pan_y=1.0,.5,.5
+        else: state.status='This snapshot has no saved pixel crop.'
     elif action in ('n','p'):
         state.index=(state.index+(1 if action=='n' else -1))%len(doc['annotations'])
         state.scroll=max(0,doc['annotations'][state.index]['start_line']-3) if state.tab=='text' else 0
@@ -132,46 +157,67 @@ def view_web(doc,index):
         if doc.get('screenshot') and os.environ.get('PAGEGUIDE_IMAGES')!='off':
             graphics['annotated']=evidence_image.KittyImage(doc['screenshot'])
             if doc.get('original_screenshot'): graphics['original']=evidence_image.KittyImage(doc['original_screenshot'])
+            if doc.get('detail_screenshot'): graphics['crop']=evidence_image.KittyImage(doc['detail_screenshot'])
             frames=[evidence_image.KittyImage(frame) for frame in doc.get('frames') or []]
-        state=WebState(index=index,playing=bool(frames),delay=int(doc.get('frame_delay_ms') or 600))
-        run_terminal(lambda screen: run_web(screen,doc,state,graphics,frames))
+        state=WebState(index=index,crop='crop' in graphics,playing=bool(frames),
+                       delay=int(doc.get('frame_delay_ms') or 600))
+        run_terminal(lambda screen: run_web(screen,doc,state,graphics,frames=frames))
     finally:
         for image in graphics.values(): image.close()
         for image in frames: image.close()
 
 
-def run_web(screen,doc,state,graphics,frames=()):
+def run_web(screen,doc,state,graphics,collection=None,frames=()):
     import curses
     try: curses.curs_set(0)
     except curses.error: pass
     screen.keypad(True)
-    # Input and terminal resize trigger redraws. An idle timer needlessly
-    # repainted the canvas and could erase the host terminal's image.
+    # Normal operation blocks on input. Only the first idle frame has a bounded
+    # replay so an overlay that attaches after its first PTY output recovers.
     screen.timeout(-1)
     try: curses.mousemask(curses.ALL_MOUSE_EVENTS)
     except curses.error: pass
+    if collection: collection.init_colors(curses)
     previous=None
+    startup_replay=True
+    force_upload=False
     def put(row,col,text,width=None,attr=0):
         h,w=screen.getmaxyx()
         if 0<=row<h and 0<=col<w-1:
             try: screen.addnstr(row,col,text,min(width if width is not None else w,w-col-1),attr)
             except curses.error: pass
     while True:
+        if collection:
+            doc,state,graphics=collection.source,collection.state,collection.graphics()
+            collection.clicks=[]
         screen.erase()
         h,w=screen.getmaxyx()
-        if h<12 or w<40:
+        if h<(14 if collection else 12) or w<40:
             if previous: previous[0].hide();previous=None
-            put(0,0,'Resize to 40x12 for web evidence; Q closes.')
+            put(0,0,'Resize to 40x14 for answer evidence; Q closes.' if collection else 'Resize to 40x12 for web evidence; Q closes.')
             screen.refresh()
             screen.timeout(-1)
             if screen.getch() in (ord('q'),ord('Q'),27): return
             continue
         a=doc['annotations'][state.index]
-        put(0,0,f"PAGEGUIDE / WEB EVIDENCE  [{state.index+1}/{len(doc['annotations'])}] {a['label']}",attr=curses.A_BOLD)
+        evidence_kind = 'ANSWER' if collection else 'PDF' if doc.get('pdf_evidence') else 'WEB'
+        heading=(f"[{collection.active+1}/{len(collection.doc['items'])}] "+collection.doc['title'] if collection
+                 else f"[{state.index+1}/{len(doc['annotations'])}] {a['label']}")
+        put(0,0,f"PAGEGUIDE / {evidence_kind} EVIDENCE  "+heading,attr=curses.A_BOLD)
         put(1,0,doc.get('source_url') or doc['path'],attr=curses.A_DIM)
-        hits,body_top=toolbar(w,len(doc['annotations'])>1,'original' in graphics)
+        hits,body_top=toolbar(w,len(collection.doc['items'])>1 if collection else len(doc['annotations'])>1,
+                             'original' in graphics,'crop' in graphics,bool(collection))
         for hit in hits: put(hit['row'],hit['col'],hit['caption'],attr=curses.A_REVERSE)
-        if frames and not state.original:
+        if collection:
+            for tab in collection.tabs(w-1):
+                put(body_top-1,tab['col'],tab['label'],width=tab['width'],
+                    attr=collection.color(tab['file'])|(curses.A_REVERSE if tab['file']==collection.active else curses.A_DIM))
+                collection.register(tab['col'],body_top-1,tab['width'],1,tab['file'])
+            body_top+=1
+        if state.crop:
+            current=graphics.get('crop')
+            variant='Crop'
+        elif frames and not state.original:
             state.frame%=len(frames)
             current=frames[state.frame]
             variant=f'Frame {state.frame+1}/{len(frames)} {"PLAY" if state.playing else "PAUSE"}'
@@ -181,31 +227,41 @@ def run_web(screen,doc,state,graphics,frames=()):
         metadata=f"{variant} | Zoom {state.zoom:.1f}x | Saved {doc['captured_at'][:19]} UTC"
         if not current: metadata='Images disabled by PAGEGUIDE_IMAGES=off' if doc.get('screenshot') else 'No screenshot was captured; saved webpage text is available below.'
         put(body_top-1,0,metadata,attr=curses.A_DIM)
-        layout=workspace_layout(h,w,body_top,state.details,bool(current))
+        layout=workspace_layout(h,w,body_top,state.details,bool(current),bool(collection))
+        if collection and layout.get('evidence'):collection.draw_rail(put,layout['evidence'],curses)
         panel=layout['details'];panel_tabs=[]
         if panel:
             y,x,rows,cols=panel
             if layout['vertical']:
                 for row in range(y,h-2): put(row,x-1,'|',attr=curses.A_DIM)
             col=x
-            for key,name in [('s','Summary'),('t','Text'),('?','Help')]:
-                caption=f'[{name}]' if state.tab=={'s':'summary','t':'text','?':'help'}[key] else ' '+name+' '
+            choices=[('a','Answer'),('s','Note'),('t','Text'),('l','List')] if collection else [('s','Summary'),('t','Text'),('?','Help')]
+            for key,name in choices:
+                caption=f'[{name}]' if state.tab=={'a':'answer','s':'summary','t':'text','?':'help','l':'evidence'}[key] else ' '+name+' '
                 put(y,col,caption,width=max(0,x+cols-col),attr=curses.A_BOLD)
                 panel_tabs.append(dict(action=key,row=y,col=col,width=len(caption)))
                 col+=len(caption)+1
-            lines=detail_lines(doc,state,cols)
-            state.scroll=max(0,min(state.scroll,max(0,len(lines)-max(1,rows-1))))
-            for row,line in enumerate(lines[state.scroll:state.scroll+max(1,rows-1)],y+1):
-                put(row,x,line,width=cols)
-        if frames and not state.original:
+            if collection:
+                collection.draw_panel(put,(y+1,x,max(1,rows-1),cols),curses)
+            else:
+                lines=detail_lines(doc,state,cols)
+                state.scroll=max(0,min(state.scroll,max(0,len(lines)-max(1,rows-1))))
+                for row,line in enumerate(lines[state.scroll:state.scroll+max(1,rows-1)],y+1):
+                    put(row,x,line,width=cols)
+        animating_view=bool(frames) and not state.original and not state.crop
+        if animating_view:
             hint='Animated evidence. Space play/pause; left/right step frames; [ ] speed.'
         elif current:
             hint='Screenshot stays visible. V Image resets it; D toggles details.'
         else:
             hint='Saved text only: no image is available in this viewer.'
         put(h-2,0,state.status or hint,attr=curses.A_DIM)
-        footer=('Space play/pause | </> step frame | [ ] speed | Q/Esc close' if frames and not state.original
-                else '+/- Zoom | arrows pan | Tab focus: '+state.focus+' | Q/Esc close')
+        if collection:
+            footer='N/P evidence | A answer | S note | R/F review | Tab focus: '+state.focus+' | Q/Esc close'
+        elif animating_view:
+            footer='Space play/pause | </> step frame | [ ] speed | Q/Esc close'
+        else:
+            footer='+/- Zoom | arrows pan | Tab focus: '+state.focus+' | Q/Esc close'
         put(h-1,0,footer,attr=curses.A_REVERSE)
         area=layout['image']
         desired=(current,area) if current and area else None
@@ -215,7 +271,10 @@ def run_web(screen,doc,state,graphics,frames=()):
             # Refresh the image placement after curses paints the UI. The PNG
             # stays uploaded; a new placement ID forces multiplexer replay.
             try:
-                current.draw(*area,zoom=state.zoom,pan_x=state.pan_x,pan_y=state.pan_y)
+                options=dict(zoom=state.zoom,pan_x=state.pan_x,pan_y=state.pan_y)
+                if force_upload: options['force_upload']=True
+                current.draw(*area,**options)
+                force_upload=False
             except ValueError as exc:
                 state.zoom,state.pan_x,state.pan_y=1.0,.5,.5
                 state.status='Zoom unavailable: '+str(exc)
@@ -226,12 +285,25 @@ def run_web(screen,doc,state,graphics,frames=()):
         # On comparison, place the next image before hiding the old one.
         if old_image: old_image.hide()
         previous=desired
-        animating=bool(frames) and state.playing and not state.original
-        screen.timeout(state.delay if animating else -1)
+        animating=animating_view and state.playing
+        screen.timeout(180 if startup_replay and desired else state.delay if animating else -1)
         key=screen.getch()
-        if key==-1:
-            if animating: state.frame=(state.frame+1)%len(frames)
+        if key==-1 and startup_replay and desired:
+            # Replay once with a fresh image ID. For animations, the same timer
+            # tick also advances the capture; still images then block for input.
+            current.draw(*area,zoom=state.zoom,pan_x=state.pan_x,pan_y=state.pan_y,force_upload=True)
+            startup_replay=False
+            if animating:
+                state.frame=(state.frame+1)%len(frames)
+                continue
+            screen.timeout(-1)
+            key=screen.getch()
+        elif key==-1 and animating:
+            state.frame=(state.frame+1)%len(frames)
             continue
+        if key==-1: continue
+        if key==curses.KEY_RESIZE: force_upload=True
+        else: startup_replay=False
         state.status=''
         if frames and not state.original:
             if key==ord(' '):
@@ -256,6 +328,11 @@ def run_web(screen,doc,state,graphics,frames=()):
             try:
                 _,mx,my,_,buttons=curses.getmouse()
                 if buttons & (curses.BUTTON1_CLICKED|curses.BUTTON1_PRESSED):
+                    if collection:
+                        try:
+                            if collection.click(mx,my):continue
+                        except (ValueError,OSError) as exc:
+                            state.status='Evidence unavailable: '+str(exc);continue
                     match=next((hit for hit in hits+panel_tabs if hit['row']==my and hit['col']<=mx<hit['col']+hit['width']),None)
                     if match: action=match['action']
                     elif panel and panel[0]<=my<panel[0]+panel[2] and panel[1]<=mx<panel[1]+panel[3]: state.focus='details'
@@ -278,7 +355,14 @@ def run_web(screen,doc,state,graphics,frames=()):
         elif 0<=key<256:
             action=chr(key).lower()
             if action=='=':action='+'
-        if action: apply_action(state,action,doc,'original' in graphics)
+        if action:
+            try:
+                handled=collection.action(action) if collection else False
+                if not handled:
+                    apply_action(state,action,doc,'original' in graphics)
+                    if collection and action in ('v','i','e'):
+                        state.details=True
+            except (ValueError,OSError) as exc: state.status='Evidence unavailable: '+str(exc)
         if dy or dx:
             if state.focus=='details' and panel:state.scroll=max(0,state.scroll+dy)
             elif state.zoom>1:

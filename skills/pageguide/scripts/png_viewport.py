@@ -1,6 +1,21 @@
 """Crop browser PNG screenshots before sending them to a terminal renderer."""
 import struct
 import zlib
+from functools import lru_cache
+import io
+
+
+@lru_cache(maxsize=1)
+def native_image_decoder():
+    """Use an optional maintained native decoder; keep the stdlib fallback."""
+    try:
+        import PIL
+        if int(PIL.__version__.split('.')[0])>=10:
+            from PIL import Image
+            return Image
+    except (ImportError, ValueError):
+        pass
+    return None
 
 
 def chunk(kind, payload):
@@ -13,6 +28,7 @@ class PNGViewport:
         self.data = data
         self.pixels = None
         self.width, self.height, depth, color, compression, filtering, interlace = struct.unpack('!IIBBBBB', data[16:29])
+        self.color = color
         self.channels = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}.get(color)
         self.supported = depth == 8 and self.channels is not None and not (compression or filtering or interlace)
 
@@ -39,6 +55,24 @@ class PNGViewport:
             raise ValueError('Invalid compressed PNG pixels.') from exc
         if len(raw) != expected or not decoder.eof:
             raise ValueError('Invalid PNG pixel data length.')
+        self.palette = b''.join(palette)
+        image_decoder = native_image_decoder()
+        if image_decoder is not None:
+            # Decode filters in native code, without converting colors, palette
+            # indices or alpha. Crop serialization below stays identical to the
+            # stdlib path, including for snapshots made before acceleration.
+            try:
+                with image_decoder.open(io.BytesIO(self.data)) as image:
+                    mode = {0:'L',2:'RGB',3:'P',4:'LA',6:'RGBA'}[self.color]
+                    if image.size!=(self.width,self.height) or image.mode!=mode:
+                        raise ValueError('Decoded PNG format differs from its header.')
+                    pixels = image.tobytes()
+            except (OSError, SyntaxError) as exc:
+                raise ValueError('Invalid PNG pixels.') from exc
+            if len(pixels)!=stride*self.height:
+                raise ValueError('Invalid decoded PNG pixel length.')
+            self.pixels = pixels
+            return
         pixels = bytearray(stride * self.height)
         previous = bytearray(stride)
         for y in range(self.height):
@@ -64,7 +98,6 @@ class PNGViewport:
             pixels[y*stride:(y+1)*stride] = row
             previous = row
         self.pixels = pixels
-        self.palette = b''.join(palette)
 
     def crop(self, x, y, width, height):
         if not (width > 0 and height > 0 and x >= 0 and y >= 0
