@@ -35,6 +35,14 @@ agent-authored observations and actual source content. The hosted PixelRAG index
 contains Wikipedia screenshots; importing web-search images does not imply
 PixelRAG ranked them. Keep website actions in the browser workflow above.
 
+## Papers and PDFs
+
+For a paper/PDF explanation, read [references/pdfs.md](references/pdfs.md).
+Use `pageguide.py pdf cite` with a checked page and supporting quote to create
+text-coordinate highlights, a focused crop, the original page and a highlighted
+PDF copy. Prefer these citations to unmarked page screenshots. The agent writes
+the explanation; the helper locates text deterministically and does not run OCR.
+
 ## Inputs and routing
 
 - **Find:** search a specified log or source file. For a natural-language question,

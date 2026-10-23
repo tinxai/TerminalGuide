@@ -101,7 +101,10 @@ def validate_detail_region(doc):
     values=[region.get(key) for key in ('x','y','width','height')]
     if any(type(value) is not int for value in values):
         raise ValueError('Crop coordinates must be integers.')
-    original=doc.get('original_screenshot') or doc['screenshot']
+    variant=region.get('source_variant','original')
+    if variant not in ('original','annotated'):
+        raise ValueError('Crop source variant must be original or annotated.')
+    original=doc['screenshot'] if variant=='annotated' else doc.get('original_screenshot') or doc['screenshot']
     source=validate_screenshot(original)
     if region.get('source_sha256')!=original['sha256']:
         raise ValueError('Crop refers to a different source image.')
@@ -132,40 +135,45 @@ class KittyImage:
             self.stream.flush()
             self.visible = False
 
-    def draw(self, row, col, rows, cols, zoom=1.0, pan_x=0.5, pan_y=0.5):
+    def draw(self, row, col, rows, cols, zoom=1.0, pan_x=0.5, pan_y=0.5, force_upload=False):
         if rows < 1 or cols < 1: return
         zoom = max(1.0, min(8.0, zoom))
         crop_w, crop_h = max(1, int(self.width / zoom)), max(1, int(self.height / zoom))
         crop_x = int((self.width - crop_w) * max(0, min(1, pan_x)))
         crop_y = int((self.height - crop_h) * max(0, min(1, pan_y)))
         key = (crop_x, crop_y, crop_w, crop_h)
-        old_identifier = None
-        if not self.uploaded or key != self.crop_key:
-            # Materialize zoom/pan pixels locally. Native source rectangles can
-            # disappear when relayed through a multiplexer and outer terminal.
-            data = self.data if zoom == 1 else self.viewport.crop(*key)
-            if self.uploaded:
-                old_identifier = self.identifier
-                self.identifier = int(uuid.uuid4().hex[:7], 16) or 1
-            encoded = base64.b64encode(data)
-            for start in range(0, len(encoded), 4096):
-                chunk = encoded[start:start + 4096]
-                controls = f'a=t,f=100,t=d,i={self.identifier},q=2,' if start == 0 else ''
-                self.command(controls + f'm={int(start + 4096 < len(encoded))}', chunk)
-            self.uploaded = True
-            self.crop_key = key
         fit_rows, fit_cols = fit_cells(crop_w, crop_h, rows, cols, terminal_cell_size(self.stream))
         row += (rows - fit_rows) // 2
         col += (cols - fit_cols) // 2
-        # Save/restore cursor around the placement so curses retains ownership.
-        self.stream.write(f'\x1b7\x1b[{row + 1};{col + 1}H'.encode('ascii'))
-        # Multiplexers cache placement IDs. Reusing an unchanged ID after a
-        # curses repaint can leave the outer terminal blank: the multiplexer
-        # thinks that placement is still displayed and suppresses its replay.
-        # Replace our placement with a fresh ID while retaining the PNG data.
+        needs_upload = force_upload or not self.uploaded or key != self.crop_key
+        if needs_upload:
+            # Prepare pixels before changing placement state. An unsupported
+            # zoom must leave the currently displayed placement untouched.
+            data = self.data if zoom == 1 else self.viewport.crop(*key)
+            encoded = base64.b64encode(data)
+        old_identifier = None
         previous_placement = self.placement
         self.placement += 1
-        self.command(f'a=p,i={self.identifier},p={self.placement},q=2,C=1,c={fit_cols},r={fit_rows}')
+        placement = f'i={self.identifier},p={self.placement},q=2,C=1,c={fit_cols},r={fit_rows}'
+        # Position before transmitting: a=T binds pixels and placement in the
+        # same transaction, including when upload chunks span relay frames.
+        self.stream.write(f'\x1b7\x1b[{row + 1};{col + 1}H'.encode('ascii'))
+        if needs_upload:
+            # Materialize zoom/pan pixels locally. Native source rectangles can
+            # disappear when relayed through a multiplexer and outer terminal.
+            if self.uploaded:
+                old_identifier = self.identifier
+                self.identifier = int(uuid.uuid4().hex[:7], 16) or 1
+            placement = f'i={self.identifier},p={self.placement},q=2,C=1,c={fit_cols},r={fit_rows}'
+            for start in range(0, len(encoded), 4096):
+                chunk = encoded[start:start + 4096]
+                controls = f'a=T,f=100,t=d,{placement},' if start == 0 else ''
+                self.command(controls + f'm={int(start + 4096 < len(encoded))}', chunk)
+            self.uploaded = True
+            self.crop_key = key
+        else:
+            # Ordinary repaints reuse uploaded pixels and a fresh placement ID.
+            self.command('a=p,'+placement)
         # Place first, then retire the previous placement/image. Never leave a
         # zero-placement gap that can evict the displayed image from a cache.
         if old_identifier is not None:

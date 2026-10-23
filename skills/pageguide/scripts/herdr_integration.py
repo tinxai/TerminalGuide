@@ -91,7 +91,7 @@ def save_snapshot(doc, screenshot=None, source_url=None, original_screenshot=Non
             for i, note in enumerate(doc['annotations'])]
 
 
-def load_snapshot(url):
+def load_snapshot(url, verify_crop=True):
     import pageguide as pg
     identifier, index = parse_url(url)
     path = storage_dir() / (identifier + '.json')
@@ -129,7 +129,7 @@ def load_snapshot(url):
         validate_screenshot(doc['original_screenshot'])
         if 'screenshot' not in doc or (doc['original_screenshot']['width'], doc['original_screenshot']['height']) != (doc['screenshot']['width'], doc['screenshot']['height']):
             raise ValueError('Original and annotated screenshots must have the same dimensions.')
-    if 'detail_screenshot' in doc or 'evidence_region' in doc:
+    if verify_crop and ('detail_screenshot' in doc or 'evidence_region' in doc):
         from evidence_image import validate_detail_region
         validate_detail_region(doc)
     if 'source_url' in doc:
@@ -150,7 +150,10 @@ def load_snapshot(url):
 
 def open_overlay(url, target_pane=None, context=None):
     # Validate before asking the host to launch anything. No URL is fetched.
-    load_snapshot(url)
+    # The pane verifies the exact crop pixels before display. The link handler
+    # checks source text and image hashes here without decoding the same full
+    # image a second time before launching that pane.
+    load_snapshot(url, verify_crop=False)
     if os.environ.get('HERDR_ENV') != '1':
         raise ValueError('Run this command inside Herdr, or use show --plain to read the snapshot.')
     context = context or {}

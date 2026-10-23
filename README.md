@@ -366,6 +366,35 @@ reports with the updated renderer to get this feature.
 On a remote/headless host, omit --open and download the HTML file to open locally.
 There is no server or port to expose.
 
+## Highlight evidence inside a paper or PDF
+
+`$pg explain this paper` can cite the supporting passage **highlighted on the
+paper page**, rather than returning an unmarked screenshot. The citation opens
+on a highlighted crop in the same evidence pane. **O** compares the original
+page; **V** returns to the full highlighted page; **C** toggles the crop.
+
+PDF highlighting needs an optional isolated dependency:
+
+```sh
+python3 -m venv ~/.local/share/pageguide-pdf-venv
+~/.local/share/pageguide-pdf-venv/bin/pip install 'PyMuPDF>=1.24'
+source ~/.local/share/pageguide-pdf-venv/bin/activate
+pg pdf cite paper.pdf --page 6 \
+  --quote 'A dedicated evidence annotator call then receives the current screenshot' \
+  --label 'Visual evidence annotator' \
+  --note 'A separate model call uses the screenshot to locate visual evidence.' \
+  --source-url https://arxiv.org/pdf/2604.23772 \
+  -o pageguide-output/paper-passage-1 --json
+```
+
+A PDF URL can replace `paper.pdf`. Page numbers are one-based PDF pages. The
+helper matches actual text coordinates, preserves the original PDF and saves a
+separate one-page `highlighted-page.pdf` with native highlights. Multiple matches
+require `--occurrence N` or a more specific quote. Missing text fails rather than
+guessing; scanned PDFs need OCR, which this helper does not perform. Earlier
+citations retain their old pixels, so generate fresh links for highlighted
+evidence. See the [PDF workflow](skills/pageguide/references/pdfs.md).
+
 ## Explain a process across several files
 
 A **code workspace** opens a repository explanation in one evidence pane:
@@ -448,6 +477,30 @@ avoids relying on terminal source-rectangle cropping through a multiplexer.
 No additional image library is required. Browser screenshots use the supported
 non-interlaced, 8-bit PNG format; unsupported PNG formats keep the fitted image
 visible and show a message if zoom is requested.
+
+For faster image loading and zoom, use optional **Pillow>=10**. Without it,
+decoding large, filtered PNGs uses the Python fallback and can take several
+seconds. Point the installed Herdr link handler and evidence pane at the same
+accelerated interpreter:
+
+```sh
+python3 -m venv ~/.local/share/pageguide-visual-venv
+~/.local/share/pageguide-visual-venv/bin/pip install 'Pillow>=10'
+python3 install.py --skill-dir ~/.codex/skills/pageguide \
+  --image-python ~/.local/share/pageguide-visual-venv/bin/python --herdr
+```
+
+Use your existing skill installation path if different. Upgrades preserve the
+selected image interpreter. This does not change your shell's Python or the
+`pg` command's interpreter. Native decoding preserves exact pixels and existing
+crop checks, and works with older citations. A citation click checks the exact
+crop once in the pane before display, rather than again in the link handler.
+
+Initial images use a combined Kitty upload-and-display transaction. The pane
+also resends the first image once after 180 ms of idle startup, using a fresh
+image ID, so a relay that attaches late can recover without a zoom keypress.
+That replay does not clear the text or run continuously. Terminal resize also
+resends pixels; ordinary input repaints reuse the uploaded image.
 
 | Web control | Action |
 | --- | --- |
