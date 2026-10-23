@@ -38,7 +38,13 @@ def parse_url(url):
 
 def save_snapshot(doc, screenshot=None, source_url=None, original_screenshot=None):
     workspace = doc.get('kind') == 'workspace'
-    if workspace:
+    collection = doc.get('kind') == 'collection'
+    if collection:
+        from collection_model import validate_collection
+        if any(value is not None for value in (screenshot,source_url,original_screenshot)):
+            raise ValueError('Collections retain each item\'s own images and URL.')
+        doc = validate_collection(doc,verify_all=True)
+    elif workspace:
         from workspace_model import validate_workspace
         if any(value is not None for value in (screenshot, source_url, original_screenshot)):
             raise ValueError('Code workspaces cannot include web screenshots.')
@@ -48,7 +54,7 @@ def save_snapshot(doc, screenshot=None, source_url=None, original_screenshot=Non
     root = storage_dir()
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     identifier = uuid.uuid4().hex
-    snapshot = dict(doc, version=3 if workspace else 1, captured_at=datetime.now(timezone.utc).isoformat())
+    snapshot = dict(doc, version=4 if collection else 3 if workspace else 1, captured_at=datetime.now(timezone.utc).isoformat())
     if screenshot is not None:
         from evidence_image import read_screenshot
         snapshot['screenshot'] = read_screenshot(screenshot)
@@ -104,7 +110,16 @@ def load_snapshot(url, verify_crop=True):
         raise ValueError('Evidence snapshot is missing on this machine. Regenerate the citations here.') from None
     if len(raw) > MAX_SNAPSHOT_BYTES:
         raise ValueError('Snapshot exceeds 80 MiB.')
-    doc = json.loads(raw)
+    return validate_snapshot(json.loads(raw),index,verify_crop)
+
+
+def validate_snapshot(doc,index,verify_crop=True,verify_images=True):
+    """Validate an embedded snapshot without following links or reading files."""
+    import pageguide as pg
+    if isinstance(doc,dict) and doc.get('version')==4:
+        from collection_model import validate_collection,text
+        text(doc.get('captured_at'),'capture time',100)
+        return validate_collection(doc,selected=index if verify_crop else None),index
     if isinstance(doc, dict) and doc.get('version') == 3:
         from workspace_model import validate_workspace, text
         captured = text(doc.get('captured_at'), 'capture time')
@@ -121,15 +136,15 @@ def load_snapshot(url, verify_crop=True):
         raise ValueError('Snapshot hash does not match its source text.')
     if pg.clean(doc['source']) != doc['source']:
         raise ValueError('Snapshot contains terminal control characters.')
-    if 'screenshot' in doc:
+    if verify_images and 'screenshot' in doc:
         from evidence_image import validate_screenshot
         validate_screenshot(doc['screenshot'])
-    if 'original_screenshot' in doc:
+    if verify_images and 'original_screenshot' in doc:
         from evidence_image import validate_screenshot
         validate_screenshot(doc['original_screenshot'])
         if 'screenshot' not in doc or (doc['original_screenshot']['width'], doc['original_screenshot']['height']) != (doc['screenshot']['width'], doc['screenshot']['height']):
             raise ValueError('Original and annotated screenshots must have the same dimensions.')
-    if verify_crop and ('detail_screenshot' in doc or 'evidence_region' in doc):
+    if verify_images and verify_crop and ('detail_screenshot' in doc or 'evidence_region' in doc):
         from evidence_image import validate_detail_region
         validate_detail_region(doc)
     if 'source_url' in doc:
@@ -151,8 +166,9 @@ def load_snapshot(url, verify_crop=True):
 def open_overlay(url, target_pane=None, context=None):
     # Validate before asking the host to launch anything. No URL is fetched.
     # The pane verifies the exact crop pixels before display. The link handler
-    # checks source text and image hashes here without decoding the same full
-    # image a second time before launching that pane.
+    # checks snapshot/source metadata here without decoding the same full image
+    # a second time before launching that pane. Collections validate image
+    # pixels on demand rather than eagerly decoding every captured source.
     load_snapshot(url, verify_crop=False)
     if os.environ.get('HERDR_ENV') != '1':
         raise ValueError('Run this command inside Herdr, or use show --plain to read the snapshot.')
@@ -208,6 +224,13 @@ def handle_link():
 
 
 def plain_excerpt(doc, index, number=None):
+    if doc.get('kind')=='collection':
+        from collection_model import selected_document
+        selected,local_index=selected_document(doc,index)
+        numbers={item['id']:i+1 for i,item in enumerate(doc['items'])}
+        answer='\n\n'.join(claim['text']+' '+''.join(f'[{numbers[key]}]' for key in claim['evidence'])
+                            for claim in doc['answer'])
+        return doc['title']+'\n\n'+answer+'\n\n'+plain_excerpt(selected,local_index,number=index+1)
     if doc.get('kind') == 'workspace':
         from workspace_model import selected_document
         selected, local_index = selected_document(doc, index)
@@ -370,6 +393,9 @@ def syntax_segments(text):
 
 
 def view_terminal(doc, index):
+    if doc.get('kind')=='collection':
+        from collection_evidence import view_collection
+        return view_collection(doc,index)
     if doc.get('kind') == 'workspace':
         from workspace_evidence import view_workspace
         return view_workspace(doc, index)

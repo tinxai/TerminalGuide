@@ -43,6 +43,16 @@ text-coordinate highlights, a focused crop, the original page and a highlighted
 PDF copy. Prefer these citations to unmarked page screenshots. The agent writes
 the explanation; the helper locates text deterministically and does not run OCR.
 
+## Answers supported by several captures
+
+When a PDF, web or visual answer has several supporting evidence items, read
+[references/collections.md](references/collections.md). Group the answer claims
+and saved citations with `pageguide.py collection MANIFEST.json --json`, then
+return the collection's URLs. Each opens the same answer, evidence list and
+selected image in one pane, with source-linked explanation and annotation cards.
+Include only captures relevant to this answer. Code/process walkthroughs keep
+their code workspace.
+
 ## Inputs and routing
 
 - **Find:** search a specified log or source file. For a natural-language question,

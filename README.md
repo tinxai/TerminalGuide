@@ -366,6 +366,49 @@ reports with the updated renderer to get this feature.
 On a remote/headless host, omit --open and download the HTML file to open locally.
 There is no server or port to expose.
 
+## Keep one answer and all its evidence in one pane
+
+For an answer supported by several PDF passages, web pages or screenshot
+observations, `$pg` can create an **evidence collection**. Every citation opens
+the same collection with the clicked source selected:
+
+- The explanation and its clickable source numbers stay beside the image.
+- Evidence tabs and a list switch between PDF passages, web screenshots and
+  visual observations. Each item keeps its source URL, highlight, original,
+  crop, zoom and reading position.
+- **S Note** uses the code viewer's rounded annotation cards with exact quotes
+  and COPY. **R/F** tracks reviewed or flagged items while the pane is open.
+- **N/P** or **[ / ]** navigates evidence; **A** shows the answer, **L** lists
+  sources, **T** reads captured text and **Q** closes. Narrow panes use a drawer
+  and tabs so the image remains available.
+
+Ask:
+
+```text
+$pg explain how this paper's system works, using one evidence collection with the explanation and all supporting highlighted passages.
+```
+
+For web research:
+
+```text
+$pg find the project's installation instructions and source repository. Keep the answer and both screenshot evidence items in one pane.
+```
+
+The CLI groups already saved evidence without fetching pages or generating
+another model answer:
+
+```sh
+pg collection answer-evidence.json --json
+```
+
+The manifest has `version: 1`, `title`, `items` with unique IDs and saved citation
+URLs, and `answer` claims with `text` and referenced evidence IDs. Use the new
+collection URLs in the response. Captures are embedded and survive deletion of
+the originals; image pixels are verified on demand before display. See the
+[collection authoring reference](skills/pageguide/references/collections.md)
+for the schema, controls and limits. Existing separate citations remain separate
+until a collection is explicitly generated.
+
 ## Highlight evidence inside a paper or PDF
 
 `$pg explain this paper` can cite the supporting passage **highlighted on the

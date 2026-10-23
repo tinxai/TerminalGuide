@@ -60,6 +60,10 @@ highlighted crop, **D/T** show explanation/extracted text, and **Q** closes.
 Do not open the pane automatically. Existing citations remain immutable;
 return newly generated URLs to replace earlier unmarked evidence.
 
+When an answer cites several passages, group the checked captures and the
+explanation using [collections.md](collections.md). Return its collection URLs
+so all passages, highlights and the answer are navigable in the same pane.
+
 Colors: yellow, blue, green, orange, pink, purple. Default resolution is 120 DPI;
 `--dpi` accepts 72–180. Limits: 64 MiB input PDF, 32 megapixels and 16 MiB per
 rendered PNG, plus the existing 80 MiB snapshot limit. Use a new output directory
