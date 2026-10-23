@@ -27,8 +27,9 @@ The manifest has `version: 1`, a `title`, a `root` directory, `files`, and optio
 `flow` / `edges`. Root is relative to the manifest's directory (or absolute).
 File paths are relative to root. Annotations are inline in each file entry;
 `flow[].file` must match one of those paths and `flow[].annotation` must match an
-annotation ID in that file. Each step has an `id` and `label`; each edge has
-`from`, `to`, and `label`. No source is fetched or executed to validate a flow.
+annotation ID in that file. Each step has an `id` and `label`, and may include a
+plain-text `group` used by the compact dashboard sidebar; each edge has `from`,
+`to`, and `label`. No source is fetched or executed to validate a flow.
 
 For an architecture/diagram request, add `"view": "diagram"` to open the saved
 workspace on its interactive diagram instead of source. This is optional;
@@ -40,12 +41,25 @@ query function. Start with one verified annotation per node; use separate nodes
 for separate responsibilities. The viewer lays out cards and routes arrows;
 do not write drawing coordinates or embed another UI in the manifest.
 
-The diagram follows authored node order. Arrows and labeled outgoing links
-represent the explicit edges, including branches, cycles and returns. On narrow
-panes some connector rails may not fit; target-number links remain usable.
-Labels may be shortened on the diagram; opening the node gives its exact source
-and full annotation. Try `examples/architecture/workspace.json` for an API,
-service and SQLite example.
+The diagram follows authored node order. It fills wide panes with responsive
+component columns and wraps additional components into rows; compact graphs with
+12 or more nodes use four columns. Consecutive nodes sharing a `group` are shown
+inside labeled subsystem rectangles. Short connectors show nearby and
+row-wrapping forward handoffs. Returns, cycles and dense branches use sharp `↩`,
+`↻` or `→` target badges inside their source card; **F** draws those cross-region
+connections for the selected component without showing every long rail at once.
+**A** toggles all authored connectors for a complete dense view.
+The compact overview shows numbered relationship badges; **+** expands them into
+individually clickable labels. Grouped rows reserve a relationship lane above
+component cards, allowing complete labels and explicit `▶` direction markers.
+Cross-region handoffs carry endpoint text such as `[4→5]`. Component headers use
+larger multi-cell badges such
+as `⟦ ⛁ ⟧`; this is more predictable in terminal layouts than a double-width
+emoji such as `🗃`. The bordered sidebar uses circled step numbers and matching
+citation colors for direct pipeline navigation. Labels may be shortened
+on the diagram; opening the node gives its exact
+source and full annotation. Try `examples/architecture/workspace.json` for an
+API, service and SQLite example.
 
 The following shows the shape; author actual ranges and quotes from the files:
 
@@ -99,12 +113,17 @@ automatically. In the pane:
   viewer, while retaining syntax colors. Their colors match the numbered cards
   across files. Overlays require a 256-color terminal; basic terminals retain
   colored brackets and readable source.
-- **G** opens the authored diagram. Arrows select a node; Enter or clicking its
-  card opens the exact file, highlighted range and annotation. **G** returns to
-  the diagram. Click a labeled outgoing link to open its target. Node colors
+- **G** opens the authored diagram as a full-canvas dashboard. Directional arrows
+  select the nearest node in that visual direction; Enter or clicking its card
+  opens the exact file, highlighted range and annotation. Large graphs start in
+  a compact overview with a grouped pipeline sidebar. **+** expands component
+  cards and their individually clickable relationship labels; **-** restores the
+  overview. **F** dims unrelated cards and draws the selected component's direct
+  cross-region, incoming, outgoing and self connections. **A** toggles all
+  authored connectors. **G** returns to the diagram. Node colors
   match source citation colors. **L** switches between cards and the text
-  outline. Wheel/Page Up/Page Down scroll a large diagram; resizing relayouts
-  it without changing source anchors.
+  outline. Wheel/Page Up/Page Down scroll a large diagram; resizing changes the
+  responsive column count without changing source anchors.
 - **V** reads the complete annotation and quote; **E** returns to cited source.
 - Arrows/Page Up/Page Down scroll; **/** searches the current file; **F3** goes
   to the next matching line. **R/F** review/flag, **Y** copies, **?** shows help,

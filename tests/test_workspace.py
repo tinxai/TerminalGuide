@@ -15,7 +15,7 @@ sys.path.insert(0,str(SCRIPTS))
 import workspace_model as model
 import workspace_evidence as ui
 import herdr_integration as integration
-from code_diagram import diagram, hit_node
+from code_diagram import diagram, hit_node, move_node
 
 
 class WorkspaceTests(unittest.TestCase):
@@ -171,7 +171,7 @@ class WorkspaceTests(unittest.TestCase):
         canvas = diagram(doc,cols)
         node = canvas['nodes'][1]
         # Clicking a card opens the worker and the same global annotation.
-        with patch.object(curses,'getmouse',return_value=(0,x+2,y+2+node['y']+2,0,curses.BUTTON1_CLICKED)):
+        with patch.object(curses,'getmouse',return_value=(0,x+node['x']+2,y+2+node['y']+2,0,curses.BUTTON1_CLICKED)):
             state,_ = self.run_screen([ord('g'),curses.KEY_MOUSE,ord('q')],state)
         self.assertEqual((state.active,state.global_index(),state.mode),(1,1,'code'))
         # The first card's link opens its target, not the enclosing card.
@@ -190,12 +190,14 @@ class WorkspaceTests(unittest.TestCase):
     def test_diagram_request_round_trips_and_preserves_citation_target(self):
         self.plan['view']='diagram'
         self.plan['flow'][1]['kind']='database'
+        self.plan['flow'][1]['group']='Storage layer'
         self.write_plan()
         doc,links=self.saved()
         loaded,index=integration.load_snapshot(links[1]['url'])
         state=ui.WorkspaceState(loaded,index)
         self.assertEqual((state.mode,state.flow_index),('flow',1))
         self.assertEqual(loaded['flow'][1]['kind'],'database')
+        self.assertEqual(loaded['flow'][1]['group'],'Storage layer')
         self.assertEqual(model.resolve_step(loaded,state.flow_index),(1,0))
         self.assertIn('DATABASE', '\n'.join(diagram(loaded,60)['rows']))
         for key,value in (('view','invalid'),):
@@ -216,13 +218,39 @@ class WorkspaceTests(unittest.TestCase):
             canvas=diagram(doc,width)
             self.assertTrue(all(len(row)<=width for row in canvas['rows']))
             self.assertEqual(len(canvas['nodes']),3)
+            rendered='\n'.join(canvas['rows'])
+            self.assertIn('↩ [1] return',rendered)
+            self.assertIn('↻ [3] retry',rendered)
             ports=[h for h in canvas['hits'] if h['height']==1]
             self.assertEqual([p['target'] for p in ports],[1,2,0,2])
             for port in ports:
                 self.assertEqual(hit_node(canvas,port['x']+1,port['y']),port['target'])
             for node in canvas['nodes']:
-                self.assertEqual(hit_node(canvas,2,node['y']+2),node['index'])
+                self.assertEqual(hit_node(canvas,node['x']+2,node['y']+2),node['index'])
         self.assertIsNone(hit_node(canvas,179,0))
+
+    def test_diagram_uses_responsive_columns_and_spatial_navigation(self):
+        doc=self.document()
+        for i in range(2,8):
+            doc['flow'].append(dict(doc['flow'][1],id='component'+str(i),label='Component '+str(i)))
+            doc['edges'].append({'from':doc['flow'][i-1]['id'],'to':doc['flow'][i]['id'],'label':'next'})
+        narrow=diagram(doc,50)
+        wide=diagram(doc,180)
+        self.assertEqual(narrow['columns'],1)
+        self.assertGreaterEqual(wide['columns'],4)
+        self.assertGreater(len({node['x'] for node in wide['nodes']}),1)
+        self.assertLess(len(wide['rows']),len(narrow['rows']))
+        self.assertEqual(move_node(wide,0,'right'),1)
+        below=move_node(wide,0,'down')
+        self.assertGreater(below,0)
+        self.assertEqual(move_node(wide,below,'up'),0)
+        for i,step in enumerate(doc['flow']): step['group']='Group '+str(i//2+1)
+        dashboard=diagram(doc,180,compact=True,sidebar=True)
+        rendered='\n'.join(dashboard['rows'])
+        self.assertTrue(dashboard['compact'])
+        self.assertTrue(dashboard['sidebar'])
+        self.assertIn('PIPELINE STEPS',rendered)
+        self.assertIn('① Start request',rendered)
 
     def test_diagram_selection_note_opens_selected_nodes_annotation(self):
         import curses
@@ -236,12 +264,27 @@ class WorkspaceTests(unittest.TestCase):
         for i in range(12):
             doc['flow'].append(dict(doc['flow'][0],id='extra'+str(i)))
         state=ui.WorkspaceState(doc,0)
+        self.assertTrue(state.flow_compact)
         state,_=self.run_screen([ord('g'),curses.KEY_NPAGE,ord('q')],state)
         self.assertGreater(state.flow_top,0)
         self.assertTrue(state.flow_manual)
         state,_=self.run_screen([curses.KEY_RIGHT,ord('q')],state)
         self.assertEqual(state.flow_index,1)
         self.assertFalse(state.flow_manual)
+
+    def test_diagram_dashboard_uses_full_canvas_zoom_and_trace(self):
+        doc,_=self.saved()
+        for i in range(8):
+            doc['flow'].append(dict(doc['flow'][0],id='dashboard'+str(i),group='Demo'))
+        state=ui.WorkspaceState(doc,0)
+        state.mode='flow'
+        boxes=ui.layout(30,140,state)
+        self.assertIsNone(boxes['tree'])
+        self.assertEqual(boxes['content'][1],0)
+        state,_=self.run_screen([ord('+'),ord('f'),ord('a'),ord('q')],state)
+        self.assertFalse(state.flow_compact)
+        self.assertTrue(state.flow_trace)
+        self.assertTrue(state.flow_all_edges)
 
     def test_sgr_file_tab_click_and_context_file_navigation(self):
         import curses
