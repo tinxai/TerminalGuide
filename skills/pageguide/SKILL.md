@@ -202,9 +202,10 @@ When the user asks to continuously explain code changes, use the bundled watcher
 
 It captures every file in the unstaged Git diff plus untracked files and waits for
 rapid edits to settle. Files leave the active snapshot after `git add` stages them.
-Watch mode clears the terminal and automatically uses the active installed coding
-agent when detectable, otherwise Pi, OpenCode, Codex, or Claude Code in that order.
-Use `--agent` to override selection. It shows an exhaustive, short CHANGES list
+Watch mode clears the terminal and prefers a local Ollama model (flint, then qwen)
+as the watcher, otherwise the active installed coding agent when detectable, then
+Codex, Claude Code, Pi, or OpenCode in that order. Use `--agent` to override
+selection (`--agent ollama` forces the local model). It shows an exhaustive, short CHANGES list
 with at least one bullet per active file. Each settled edit
 replaces the list so only the current diff is shown; `--no-clear` appends instead.
 Each inline evidence reference is a highlighted Ctrl-clickable citation to its

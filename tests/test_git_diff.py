@@ -128,13 +128,64 @@ class GitDiffTests(unittest.TestCase):
                 self.assertIn("1 | +change", seen["input"])
 
     def test_agent_detection_prefers_active_agent_then_installed_order(self):
-        with patch.dict(git_diff.os.environ, {"PI_CODING_AGENT": "1"}, clear=True), \
+        # With no local Ollama model available, fall back to active agent, then order.
+        with patch.object(git_diff, "available_ollama_models", return_value=[]), \
+                patch.dict(git_diff.os.environ, {"PI_CODING_AGENT": "1"}, clear=True), \
                 patch.object(git_diff.shutil, "which", side_effect=lambda name: f"/bin/{name}"):
             self.assertEqual(git_diff.detect_agent(), "pi")
-        with patch.dict(git_diff.os.environ, {}, clear=True), \
+        with patch.object(git_diff, "available_ollama_models", return_value=[]), \
+                patch.dict(git_diff.os.environ, {}, clear=True), \
                 patch.object(git_diff.shutil, "which",
                              side_effect=lambda name: "/bin/claude" if name == "claude" else None):
             self.assertEqual(git_diff.detect_agent(), "claude")
+
+    def test_local_ollama_model_is_watched_before_cloud_agents(self):
+        # Even inside an active cloud agent, a local model wins in auto mode.
+        with patch.object(git_diff, "available_ollama_models",
+                          return_value=["qwen3-coder:30b", "flint-pi:latest"]), \
+                patch.dict(git_diff.os.environ, {"CLAUDECODE": "1"}, clear=True), \
+                patch.object(git_diff.shutil, "which", side_effect=lambda name: f"/bin/{name}"):
+            self.assertEqual(git_diff.detect_agent(), "ollama")
+            # flint is preferred over qwen regardless of install order.
+            self.assertEqual(git_diff.resolve_local_model("/bin/ollama"), "flint-pi:latest")
+
+    def test_local_model_priority_is_overridable_and_falls_back_to_qwen(self):
+        with patch.object(git_diff, "available_ollama_models",
+                          return_value=["qwen3-coder:30b"]):
+            # flint not installed → qwen is used.
+            self.assertEqual(git_diff.resolve_local_model("/bin/ollama"), "qwen3-coder:30b")
+        with patch.object(git_diff, "available_ollama_models",
+                          return_value=["qwen3-coder:30b", "flint-pi:latest"]), \
+                patch.dict(git_diff.os.environ, {"PAGEGUIDE_LOCAL_MODELS": "qwen,flint"}, clear=True):
+            # Explicit override flips the preference to qwen first.
+            self.assertEqual(git_diff.resolve_local_model("/bin/ollama"), "qwen3-coder:30b")
+
+    def test_explain_runs_local_model_through_ollama(self):
+        seen = {}
+
+        def fake_run(command, **kwargs):
+            if command[:2] == ["git", "init"]:
+                return subprocess.CompletedProcess(command, 0, "", "")
+            seen["command"] = command
+            seen["input"] = kwargs.get("input")
+            return subprocess.CompletedProcess(command, 0, "CHANGES\n- a.py: changed (L1)", "")
+
+        with patch.object(git_diff.shutil, "which", return_value="/bin/ollama"), \
+                patch.object(git_diff, "available_ollama_models",
+                             return_value=["flint-pi:latest"]), \
+                patch.object(git_diff.subprocess, "run", side_effect=fake_run):
+            answer = git_diff.explain(Path.cwd(), "+change\n", agent="ollama")
+        self.assertEqual(seen["command"][:3], ["ollama", "run", "flint-pi:latest"])
+        self.assertIn("--hidethinking", seen["command"])
+        self.assertIn("1 | +change", seen["input"])
+        self.assertIn("CHANGES", answer)
+
+    def test_strip_thinking_removes_reasoning_model_blocks(self):
+        raw = "<think>let me reason\nabout this</think>\nCHANGES\n- a.py: x (L1)"
+        self.assertEqual(git_diff.strip_thinking(raw), "CHANGES\n- a.py: x (L1)")
+        # No think tags: text is returned unchanged (other agents are unaffected).
+        self.assertEqual(git_diff.strip_thinking("  CHANGES\n- a.py: x (L1)  "),
+                         "CHANGES\n- a.py: x (L1)")
 
     def test_exact_diff_cache_is_agent_model_and_content_specific(self):
         with tempfile.TemporaryDirectory() as tmp, \

@@ -190,9 +190,10 @@ explanation rather than the complete list. Multi-file diffs render as separate,
 color-coded stacked file cards with labelled dividers and spacing between files.
 Every bullet also shows deterministic
 green `+N` and red `-N` counts calculated from its cited diff range. Git collection is performed
-locally and identically on every refresh. PageGuide automatically uses the active
-coding agent when detectable, otherwise the first installed agent in this order:
-Pi, OpenCode, Codex, then Claude Code. The request is non-interactive and isolated;
+locally and identically on every refresh. PageGuide prefers a local Ollama model as
+the watcher first (flint, then qwen), falling back to the active coding agent when
+detectable, otherwise the first installed agent in this order: Codex, Claude Code,
+Pi, then OpenCode. The request is non-interactive and isolated;
 the agent receives the finished line-numbered diff and instructions not to use tools.
 A visible loading indicator reports the selected agent, number of diff changes
 (patch hunks), affected-file count, and elapsed time while generation runs.
@@ -204,6 +205,7 @@ pg diff --once                        # one semantic snapshot
 pg diff --watch --path src            # only changes under src
 pg diff --watch --debounce 2          # wait longer after rapid saves
 pg diff --watch --no-clear            # preserve output from an earlier session
+pg diff --watch --agent ollama        # force the local model watcher
 pg diff --watch --agent codex         # explicitly select an installed agent
 pg diff --once --no-cache             # force a fresh explanation
 ~~~
@@ -212,9 +214,13 @@ Explanations are cached locally by the SHA-256 digest of the exact diff, selecte
 agent, model, and prompt version. Returning to an identical change loads the prior
 explanation immediately; any byte-level diff change causes a fresh request. Use
 `--no-cache` to bypass it. Large diffs are capped at 2 MiB. Select an agent with
-`--agent pi|opencode|codex|claude`, use `--executable PATH` for a custom binary,
-or set `PAGEGUIDE_PI`, `PAGEGUIDE_OPENCODE`, `PAGEGUIDE_CODEX`, or
-`PAGEGUIDE_CLAUDE`. `--model` is passed to the selected agent. OpenCode additionally
+`--agent ollama|pi|opencode|codex|claude`, use `--executable PATH` for a custom
+binary, or set `PAGEGUIDE_OLLAMA`, `PAGEGUIDE_PI`, `PAGEGUIDE_OPENCODE`,
+`PAGEGUIDE_CODEX`, or `PAGEGUIDE_CLAUDE`. `--model` is passed to the selected agent.
+The local `ollama` watcher runs fully offline: with no `--model` it uses the first
+installed model whose name contains `flint`, then `qwen`. Override that order with
+`PAGEGUIDE_LOCAL_MODELS="qwen,flint"`, or pin one with `--model qwen3-coder:30b`.
+Reasoning-model `<think>` output is stripped automatically. OpenCode additionally
 selects an authenticated fast model when no model is specified, then falls back to
 its normal default if that model is unavailable.
 
