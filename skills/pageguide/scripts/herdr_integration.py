@@ -277,6 +277,11 @@ def annotation_source_location(doc, index):
 def open_annotation_in_ide(doc, index):
     """Open an annotation's original file in a graphical editor."""
     path, line = annotation_source_location(doc, index)
+    return open_path_in_ide(path, line)
+
+
+def open_path_in_ide(path, line=1):
+    """Open any source file at a line in a graphical editor."""
     source = Path(path).expanduser().resolve()
     if not source.is_file():
         raise OSError(f'Source file is unavailable: {source}')
@@ -316,6 +321,75 @@ def open_annotation_in_ide(doc, index):
     subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, start_new_session=True)
     return source, line
+
+
+def working_tree_model(doc):
+    """Build a pruned tree of ONLY the files in this diff/evidence snapshot.
+
+    Returns (rows, root_label, from_git). Each row is a dict with: depth, label,
+    kind ('dir'|'file'), path (files only), touched (always True for files here),
+    file_index. Only directories that contain a diff file appear, and single-child
+    directory chains are collapsed (e.g. skills/pageguide) for a compact tree.
+    from_git is True when the files sit in a git repo (used to open the tree by
+    default only for real repository diffs).
+    """
+    files = doc.get('files') or []
+    if not files:
+        # Non-code evidence (web, image, PDF) has no working-tree to anchor to.
+        return [], '', False
+    resolved = []
+    for i, meta in enumerate(files):
+        try:
+            path = Path(meta['path']).expanduser().resolve()
+        except OSError:
+            path = Path(meta['path'])
+        resolved.append((i, path, meta.get('name') or path.name))
+    parents = [str(path.parent) for _, path, _ in resolved]
+    try:
+        base = Path(os.path.commonpath(parents))
+    except ValueError:
+        base = resolved[0][1].parent
+    # Prefer the git repo root for a friendly label and to gate the default view.
+    root, from_git = base, False
+    try:
+        top = subprocess.run(['git', '-C', str(base), 'rev-parse', '--show-toplevel'],
+                             capture_output=True, text=True)
+        if top.returncode == 0 and top.stdout.strip():
+            root, from_git = Path(top.stdout.strip()), True
+    except OSError:
+        pass
+    # Nest only the diff files, keyed by their path relative to the root.
+    tree = {}
+    for i, path, name in resolved:
+        try:
+            rel_parts = path.relative_to(root).parts
+        except ValueError:
+            rel_parts = (name,)
+        node = tree
+        for part in rel_parts[:-1]:
+            node = node.setdefault(part, {})
+        node.setdefault('__files__', []).append((rel_parts[-1], str(path), i))
+    rows = []
+
+    def walk(node, depth):
+        for name in sorted(k for k in node if k != '__files__'):
+            label, child = name, node[name]
+            # Collapse single-child directory chains (a/b/c) into one row.
+            while True:
+                sub_dirs = [k for k in child if k != '__files__']
+                if len(sub_dirs) == 1 and not child.get('__files__'):
+                    label, child = label + '/' + sub_dirs[0], child[sub_dirs[0]]
+                else:
+                    break
+            rows.append(dict(depth=depth, label=label, kind='dir', path=None,
+                             touched=False, file_index=None, ann_index=None))
+            walk(child, depth + 1)
+        for fname, full, i in sorted(node.get('__files__', [])):
+            rows.append(dict(depth=depth, label=fname, kind='file', path=full,
+                             touched=True, file_index=i, ann_index=None))
+
+    walk(tree, 0)
+    return rows, root.name, from_git
 
 
 def annotation_copy_text(doc, index, number=None):
@@ -520,7 +594,7 @@ def _view_code_terminal(doc, index):
             if not chars:
                 return 'quit'
             sequence = ''.join(chr(c) for c in chars if 0 <= c < 256)
-            if sequence == '[13;9u':
+            if sequence in ('[13;9u', '[13;5u'):  # Cmd+Enter or Ctrl+Enter
                 return 'command_enter'
             if sequence == '[47;5u':
                 return 'ctrl_slash'
@@ -538,7 +612,23 @@ def _view_code_terminal(doc, index):
         colors, panels, syntax, tint = init_code_palette(curses)
         marks = ['unread'] * len(doc['annotations'])
         top, left, query, status = max(0, doc['annotations'][index]['start_line'] - 3), 0, '', ''
-        mode, note_top, compact_list, focus, search_active = 'source', 0, False, 'source', False
+        mode, note_top, compact_list, focus, search_active = 'source', 0, True, 'tree', False
+        # The left sidebar opens on the working-directory tree (like the PageGuide
+        # terminal); c switches it to the evidence index, t back to the tree.
+        tree_rows, tree_root_name, tree_from_git = working_tree_model(doc)
+        left_view, tree_top, tree_sel = 'tree', 0, 0
+        # Open the tree positioned on the active evidence file, not at the repo top.
+        _active = doc['annotations'][index].get('file')
+        if _active is None and doc.get('line_map'):
+            _active = doc['line_map'][doc['annotations'][index]['start_line'] - 1][0]
+        for _ti, _entry in enumerate(tree_rows):
+            if _entry['kind'] == 'file' and _entry['file_index'] == _active:
+                tree_sel = _ti
+                break
+        if not (tree_rows and tree_from_git):
+            # Only a real git working directory opens on the tree by default;
+            # otherwise keep the original view (t still shows an evidence-file tree).
+            left_view, focus, compact_list = 'citations', 'source', False
         # copied: annotation index whose [copy] button shows a check. sel_anchor
         # / sel_cur: (line_index, char_offset) endpoints of a drag selection.
         copied, sel_anchor, sel_cur = None, None, None
@@ -574,8 +664,10 @@ def _view_code_terminal(doc, index):
                                 ('Tab', 'Next panel'), ('Shift+Tab', 'Previous panel')]),
                 ('SEARCH', [('Ctrl+/', 'Toggle search'), ('Enter', 'Next match'),
                             ('Cmd+Enter', 'Previous match')]),
-                ('ACTIONS', [('v', 'View source / evidence'), ('c', 'Citation index'),
-                             ('r', 'Reviewed'), ('f', 'Flag'), ('y', 'Copy line or selection')]),
+                ('ACTIONS', [('t', 'Working tree'), ('c', 'Evidence index'),
+                             ('Enter', 'Show file / citation'), ('Ctrl+Enter', 'Open file in IDE'),
+                             ('v', 'View source / evidence'), ('r', 'Reviewed'),
+                             ('f', 'Flag'), ('y', 'Copy line or selection')]),
                 ('OTHERS', [('?', 'Show this help'), ('q', 'Quit')]),
             ]
             screen.erase()
@@ -744,10 +836,10 @@ def _view_code_terminal(doc, index):
             show_list = compact_list
             list_width = sidebar - 1 if sidebar else w - 1
             list_start = max(0, index - max(0, (h - 7) // 2))
-            list_rows, callout_rows, copy_targets = {}, {}, {}
-            if show_list:
+            list_rows, callout_rows, copy_targets, tree_row_map = {}, {}, {}, {}
+            if show_list and left_view == 'citations':
                 list_heading = '[CITATIONS]' if focus == 'citations' else 'CITATIONS'
-                put(4, 0, list_heading + '  . unread  x reviewed  ! flagged', curses.A_BOLD, list_width)
+                put(4, 0, list_heading + '  . unread  x reviewed  ! flagged   t tree', curses.A_BOLD, list_width)
                 for row, i in enumerate(range(list_start, min(len(marks), list_start + h - 7)), 5):
                     item = doc['annotations'][i]
                     symbol = {'unread': '.', 'reviewed': 'x', 'flagged': '!'}[marks[i]]
@@ -755,11 +847,49 @@ def _view_code_terminal(doc, index):
                     if i == index: attr |= curses.A_REVERSE
                     put(row, 0, f"{symbol} {i + 1}. {item['label']}", attr, list_width)
                     list_rows[row] = i
+            elif show_list:  # left_view == 'tree'
+                active_file_index = None
+                if files:
+                    if line_map:
+                        active_file_index = a.get('file', line_map[a['start_line'] - 1][0])
+                    elif len(files) == 1:
+                        active_file_index = 0
+                heading = '[WORKING TREE]' if focus == 'tree' else 'WORKING TREE'
+                put(4, 0, f"{heading}  {tree_root_name}   c evidence", curses.A_BOLD, list_width)
+                visible_tree = max(1, h - 7)
+                tree_sel = min(max(0, tree_sel), max(0, len(tree_rows) - 1))
+                if tree_sel < tree_top:
+                    tree_top = tree_sel
+                elif tree_sel >= tree_top + visible_tree:
+                    tree_top = tree_sel - visible_tree + 1
+                tree_top = min(max(0, tree_top), max(0, len(tree_rows) - visible_tree))
+                for row, ti in enumerate(range(tree_top, min(len(tree_rows), tree_top + visible_tree)), 5):
+                    entry = tree_rows[ti]
+                    indent = '  ' * entry['depth']
+                    if entry['kind'] == 'dir':
+                        glyph, name, attr = '▸', entry['label'] + '/', curses.A_BOLD
+                    else:  # file
+                        glyph = '●' if entry['touched'] else ' '
+                        name = entry['label']
+                        attr = (colors.get((entry['file_index'] % 6) + 1, 0)
+                                if entry['touched'] else curses.A_DIM)
+                        if entry['file_index'] is not None and entry['file_index'] == active_file_index:
+                            attr |= curses.A_BOLD
+                    if ti == tree_sel and focus == 'tree':
+                        attr |= curses.A_REVERSE
+                    put(row, 0, f"{indent}{glyph} {name}", attr, list_width)
+                    tree_row_map[row] = ti
             x = sidebar + 1 if sidebar else 0
             # Keep evidence visible beside both single-file source and stacked
             # file cards. The source cards simply use the remaining canvas.
+            # Show the right-side annotation callouts (arrows pointing at the code)
+            # in the default source view and alongside the working tree when there
+            # is room for three columns.
             panel_width = (min(42, max(30, w // 3))
-                           if wide and mode == 'source' and not show_list else 0)
+                           if wide and mode == 'source'
+                           and (not show_list
+                                or (left_view == 'tree' and sidebar and w >= 120))
+                           else 0)
             panel_x = w - panel_width - 1
             content_width = (panel_x - x - 8) if panel_width else w - x - 1
             source_inset = 1 if multi_file else 0
@@ -777,7 +907,7 @@ def _view_code_terminal(doc, index):
                         colors.get((index % 6) + 1, 0))
                 else:
                     put(4, x, f'{source_label}  {explanation_label}{focus_marker}', curses.A_BOLD)
-                    put(5, x, f"{a.get('kind', 'explanation')} | {marks[index]} | Tab next | v view | c index", colors.get((index % 6) + 1, 0))
+                    put(5, x, f"{a.get('kind', 'explanation')} | {marks[index]} | Tab next | v view | t tree | c index", colors.get((index % 6) + 1, 0))
                 if mode == 'source':
                     top = min(max(0, top), max(0, len(doc['lines']) - 1))
                     starts = {it['start_line'] for it in doc['annotations']}
@@ -988,8 +1118,29 @@ def _view_code_terminal(doc, index):
                 else:
                     search_active = True
                     run_command(query)
+            def show_tree_file(entry):
+                # Reveal the file in the source view (jump to its first evidence).
+                nonlocal mode, status
+                if entry.get('file_index') is not None and line_map:
+                    tgt = next((i for i, it in enumerate(doc['annotations'])
+                                if line_map[it['start_line'] - 1][0] == entry['file_index']), None)
+                    if tgt is not None:
+                        select(tgt); mode = 'source'
+                status = f"{entry['label']}  ·  Ctrl+Enter opens it in your IDE"
+            def open_tree_file():
+                nonlocal status
+                if not (tree_rows and 0 <= tree_sel < len(tree_rows)):
+                    return
+                entry = tree_rows[tree_sel]
+                if entry['kind'] != 'file' or not entry.get('path'):
+                    return
+                try:
+                    opened, _ = open_path_in_ide(entry['path'])
+                    status = f'Opened {opened.name} in IDE'
+                except OSError as exc:
+                    status = str(exc)
             def dispatch_click(mx, my):
-                nonlocal mode, status, copied
+                nonlocal mode, status, copied, tree_sel
                 evidence_step = next((step for (row, start, end), step in footer_evidence_targets.items()
                                       if my == row and start <= mx < end), None)
                 if evidence_step is not None:
@@ -1008,6 +1159,11 @@ def _view_code_terminal(doc, index):
                         status = str(exc)
                 elif show_list and mx < list_width and my in list_rows:
                     select(list_rows[my])
+                elif show_list and mx < list_width and my in tree_row_map:
+                    tree_sel = tree_row_map[my]
+                    entry = tree_rows[tree_sel]
+                    if entry['kind'] == 'file' and entry.get('path'):
+                        show_tree_file(entry)
                 elif panel_width and mx >= panel_x and my in callout_rows:
                     select(callout_rows[my])
                 elif my == 4 and mx >= x:
@@ -1039,12 +1195,17 @@ def _view_code_terminal(doc, index):
                     return
                 if event == 'ctrl_slash':
                     toggle_search()
-                elif event == 'command_enter' and search_active and query:
-                    goto_match(False)
+                elif event == 'command_enter':
+                    if show_list and focus == 'tree':
+                        open_tree_file()
+                    elif search_active and query:
+                        goto_match(False)
                 elif event in ('arrow_up', 'arrow_down'):
                     step = -1 if event == 'arrow_up' else 1
                     if show_list and focus == 'citations':
                         select(index + step)
+                    elif show_list and focus == 'tree':
+                        tree_sel = min(max(0, tree_sel + step), max(0, len(tree_rows) - 1))
                     else:
                         delta = step
                 if isinstance(event, tuple):
@@ -1090,27 +1251,31 @@ def _view_code_terminal(doc, index):
                     pass
             elif key in (curses.KEY_DOWN, ord('j')):
                 if show_list and focus == 'citations': select(index + 1)
+                elif show_list and focus == 'tree': tree_sel = min(tree_sel + 1, max(0, len(tree_rows) - 1))
                 else: delta = 1
             elif key in (curses.KEY_UP, ord('k')):
                 if show_list and focus == 'citations': select(index - 1)
+                elif show_list and focus == 'tree': tree_sel = max(0, tree_sel - 1)
                 else: delta = -1
             elif key == getattr(curses, 'KEY_SF', -1):
                 if show_list and focus == 'citations': select(index + 5)
+                elif show_list and focus == 'tree': tree_sel = min(tree_sel + 5, max(0, len(tree_rows) - 1))
                 else: delta = visible
             elif key == getattr(curses, 'KEY_SR', -1):
                 if show_list and focus == 'citations': select(index - 5)
+                elif show_list and focus == 'tree': tree_sel = max(0, tree_sel - 5)
                 else: delta = -visible
             elif key in (curses.KEY_NPAGE, ord(' ')): delta = visible
             elif key == curses.KEY_PPAGE: delta = -visible
             elif key == getattr(curses, 'KEY_SRIGHT', -1): left += max(8, content_width // 2)
             elif key == getattr(curses, 'KEY_SLEFT', -1): left = max(0, left - max(8, content_width // 2))
             elif key == curses.KEY_RIGHT:
-                if show_list and focus == 'citations':
+                if show_list and focus in ('citations', 'tree'):
                     focus = 'source'
                     if not wide: compact_list = False
                 else: left += 8
             elif key == curses.KEY_LEFT:
-                if show_list and focus == 'source' and left == 0: focus = 'citations'
+                if show_list and focus == 'source' and left == 0: focus = left_view
                 else: left = max(0, left - 8)
             elif key == ord('n'):
                 if query: goto_match(True)
@@ -1129,8 +1294,15 @@ def _view_code_terminal(doc, index):
                 except OSError as exc:
                     status = str(exc)
             elif key == ord('c'):
-                compact_list = not compact_list
-                focus = 'citations' if compact_list else 'source'
+                if compact_list and left_view == 'citations':
+                    compact_list, focus = False, 'source'
+                else:
+                    compact_list, left_view, focus = True, 'citations', 'citations'
+            elif key == ord('t'):
+                if compact_list and left_view == 'tree':
+                    compact_list, focus = False, 'source'
+                elif tree_rows:
+                    compact_list, left_view, focus = True, 'tree', 'tree'
             elif key == 9: select(index + 1)
             elif key == getattr(curses, 'KEY_BTAB', -1): select(index - 1)
             elif key == ord('v'):
@@ -1162,13 +1334,21 @@ def _view_code_terminal(doc, index):
                         status = f'Opened {opened_path.name}:{opened_line} in IDE'
                     except OSError as exc:
                         status = str(exc)
+                elif show_list and focus == 'tree' and tree_rows:
+                    entry = tree_rows[min(tree_sel, len(tree_rows) - 1)]
+                    if entry['kind'] == 'file' and entry.get('path'):
+                        show_tree_file(entry)  # Enter shows it; Ctrl+Enter opens the IDE
                 elif search_active and query:
                     goto_match(True)
             elif key == getattr(curses, 'KEY_COMMAND_ENTER', -1):
-                if search_active and query:
+                if show_list and focus == 'tree':
+                    open_tree_file()
+                elif search_active and query:
                     goto_match(False)
             if delta:
-                if compact_list and not wide: select(index + delta); compact_list = True
+                if compact_list and not wide and focus == 'tree':
+                    tree_sel = min(max(0, tree_sel + delta), max(0, len(tree_rows) - 1))
+                elif compact_list and not wide: select(index + delta); compact_list = True
                 elif mode == 'source': top += delta
                 else: note_top += delta
     def reset_sgr_mouse():
