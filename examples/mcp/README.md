@@ -55,6 +55,31 @@ pi mcp list
 Run `/reload` and `/mcp` in Pi, then ask it to call `create_evidence_flow` with
 `headed: true`.
 
+## Remote Figma and Progress Tracker tests
+
+These tests use Pi's configured remote MCP connections and then convert the
+completed MCP tool results into persistent PageGuide evidence:
+
+```sh
+./test-figma-mcp-evidence.sh
+./test-progress-tracker-mcp-evidence.sh
+```
+
+The Figma test creates a disposable two-node FigJam flow, reads it back, downloads
+Figma's rendered PNG, and returns a PageGuide Web Evidence citation. Set
+`FIGMA_PLAN_KEY=team::...` when the authenticated account has multiple plans.
+The Progress Tracker test creates one uniquely named high-priority task in the
+`PageGuide MCP Tests` project, reads the same open ID back, opens the native
+macOS app, captures its real application window, then completes and verifies the
+task before returning a PageGuide screenshot-evidence citation. Override the
+project with `PAGEGUIDE_PROGRESS_TEST_PROJECT` or the app bundle with
+`PAGEGUIDE_PROGRESS_APP`. macOS Screen Recording permission is required for the
+terminal or Herdr process; the script checks this before creating test data.
+Neither script records OAuth credentials or bearer tokens; Pi resolves its
+existing MCP authentication. Both scripts use an ephemeral Pi session and remove
+the raw tool-event log after evidence extraction. Set `PAGEGUIDE_PI_MODEL` to
+select a specific Pi model.
+
 ## Scratch MCP evidence test
 
 This example provides a real local MCP server over stdio. Its
