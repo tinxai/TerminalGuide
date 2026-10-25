@@ -454,6 +454,34 @@ citation. The source PDF remains unchanged. **T** reads the selected citation's
 text; the page indicator identifies when you browse a different page.
 Older snapshots retain their saved images; generate new citations for browsing.
 
+## Read PDF evidence in Skim on a Mac
+
+On macOS, **X Skim** in the PDF evidence pane opens a full PDF copy at the cited
+page. It includes native highlight annotations, explanation notes and evidence
+bookmarks. Skim renders the PDF text directly, so reading does not depend on
+scaling a terminal screenshot. The original file and saved citations are preserved.
+
+For an explicit export or open:
+
+```sh
+~/.local/share/pageguide-pdf-venv/bin/python \
+  ~/.agents/skills/pageguide/scripts/pageguide.py pdf skim 'CITATION_URL' \
+  -o pageguide-output/skim-paper --open --json
+```
+
+Use an actual citation generated on that machine and a new output directory.
+The existing PDF setup above installs PyMuPDF and selects the pane interpreter.
+Skim must be installed separately. macOS may request Automation permission.
+The exported `pageguide-highlighted.pdf` contains the full document with selectable
+text, not a page image; collection exports include all cited passages for the
+selected PDF. When **X Skim** is used repeatedly within one pane, the same export
+is reused and Skim changes to the newly selected citation's page.
+
+Without `--open`, the command also exports on Linux for later transfer. This
+checkout's tests verify native annotations, text, page numbers and launcher
+arguments; launching Skim itself requires macOS validation. See the
+[Skim workflow](skills/pageguide/references/pdfs.md#skim-on-macos).
+
 ## Explain a process across several files
 
 A **code workspace** opens a repository explanation in one evidence pane:

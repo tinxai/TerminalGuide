@@ -197,10 +197,22 @@ def main(argv=None):
     cite.add_argument('--slides',action='store_true',help='PDF exported from slides: open the full highlighted slide; keep the crop optional')
     cite.add_argument('-o','--output',required=True,help='New directory for evidence artifacts')
     cite.add_argument('--json',action='store_true',help='Print structured citation data (default)')
+    skim=sub.add_parser('skim',help='Export a cited PDF with native highlights for Skim')
+    skim.add_argument('citation',help='Saved PageGuide PDF or collection citation URL')
+    skim.add_argument('-o','--output',required=True,help='New directory for the full annotated PDF and evidence notes')
+    skim.add_argument('--open',action='store_true',help='Open the exported PDF at the cited page in Skim (macOS)')
+    skim.add_argument('--json',action='store_true',help='Print structured export data (default)')
     args = parser.parse_args(argv)
     try:
-        result = cite_pdf(args.source,args.page,args.quote,args.note,args.output,args.label,
-                          args.source_url,args.occurrence,args.color,args.dpi,args.slides)
+        if args.action=='skim':
+            from herdr_integration import load_snapshot
+            from skim_evidence import export_pdf,open_skim
+            doc,index=load_snapshot(args.citation,verify_crop=False)
+            result=export_pdf(doc,index,args.output)
+            if args.open:open_skim(result['pdf'],result['page'])
+        else:
+            result = cite_pdf(args.source,args.page,args.quote,args.note,args.output,args.label,
+                              args.source_url,args.occurrence,args.color,args.dpi,args.slides)
         print(json.dumps(result,ensure_ascii=True))
         return 0
     except (ValueError,OSError,RuntimeError) as exc:

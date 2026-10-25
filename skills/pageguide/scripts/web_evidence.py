@@ -1,6 +1,7 @@
 """Website evidence workspace: persistent screenshot with optional reading panel."""
 from dataclasses import dataclass
 import os
+import sys
 import textwrap
 
 import evidence_image
@@ -36,10 +37,11 @@ def initial_crop(doc):
     return bool(doc.get('detail_screenshot')) and not (is_slide(doc) or full)
 
 
-def toolbar(width, multiple, original, crop=False, collection=False, pdf=False):
+def toolbar(width, multiple, original, crop=False, collection=False, pdf=False, skim=False):
     buttons=[('v','Image'),('0','Fit'),('+','Zoom +'),('-','Zoom -')]
     if collection: buttons=[('a','Answer'),('l','Evidence')]+buttons
     if pdf: buttons=[('{','Prev page'),('}','Next page'),('e','Cited page')]+buttons
+    if skim: buttons=[('x','Skim')]+buttons
     if original: buttons.append(('o','Original'))
     if crop: buttons.append(('c','Crop'))
     buttons += [('d','Details'),('?','Help')]
@@ -111,6 +113,7 @@ def detail_lines(doc,state,width):
                            'E Cited page: return to the full page containing this citation.',
                            'T Text always shows the cited passage, even while browsing another page.',
                            'Document pages are rendered locally; hyperlinks and scripts are not executed.']
+            if sys.platform=='darwin':paragraphs+=['X Skim: open a full PDF copy with native evidence highlights in Skim.']
     else:
         paragraphs=[a['label'],'',a['note'],'','Quoted evidence:',a.get('quote') or '(No quote recorded)',
                     '', ('Document: ' if doc.get('pdf_evidence') else 'Website: ')+(doc.get('source_url') or doc['path']),
@@ -187,6 +190,8 @@ def run_web(screen,doc,state,graphics,collection=None):
 
 def _run_web(screen,doc,state,graphics,collection,navigator):
     import curses
+    from skim_evidence import SkimBridge
+    skim=SkimBridge()
     try: curses.curs_set(0)
     except curses.error: pass
     screen.keypad(True)
@@ -234,7 +239,8 @@ def _run_web(screen,doc,state,graphics,collection,navigator):
         put(0,0,f"PAGEGUIDE / {evidence_kind} EVIDENCE  "+heading,attr=curses.A_BOLD)
         put(1,0,doc.get('source_url') or doc['path'],attr=curses.A_DIM)
         hits,body_top=toolbar(w,len(collection.doc['items'])>1 if collection else len(doc['annotations'])>1,
-                             'original' in graphics,'crop' in graphics,bool(collection),pdf_available(doc))
+                             'original' in graphics,'crop' in graphics,bool(collection),pdf_available(doc),
+                             pdf_available(doc) and sys.platform=='darwin')
         for hit in hits: put(hit['row'],hit['col'],hit['caption'],attr=curses.A_REVERSE)
         if collection:
             for tab in collection.tabs(w-1):
@@ -355,6 +361,10 @@ def _run_web(screen,doc,state,graphics,collection,navigator):
             if action=='=':action='+'
         if action:
             try:
+                if action=='x' and pdf_available(doc):
+                    skim.open(collection.doc if collection else doc,collection.active if collection else state.index)
+                    state.status='Opened the full PDF with evidence highlights in Skim.'
+                    continue
                 handled=navigator.action(action,doc,state,bool(graphics))
                 if not handled:handled=collection.action(action) if collection else False
                 if not handled:

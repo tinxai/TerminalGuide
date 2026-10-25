@@ -49,6 +49,15 @@ render locally on demand, with citation highlights drawn on their PDF pages.
 The evidence-pane interpreter needs PyMuPDF for document browsing; see the PDF
 reference for installation. Existing capture-only citations remain readable.
 
+For **Skim on macOS**, keep creating verified PDF citations and collections, then
+use `pageguide.py pdf skim CITATION_URL -o NEW_DIRECTORY --open` when the user
+requests opening them in Skim. This exports the full selected PDF with native
+highlights and explanation notes, preserves selectable text, and opens Skim at
+the cited page. In the Mac evidence pane, **X Skim** does the same on demand.
+Collections include all their citations for that PDF; other source documents
+are kept separate. Without `--open`, the export works on Linux too. Never claim
+to have launched Skim on Linux or opened a Mac app without checking its result.
+
 For slide decks exported to PDF, add **`--slides`** to `pdf cite`. Each PDF page
 must correspond to one slide. Slide evidence opens on the **full highlighted
 slide**, preserving its layout and diagram; **C** optionally zooms to the saved
