@@ -13,7 +13,7 @@ It brings the idea of the [PageGuide paper](https://pageguide.github.io/) to the
 |---|---|
 | **A PDF or paper** | The exact passage highlighted on its page, in a color per claim. Open it in Skim. |
 | **A website** | Screenshots with arrows pointing to the evidence, from a real browser run. |
-| **A codebase or log** | Numbered callouts on the exact lines, and a clickable diagram across files. |
+| **A codebase, log or CSV file** | Numbered callouts on the exact lines or rows, and a clickable diagram across files. |
 | **Your Git changes** | A live, evidence-linked explanation of the current diff (`pg diff --watch`). |
 | **Jargon** | A plain-language explanation next to the original text. |
 
@@ -77,7 +77,11 @@ In Codex use `$pg ...`; in Pi use `/skill:pg ...`.
 /pageguide can you explain the codebase of this repo
 /pageguide explain the jargon in your last answer, with examples
 /pageguide find why the command failed in ./build.log
+/pageguide in examples/csv/sales.csv, which row has the highest revenue? Cite that row and also explain why one revenue value is wrapped in quotes.
 ```
+
+CSV and other text files are cited by row. PageGuide doesn't parse columns, so it
+can't mark a whole column.
 
 For Git changes, run `pg diff --watch` in a terminal.
 
