@@ -8,6 +8,9 @@ check what an assistant means without losing the original context.
 in a terminal overlay in the same workspace. No browser or HTML file is needed.**
 The standalone HTML viewer remains available as an optional export.
 
+For this development session's conversation, uploaded images, portable PDF
+demos and Mac setup steps, see the [session handoff](docs/session/README.md).
+
 ## Evidence previews inside Herdr
 
 Requires Herdr 0.9.3+, Python 3.9+, and Linux or macOS. Run this inside a

@@ -1,0 +1,40 @@
+{
+  "exported_at": "2026-10-25T21:42:47.380095+00:00",
+  "messages": 446,
+  "roles": {
+    "user": 126,
+    "assistant": 320
+  },
+  "images": [
+    {
+      "file": "images/image-001.png",
+      "bytes": 919123
+    },
+    {
+      "file": "images/image-002.png",
+      "bytes": 145950
+    },
+    {
+      "file": "images/image-003.png",
+      "bytes": 92876
+    },
+    {
+      "file": "images/image-004.png",
+      "bytes": 23482
+    },
+    {
+      "file": "images/image-005.png",
+      "bytes": 492110
+    },
+    {
+      "file": "images/image-006.png",
+      "bytes": 453039
+    },
+    {
+      "file": "images/image-007.png",
+      "bytes": 156963
+    }
+  ],
+  "redacted_tokens": 0,
+  "format": "visible conversation Markdown; no internal tool or reasoning records"
+}
