@@ -94,3 +94,14 @@ Limits: 64 evidence items, 128 answer claims, 64,000 answer characters, 1 MiB
 authoring manifest and the existing 80 MiB snapshot cap. References must be saved
 local PageGuide citations. Nested collections and code-workspace snapshots are
 rejected; code/process explanations should use the existing code workspace.
+
+## Color-code each evidence item
+
+When a collection has several PDF citations, give each a different
+`--color` (yellow, blue, green, orange, pink, purple) when running `pdf cite`.
+The color is kept in the pane and in the Skim export, so each highlight stays
+distinguishable. In the final answer, put the matching colored square before
+each citation number (yellow 🟨, blue 🟦, green 🟩, orange 🟧, purple 🟪, pink
+🩷), for example `🟨 [1](URL)`. The terminal cannot color the link itself, so
+the emoji is the color key. Six colors exist; with more items, reuse a color
+only for evidence that belongs to the same claim, and say so.
