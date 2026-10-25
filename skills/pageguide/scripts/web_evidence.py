@@ -23,6 +23,9 @@ class WebState:
     crop: bool = False
     status: str = ''
     pdf_page: int = 0
+    frame: int = 0
+    playing: bool = True
+    delay: int = 600
 
 
 def is_slide(doc):
@@ -105,6 +108,8 @@ def detail_lines(doc,state,width):
                     'Tab: move keyboard focus between image and details.',
                     'O Original: compare the original and annotated image.',
                     'C Crop: inspect the saved pixel region; V returns to the full image.',
+                    'Space: play or pause an animated capture.',
+                    'Left/Right or , .: step frames. [ and ]: slower / faster.',
                     'N/P: choose another citation from this snapshot.',
                     'Clicking the screenshot does not navigate the live site.',
                     'Q or Escape: close the evidence pane.']
@@ -171,24 +176,29 @@ def apply_action(state,action,doc,has_original):
 
 def view_web(doc,index):
     graphics={}
+    frames=[]
     try:
         if doc.get('screenshot') and os.environ.get('PAGEGUIDE_IMAGES')!='off':
             graphics['annotated']=evidence_image.KittyImage(doc['screenshot'])
             if doc.get('original_screenshot'): graphics['original']=evidence_image.KittyImage(doc['original_screenshot'])
             if doc.get('detail_screenshot'): graphics['crop']=evidence_image.KittyImage(doc['detail_screenshot'])
-        run_terminal(lambda screen: run_web(screen,doc,WebState(index=index,crop='crop' in graphics and initial_crop(doc)),graphics))
+            frames=[evidence_image.KittyImage(frame) for frame in doc.get('frames') or []]
+        state=WebState(index=index,crop='crop' in graphics and initial_crop(doc),playing=bool(frames),
+                       delay=int(doc.get('frame_delay_ms') or 600))
+        run_terminal(lambda screen: run_web(screen,doc,state,graphics,frames=frames))
     finally:
         for image in graphics.values(): image.close()
+        for image in frames: image.close()
 
 
-def run_web(screen,doc,state,graphics,collection=None):
+def run_web(screen,doc,state,graphics,collection=None,frames=()):
     navigator=PDFNavigator(collection)
     try:
-        return _run_web(screen,doc,state,graphics,collection,navigator)
+        return _run_web(screen,doc,state,graphics,collection,navigator,frames)
     finally:navigator.close()
 
 
-def _run_web(screen,doc,state,graphics,collection,navigator):
+def _run_web(screen,doc,state,graphics,collection,navigator,frames):
     import curses
     from skim_evidence import SkimBridge
     skim=SkimBridge()
@@ -230,6 +240,7 @@ def _run_web(screen,doc,state,graphics,collection,navigator):
             if previous: previous[0].hide();previous=None
             put(0,0,'Resize to 40x14 for answer evidence; Q closes.' if collection else 'Resize to 40x12 for web evidence; Q closes.')
             screen.refresh()
+            screen.timeout(-1)
             if screen.getch() in (ord('q'),ord('Q'),27): return
             continue
         a=doc['annotations'][state.index]
@@ -248,8 +259,16 @@ def _run_web(screen,doc,state,graphics,collection,navigator):
                     attr=collection.color(tab['file'])|(curses.A_REVERSE if tab['file']==collection.active else curses.A_DIM))
                 collection.register(tab['col'],body_top-1,tab['width'],1,tab['file'])
             body_top+=1
-        current=graphics.get('crop' if state.crop else 'original' if state.original else 'annotated')
-        variant='Crop' if state.crop else 'Original' if state.original else 'Annotated' if 'original' in graphics else 'Screenshot'
+        if state.crop:
+            current=graphics.get('crop')
+            variant='Crop'
+        elif frames and not state.original:
+            state.frame%=len(frames)
+            current=frames[state.frame]
+            variant=f'Frame {state.frame+1}/{len(frames)} {"PLAY" if state.playing else "PAUSE"}'
+        else:
+            current=graphics.get('original' if state.original else 'annotated')
+            variant='Original' if state.original else 'Annotated' if 'original' in graphics else 'Screenshot'
         if is_slide(doc):
             if not state.crop: variant='Full slide (original)' if state.original else 'Full slide (highlighted)'
             pdf=doc['pdf_evidence']
@@ -283,10 +302,21 @@ def _run_web(screen,doc,state,graphics,collection,navigator):
                 state.scroll=max(0,min(state.scroll,max(0,len(lines)-max(1,rows-1))))
                 for row,line in enumerate(lines[state.scroll:state.scroll+max(1,rows-1)],y+1):
                     put(row,x,line,width=cols)
-        hint='Screenshot stays visible. V Image resets it; D toggles details.' if current else 'Saved text only: no image is available in this viewer.'
+        animating_view=bool(frames) and not state.original and not state.crop
+        if animating_view:
+            hint='Animated evidence. Space play/pause; left/right step frames; [ ] speed.'
+        elif current:
+            hint='Screenshot stays visible. V Image resets it; D toggles details.'
+        else:
+            hint='Saved text only: no image is available in this viewer.'
         put(h-2,0,state.status or hint,attr=curses.A_DIM)
-        footer=('N/P evidence | A answer | S note | R/F review | ' if collection else '+/- Zoom | arrows pan | ')
-        put(h-1,0,footer+'Tab focus: '+state.focus+' | Q/Esc close',attr=curses.A_REVERSE)
+        if collection:
+            footer='N/P evidence | A answer | S note | R/F review | Tab focus: '+state.focus+' | Q/Esc close'
+        elif animating_view:
+            footer='Space play/pause | </> step frame | [ ] speed | Q/Esc close'
+        else:
+            footer='+/- Zoom | arrows pan | Tab focus: '+state.focus+' | Q/Esc close'
+        put(h-1,0,footer,attr=curses.A_REVERSE)
         area=layout['image']
         desired=(current,area) if current and area else None
         old_image=previous[0] if previous and (not desired or previous[0] is not current) else None
@@ -309,19 +339,43 @@ def _run_web(screen,doc,state,graphics,collection,navigator):
         # On comparison, place the next image before hiding the old one.
         if old_image: old_image.hide()
         previous=desired
-        screen.timeout(180 if startup_replay and desired else -1)
+        animating=animating_view and state.playing
+        screen.timeout(180 if startup_replay and desired else state.delay if animating else -1)
         key=screen.getch()
         if key==-1 and startup_replay and desired:
-            # Replay once with a fresh image ID, without erasing the text or
-            # changing zoom. A placement-only repaint cannot repair lost pixels.
+            # Replay once with a fresh image ID. For animations, the same timer
+            # tick also advances the capture; still images then block for input.
             current.draw(*area,zoom=state.zoom,pan_x=state.pan_x,pan_y=state.pan_y,force_upload=True)
             startup_replay=False
+            if animating:
+                state.frame=(state.frame+1)%len(frames)
+                continue
             screen.timeout(-1)
             key=screen.getch()
+        elif key==-1 and animating:
+            state.frame=(state.frame+1)%len(frames)
+            continue
         if key==-1: continue
         if key==curses.KEY_RESIZE: force_upload=True
         else: startup_replay=False
         state.status=''
+        if frames and not state.original:
+            if key==ord(' '):
+                state.playing=not state.playing
+                state.status='Playing.' if state.playing else 'Paused. Use left/right to step.'
+                continue
+            if key in (curses.KEY_LEFT,ord(',')):
+                state.playing=False;state.frame=(state.frame-1)%len(frames)
+                state.status=f'Paused on frame {state.frame+1}/{len(frames)}.';continue
+            if key in (curses.KEY_RIGHT,ord('.')):
+                state.playing=False;state.frame=(state.frame+1)%len(frames)
+                state.status=f'Paused on frame {state.frame+1}/{len(frames)}.';continue
+            if key==ord('['):
+                state.delay=min(3000,int(state.delay*1.5)+1)
+                state.status=f'Slower: {state.delay} ms per frame.';continue
+            if key==ord(']'):
+                state.delay=max(80,int(state.delay/1.5))
+                state.status=f'Faster: {state.delay} ms per frame.';continue
         if key in (ord('q'),ord('Q'),27): return
         action=None;dy=0;dx=0
         if key==curses.KEY_MOUSE:
