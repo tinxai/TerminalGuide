@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "title": "Document intelligence platform — ingestion, training, retrieval, serving and observability",
+  "view": "diagram",
+  "root": ".",
+  "files": [
+    {"path": "ingestion.py", "annotations": [
+      {"id": "collect", "start_line": 4, "end_line": 6, "label": "Collect source documents", "quote": "return [{\"source\": source, \"body\": \"example document\"}]", "note": "The collection boundary converts an explicitly configured source into raw document records."},
+      {"id": "raw_store", "start_line": 9, "end_line": 15, "label": "Persist raw documents", "quote": "self.documents.extend(documents)", "note": "The raw store preserves collected records before normalization so ingestion can be audited or replayed."},
+      {"id": "transform", "start_line": 18, "end_line": 21, "label": "Normalize document records", "quote": "item[\"body\"].strip()", "note": "The transform step creates a shared text-and-source shape used by downstream components."},
+      {"id": "processed_store", "start_line": 24, "end_line": 30, "label": "Store processed documents", "quote": "self.documents = list(documents)", "note": "The processed store provides a stable boundary between ingestion, training and retrieval."},
+      {"id": "quality", "start_line": 33, "end_line": 35, "label": "Filter low-quality records", "quote": "len(item[\"text\"].strip()) >= 8", "note": "The quality gate removes records that are too short to be useful for this demonstration."}
+    ]},
+    {"path": "training.py", "annotations": [
+      {"id": "dataset", "start_line": 4, "end_line": 6, "label": "Build instruction dataset", "quote": "{\"prompt\": \"Summarize\", \"answer\": item[\"text\"]}", "note": "Processed records become prompt-and-answer examples for the training boundary."},
+      {"id": "train", "start_line": 9, "end_line": 11, "label": "Train summarization model", "quote": "{\"model_id\": \"summary-v1\", \"examples\": len(dataset)}", "note": "This deterministic proof of concept records the model identifier and training-set size without expensive training."},
+      {"id": "registry", "start_line": 14, "end_line": 23, "label": "Register and load models", "quote": "self.models[model[\"model_id\"]] = model", "note": "The registry owns model versions and supplies a selected model to online generation."}
+    ]},
+    {"path": "serving.py", "annotations": [
+      {"id": "question", "start_line": 4, "end_line": 5, "label": "Submit user question", "quote": "\"request_id\": \"demo-001\"", "note": "The user-interface boundary turns text into a traceable request."},
+      {"id": "api", "start_line": 8, "end_line": 10, "label": "Handle API request", "quote": "result = orchestrator(request[\"question\"])", "note": "The API calls the orchestration layer and preserves the request identifier in its response."},
+      {"id": "orchestrate", "start_line": 13, "end_line": 15, "label": "Coordinate retrieval and generation", "quote": "return generator(question, context)", "note": "The orchestrator retrieves context first and then asks the generator for an answer."},
+      {"id": "generate", "start_line": 18, "end_line": 21, "label": "Generate grounded summary", "quote": "\"answer\": \" | \".join(context)", "note": "Generation combines retrieved context with the selected model and keeps provenance fields in the result."},
+      {"id": "response", "start_line": 24, "end_line": 25, "label": "Present final response", "quote": "response[\"result\"][\"answer\"]", "note": "The output boundary extracts the answer for display to the user."}
+    ]},
+    {"path": "retrieval.py", "annotations": [
+      {"id": "retrieve", "start_line": 16, "end_line": 18, "label": "Retrieve supporting context", "quote": "index.search(question, limit=3)", "note": "The retriever asks the vector index for a bounded context window."},
+      {"id": "vector", "start_line": 4, "end_line": 13, "label": "Index and search document chunks", "quote": "return self.chunks[:limit]", "note": "The vector-index boundary stores processed chunks and returns the best available matches in this deterministic example."}
+    ]},
+    {"path": "observability.py", "annotations": [
+      {"id": "trace", "start_line": 4, "end_line": 11, "label": "Record component telemetry", "quote": "self.events.append(event)", "note": "The trace sink receives status events from offline and online paths without changing their results."}
+    ]}
+  ],
+  "flow": [
+    {"id": "collector", "label": "Document collector", "kind": "input", "group": "Ingestion and storage", "file": "ingestion.py", "annotation": "collect"},
+    {"id": "raw", "label": "Raw document store", "kind": "database", "group": "Ingestion and storage", "file": "ingestion.py", "annotation": "raw_store"},
+    {"id": "etl", "label": "ETL normalization", "kind": "process", "group": "Ingestion and storage", "file": "ingestion.py", "annotation": "transform"},
+    {"id": "processed", "label": "Processed document store", "kind": "database", "group": "Ingestion and storage", "file": "ingestion.py", "annotation": "processed_store"},
+    {"id": "quality", "label": "Quality filter", "kind": "process", "group": "Training and indexing", "file": "ingestion.py", "annotation": "quality"},
+    {"id": "dataset", "label": "Dataset generation", "kind": "process", "group": "Training and indexing", "file": "training.py", "annotation": "dataset"},
+    {"id": "training", "label": "Training pipeline", "kind": "service", "group": "Training and indexing", "file": "training.py", "annotation": "train"},
+    {"id": "models", "label": "Model registry", "kind": "database", "group": "Training and indexing", "file": "training.py", "annotation": "registry"},
+    {"id": "question", "label": "User question", "kind": "input", "group": "Online RAG", "file": "serving.py", "annotation": "question"},
+    {"id": "api", "label": "API gateway", "kind": "service", "group": "Online RAG", "file": "serving.py", "annotation": "api"},
+    {"id": "orchestrator", "label": "RAG orchestrator", "kind": "service", "group": "Online RAG", "file": "serving.py", "annotation": "orchestrate"},
+    {"id": "retriever", "label": "Context retriever", "kind": "tool", "group": "Online RAG", "file": "retrieval.py", "annotation": "retrieve"},
+    {"id": "vectors", "label": "Vector index", "kind": "database", "group": "Generation and operations", "file": "retrieval.py", "annotation": "vector"},
+    {"id": "generator", "label": "Summary generator", "kind": "service", "group": "Generation and operations", "file": "serving.py", "annotation": "generate"},
+    {"id": "response", "label": "Grounded response", "kind": "output", "group": "Generation and operations", "file": "serving.py", "annotation": "response"},
+    {"id": "telemetry", "label": "Observability sink", "kind": "tool", "group": "Generation and operations", "file": "observability.py", "annotation": "trace"}
+  ],
+  "edges": [
+    {"from": "collector", "to": "raw", "label": "writes raw records"},
+    {"from": "raw", "to": "etl", "label": "supplies documents"},
+    {"from": "etl", "to": "processed", "label": "writes normalized records"},
+    {"from": "processed", "to": "quality", "label": "feeds quality gate"},
+    {"from": "quality", "to": "dataset", "label": "keeps usable records"},
+    {"from": "dataset", "to": "training", "label": "provides examples"},
+    {"from": "training", "to": "models", "label": "registers model"},
+    {"from": "question", "to": "api", "label": "submits request"},
+    {"from": "api", "to": "orchestrator", "label": "dispatches question"},
+    {"from": "orchestrator", "to": "retriever", "label": "requests context"},
+    {"from": "retriever", "to": "vectors", "label": "searches chunks"},
+    {"from": "vectors", "to": "retriever", "label": "returns matches"},
+    {"from": "vectors", "to": "generator", "label": "supplies context"},
+    {"from": "models", "to": "generator", "label": "loads selected model"},
+    {"from": "generator", "to": "response", "label": "creates answer"},
+    {"from": "response", "to": "api", "label": "returns response"},
+    {"from": "api", "to": "question", "label": "updates interface"},
+    {"from": "training", "to": "telemetry", "label": "records training status"},
+    {"from": "orchestrator", "to": "telemetry", "label": "records request trace"},
+    {"from": "telemetry", "to": "telemetry", "label": "retains event history"},
+    {"from": "processed", "to": "vectors", "label": "indexes document text"}
+  ]
+}

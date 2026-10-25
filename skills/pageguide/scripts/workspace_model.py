@@ -106,8 +106,11 @@ def validate_workspace(value):
         kind = item.get('kind', 'process')
         if kind not in NODE_KINDS:
             raise ValueError('Workspace node kind must be one of: ' + ', '.join(NODE_KINDS))
+        group = item.get('group', '')
+        if group:
+            group = text(group, 'step group')
         steps.append(dict(id=key, label=text(item.get('label'), 'step label'), file=path,
-                          annotation=anchor, kind=kind))
+                          annotation=anchor, kind=kind, group=group))
     links = []
     for item in edges:
         if (not isinstance(item, dict) or not isinstance(item.get('from'), str)

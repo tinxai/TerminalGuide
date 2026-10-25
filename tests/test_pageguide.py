@@ -114,6 +114,11 @@ class PageGuideTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertTrue((skill / "SKILL.md").exists())
             self.assertIn("name: pg", (skill / "SKILL.md").read_text(encoding="utf-8"))
+            diagram_reference = skill / "references/diagram.md"
+            self.assertTrue(diagram_reference.exists())
+            diagram_text = diagram_reference.read_text(encoding="utf-8")
+            self.assertIn('"view": "diagram"', diagram_text)
+            self.assertIn('[4→5] feeds quality gate', diagram_text)
 
     def test_source_size_limit(self):
         with tempfile.TemporaryDirectory() as tmp:

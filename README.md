@@ -492,10 +492,24 @@ A **code workspace** opens a repository explanation in one evidence pane:
 - File tabs switch between the selected files and retain each file's scroll and
   search position.
 - A directory tree on the left highlights annotated files and dims context files.
-- **G Diagram** shows source-linked node cards and connector arrows. Click a
-  node (for example, a database) to open its file, exact highlighted lines and
-  annotation. Click an outgoing link to open its target. **G** returns to the
-  diagram; **L** switches to the text outline. Wheel/Page Up/Page Down scroll
+- **G Diagram** shows a responsive, multi-column component map with source-linked
+  cards and connector arrows. Click a node (for example, a database) to open its
+  file, exact highlighted lines and annotation. Click an outgoing link to open
+  its target. Directional arrows move between the nearest visible components;
+  **Enter** opens the selected component. **G** returns to the diagram and **L**
+  switches to the text outline. Large diagrams start as a full-canvas compact
+  dashboard with subsystem rectangle regions and a grouped pipeline sidebar. The
+  16-component demonstration uses a 4×4 grid. Nearby and row-wrapping handoffs
+  have arrows; **F** highlights a component and draws its cross-region, return and
+  self connections. **A** toggles every authored connector when a complete dense
+  view is preferred. **+** expands cards and clickable relationship labels, while
+  **-** restores the overview. Every multi-column row reserves a dedicated
+  connector lane, so complete relationship names sit above the cards with visible
+  `▶` direction
+  markers. Cross-region handoffs include explicit endpoints such as `[4→5]`.
+  Component symbols use larger multi-cell badges such
+  as `⟦ ⛁ ⟧`, and the right sidebar presents colored circled step numbers inside
+  a bordered pipeline panel. Wheel/Page Up/Page Down scroll
   larger diagrams. Node colors match their source citations.
 - **Tab / Shift+Tab** follows source annotations across files. Numbered source
   brackets and rounded, color-coded annotation cards use the same citation
@@ -539,6 +553,22 @@ Ctrl-click a returned citation to start in diagram view. Click **SQLite task
 store** to inspect `db.py`; press **G** to return. This uses the same **$pg**
 skill (the terminal command is **pg**), with no new plugin or slash command.
 
+For a larger proof of concept, run:
+
+```sh
+./test-diagram-connection.sh
+```
+
+The script validates responsive narrow and wide layouts, a 4×4 compact dashboard,
+subsystem regions and pipeline sidebar, 16 source-linked components, 21
+connections, return and cycle links, click targets and spatial keyboard navigation. It then saves an immutable
+workspace and prints one
+Ctrl-clickable citation. The example under `examples/diagram-connection/` covers
+document ingestion, ETL, storage, filtering, dataset generation, training, model
+registration, retrieval, generation, UI output and observability. It performs no
+training or network calls; the small Python functions exist to provide exact,
+inspectable source anchors for every component.
+
 The workspace manifest lists explicit source files and annotations with checked
 quotes. Optional flow steps reference a file and annotation ID; edges describe
 calls, returns or other handoffs. Arrows are authored explanations, **not a
@@ -547,7 +577,9 @@ local snapshot, so the walkthrough survives source edits or deletion. The tree
 includes only selected files, not an automatic scan of the entire repository.
 Workspaces support up to 64 files and 40 MiB of source in total. See the
 [workspace authoring reference](skills/pageguide/references/workspaces.md) for
-the schema, limits and full controls.
+the schema, limits and full controls, and the
+[diagram authoring guide](skills/pageguide/references/diagram.md) for grouping,
+component kinds, relationship labels, 4×4 dashboards and validation.
 
 ## Slide evidence
 
