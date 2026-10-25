@@ -1,0 +1,6 @@
+[
+  {"start_line":1,"label":"Bring in the helpers","note":"An import makes named functions from another file available here. Python finds add_task, complete_task, and display_tasks in tasks.py.","quote":"from tasks import add_task, complete_task, display_tasks","kind":"jargon"},
+  {"start_line":4,"end_line":8,"label":"Create the task list","note":"A function is a named group of instructions. main creates an empty list, then passes that same list to add_task twice. Each call adds one task. The list lives only in memory; nothing is saved to disk.","quote":"tasks = []","kind":"explanation"},
+  {"start_line":10,"end_line":11,"label":"Complete the first task and print both","note":"An index is a position in a list. Python counts positions from zero, so 0 selects the first task. complete_task changes its done value; display_tasks then prints the updated list.","quote":"complete_task(tasks, 0)","kind":"jargon"},
+  {"start_line":14,"end_line":15,"label":"Start the program","note":"Python sets __name__ to '__main__' when this file is run directly. This check calls main for python3 app.py, but does not run the demo when another file imports app.","quote":"if __name__ == \"__main__\":","kind":"jargon"}
+]

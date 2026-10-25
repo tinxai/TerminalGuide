@@ -59,6 +59,10 @@ occurs, not that a claim is logically supported. Inspect that relationship yours
   cited lines. The image remains visible.
 - **N/P** or **[ / ]** moves between evidence across PDF pages and websites.
   Every item retains its zoom, crop/original choice and reading position.
+- For new PDF captures, **Page Up/Down** with image focus or **{ / }** browses
+  the saved PDF document; **E** returns to the selected citation's page.
+  This is separate from switching evidence with **N/P**. Citation highlights
+  for the same document are drawn on their pages during browsing.
 - **C/O/V** keeps the existing crop, original comparison and full-image controls.
   **V** also keeps the collection's explanation panel open; **D** toggles it.
 - **R/F** marks the current item reviewed/flagged for this open pane.
@@ -75,6 +79,9 @@ images, crops, URLs, source text and annotations. It survives deletion of the
 original capture files and snapshots. Shared captures are embedded once even
 when several of their annotations are referenced. Each source's capture time
 is retained.
+Full PDF browsing additionally uses the hash-verified document saved once in
+the local PDF store. If that document is missing, the embedded page evidence
+still works; browsing other PDF pages requires regenerating its citations.
 
 Source hashes, references, ranges and quotes are checked on load. Image/crop
 integrity is checked before a source is displayed; other sources validate on
@@ -87,3 +94,14 @@ Limits: 64 evidence items, 128 answer claims, 64,000 answer characters, 1 MiB
 authoring manifest and the existing 80 MiB snapshot cap. References must be saved
 local PageGuide citations. Nested collections and code-workspace snapshots are
 rejected; code/process explanations should use the existing code workspace.
+
+## Color-code each evidence item
+
+When a collection has several PDF citations, give each a different
+`--color` (yellow, blue, green, orange, pink, purple) when running `pdf cite`.
+The color is kept in the pane and in the Skim export, so each highlight stays
+distinguishable. In the final answer, put the matching colored square before
+each citation number (yellow 🟨, blue 🟦, green 🟩, orange 🟧, purple 🟪, pink
+🩷), for example `🟨 [1](URL)`. The terminal cannot color the link itself, so
+the emoji is the color key. Six colors exist; with more items, reuse a color
+only for evidence that belongs to the same claim, and say so.

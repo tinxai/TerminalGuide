@@ -137,6 +137,8 @@ def validate_snapshot(doc,index,verify_crop=True,verify_images=True):
         return doc, index
     if not isinstance(doc, dict) or doc.get('version') not in (1, 2):
         raise ValueError('Unsupported evidence snapshot format.')
+    from pdf_reader import validate_metadata
+    validate_metadata(doc)
     for key in ('source', 'path', 'title', 'captured_at', 'sha256'):
         if not isinstance(doc.get(key), str):
             raise ValueError(f'Invalid snapshot field: {key}.')
@@ -222,11 +224,42 @@ def open_overlay(url, target_pane=None, context=None):
     print(result.stdout.strip())
 
 
+def pdf_viewer():
+    # Herdr starts plugin actions from its server, which does not inherit this
+    # shell's variables, so a one-word file is also read.
+    choice = os.environ.get('PAGEGUIDE_OPEN_PDF_IN')
+    if choice is None:
+        try:
+            choice = (Path.home() / '.config/pageguide/open-pdf-in').read_text(encoding='utf-8')
+        except OSError:
+            choice = ''
+    return choice.strip().lower()
+
+
+def open_pdf_in_skim(url):
+    """Open a clicked PDF citation in Skim; return False for any other citation."""
+    if sys.platform != 'darwin' or pdf_viewer() != 'skim':
+        return False
+    doc, index = load_snapshot(url, verify_crop=False)
+    if doc.get('kind') == 'collection':
+        from collection_model import selected_document
+        source = selected_document(doc, index)[0]
+    else:
+        source = doc
+    if not isinstance(source.get('pdf_evidence'), dict):
+        return False
+    from skim_evidence import SkimBridge
+    SkimBridge().open(doc, index)
+    return True
+
+
 def handle_link():
     context = json.loads(os.environ.get('HERDR_PLUGIN_CONTEXT_JSON', '{}'))
     if not isinstance(context, dict):
         raise ValueError('Invalid Herdr link context.')
     url = context.get('clicked_url') or os.environ.get('HERDR_PLUGIN_CLICKED_URL', '')
+    if open_pdf_in_skim(url):
+        return
     # Prefer the live click context. Pi sessions can keep the HERDR_PANE_ID
     # inherited at process startup after Herdr moves or recreates their pane;
     # using that stale environment value caused Pi links to fail while the same

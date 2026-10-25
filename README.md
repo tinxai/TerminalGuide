@@ -8,6 +8,9 @@ check what an assistant means without losing the original context.
 in a terminal overlay in the same workspace. No browser or HTML file is needed.**
 The standalone HTML viewer remains available as an optional export.
 
+For this development session's conversation, uploaded images, portable PDF
+demos and Mac setup steps, see the [session handoff](docs/session/README.md).
+
 ## Evidence previews inside Herdr
 
 Requires Herdr 0.9.3+, Python 3.9+, and Linux or macOS. Run this inside a
@@ -412,15 +415,15 @@ until a collection is explicitly generated.
 ## Highlight evidence inside a paper or PDF
 
 `$pg explain this paper` can cite the supporting passage **highlighted on the
-paper page**, rather than returning an unmarked screenshot. The citation opens
-on a highlighted crop in the same evidence pane. **O** compares the original
+paper page**, rather than returning an unmarked screenshot. New citations open
+on the full highlighted page in the terminal evidence pane. **O** compares the original
 page; **V** returns to the full highlighted page; **C** toggles the crop.
 
 PDF highlighting needs an optional isolated dependency:
 
 ```sh
 python3 -m venv ~/.local/share/pageguide-pdf-venv
-~/.local/share/pageguide-pdf-venv/bin/pip install 'PyMuPDF>=1.24'
+~/.local/share/pageguide-pdf-venv/bin/pip install 'PyMuPDF>=1.24' 'Pillow>=10'
 source ~/.local/share/pageguide-pdf-venv/bin/activate
 pg pdf cite paper.pdf --page 6 \
   --quote 'A dedicated evidence annotator call then receives the current screenshot' \
@@ -437,6 +440,50 @@ require `--occurrence N` or a more specific quote. Missing text fails rather tha
 guessing; scanned PDFs need OCR, which this helper does not perform. Earlier
 citations retain their old pixels, so generate fresh links for highlighted
 evidence. See the [PDF workflow](skills/pageguide/references/pdfs.md).
+
+To read the saved PDF inside the evidence pane, configure its interpreter too:
+
+```sh
+python3 install.py --skill-dir ~/.agents/skills/pageguide \
+  --image-python ~/.local/share/pageguide-pdf-venv/bin/python --herdr
+```
+
+**Page Up/Down** with image focus, **{ / }**, or **Prev page / Next page**
+browses the original document. **E Cited page** returns to the selected evidence;
+**N/P** still switches evidence items. Citation highlights are drawn directly
+on the corresponding PDF pages. Pages render locally on demand with a bounded
+cache; the full PDF is stored once by hash rather than copied into every
+citation. The source PDF remains unchanged. **T** reads the selected citation's
+text; the page indicator identifies when you browse a different page.
+Older snapshots retain their saved images; generate new citations for browsing.
+
+## Read PDF evidence in Skim on a Mac
+
+On macOS, **X Skim** in the PDF evidence pane opens a full PDF copy at the cited
+page. It includes native highlight annotations, explanation notes and evidence
+bookmarks. Skim renders the PDF text directly, so reading does not depend on
+scaling a terminal screenshot. The original file and saved citations are preserved.
+
+For an explicit export or open:
+
+```sh
+~/.local/share/pageguide-pdf-venv/bin/python \
+  ~/.agents/skills/pageguide/scripts/pageguide.py pdf skim 'CITATION_URL' \
+  -o pageguide-output/skim-paper --open --json
+```
+
+Use an actual citation generated on that machine and a new output directory.
+The existing PDF setup above installs PyMuPDF and selects the pane interpreter.
+Skim must be installed separately. macOS may request Automation permission.
+The exported `pageguide-highlighted.pdf` contains the full document with selectable
+text, not a page image; collection exports include all cited passages for the
+selected PDF. When **X Skim** is used repeatedly within one pane, the same export
+is reused and Skim changes to the newly selected citation's page.
+
+Without `--open`, the command also exports on Linux for later transfer. This
+checkout's tests verify native annotations, text, page numbers and launcher
+arguments; launching Skim itself requires macOS validation. See the
+[Skim workflow](skills/pageguide/references/pdfs.md#skim-on-macos).
 
 ## Explain a process across several files
 
@@ -501,6 +548,25 @@ includes only selected files, not an automatic scan of the entire repository.
 Workspaces support up to 64 files and 40 MiB of source in total. See the
 [workspace authoring reference](skills/pageguide/references/workspaces.md) for
 the schema, limits and full controls.
+
+## Slide evidence
+
+For a presentation exported to PDF, `$pg` uses the same evidence pane with the
+**full highlighted slide** visible on opening. The slide number appears in the
+header and evidence tabs. **C** opens the optional passage crop; **V** returns to
+the full slide; **O** compares the original. Explanations and captures from several
+slides can share one answer collection. Direct `.pptx` import is not implemented.
+
+Try the included editable [PowerPoint demo](examples/slides/pageguide-demo.pptx)
+and its [PDF export](examples/slides/pageguide-demo.pdf):
+
+```text
+$pg explain examples/slides/pageguide-demo.pdf. Explain the flow on slide 2 and terms on slide 3. Show highlighted evidence from multiple slides in one pane.
+```
+
+When creating citations directly, add `--slides` to `pg pdf cite`. Use this
+explicit mode for slide exports with one page per slide. PDF papers also open
+on their full highlighted pages. See the [PDF reference](skills/pageguide/references/pdfs.md#slide-decks-exported-to-pdf).
 
 ## Web evidence and code evidence use separate viewers
 

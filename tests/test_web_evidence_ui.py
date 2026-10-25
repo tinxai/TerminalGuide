@@ -146,6 +146,24 @@ class WebEvidenceTests(unittest.TestCase):
         self.assertEqual(full.draw.call_count,1)
         self.assertTrue(any('PDF EVIDENCE' in c.args[2] for c in screen.addnstr.call_args_list))
 
+    def test_slide_opens_full_page_and_keeps_crop_and_original_available(self):
+        doc=document();doc['pdf_evidence']={'page':2,'page_count':4,'document_kind':'slides'}
+        doc['screenshot']={'fixture':'full'};doc['detail_screenshot']={'fixture':'crop'}
+        with patch.dict(web.os.environ,{'PAGEGUIDE_IMAGES':'on'}),patch.object(web.evidence_image,'KittyImage'),patch.object(web,'run_web') as rendered,patch.object(web,'run_terminal',side_effect=lambda fn:fn(MagicMock())):
+            web.view_web(doc,0)
+        state=rendered.call_args.args[2]
+        self.assertFalse(state.crop)
+        full,crop,original=MagicMock(),MagicMock(),MagicMock()
+        screen=screen_with([ord('c'),ord('v'),ord('o'),ord('v'),ord('q')])
+        self.run_screen(screen,state=state,doc=doc,graphics={'annotated':full,'crop':crop,'original':original})
+        self.assertEqual(full.draw.call_count,3)
+        self.assertEqual(crop.draw.call_count,1)
+        self.assertEqual(original.draw.call_count,1)
+        self.assertFalse(state.crop);self.assertFalse(state.original)
+        rendered='\n'.join(c.args[2] for c in screen.addnstr.call_args_list)
+        self.assertIn('SLIDE EVIDENCE',rendered)
+        self.assertIn('Slide 2/4 | Full slide (highlighted)',rendered)
+
     def test_first_idle_frame_reuploads_once_without_zoom_or_screen_erase(self):
         screen=screen_with([-1,ord('q')])
         state,graphics=self.run_screen(screen)
