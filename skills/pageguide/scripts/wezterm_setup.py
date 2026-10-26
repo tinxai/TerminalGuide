@@ -47,14 +47,23 @@ def write(path, text):
 
 
 def install(path=None):
-    """Returns (status, path, backup): status is 'created', 'added' or 'present'."""
+    """Returns (status, path, backup): created, added, updated or present."""
     path = Path(path) if path else config_path()
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
         write(path, STARTER + block() + '\nreturn config\n')
         return 'created', path, None
     text = path.read_text(encoding='utf-8')
-    if BEGIN in text or 'pageguide%.invalid/evidence' in text:
+    if BEGIN in text:
+        start = text.index(BEGIN)
+        stop = text.index(END, start) + len(END)
+        replacement = block().rstrip('\n')
+        if text[start:stop] == replacement:
+            return 'present', path, None
+        saved = backup(path)
+        write(path, text[:start] + replacement + text[stop:])
+        return 'updated', path, saved
+    if 'pageguide%.invalid/evidence' in text:
         return 'present', path, None
     matches = list(RETURN.finditer(text))
     if not matches:

@@ -203,8 +203,8 @@ pg dashboard                   # full-screen view of every agent (below)
           [1] Login flow changed  https://pageguide.invalid/evidence/ae44.../1
 ```
 
-Open any link as usual; the viewer shows `by codex · retry-fix · app@retry-fix` under its
-header. Claude Code, Codex, Pi and OpenCode are recognised automatically, including one started
+Open any link as usual. The inbox and the dashboard show who made each one
+(`codex · retry-fix · app@retry-fix`). Claude Code, Codex, Pi and OpenCode are recognised automatically, including one started
 from inside another. To name an agent's task, start it with `PAGEGUIDE_LABEL=auth-refactor`
 (and `PAGEGUIDE_AGENT=...` for any other agent). Ask each agent to cite its completion
 claims, such as the diff and the test output, and you can check them without reading five
@@ -408,9 +408,10 @@ Prefer to do it by hand? The handler is one small file in this repo,
 everything in it and paste it into `~/.wezterm.lua` above `return config`. It needs `pg` at
 `~/.local/bin/pg`; create it with `pg setup --launcher`.
 
-WezTerm reloads the file by itself. **Hold Shift and click** a citation: agents such as
-Claude Code capture the mouse, and Shift hands the click back to WezTerm. The evidence opens
-in a new tab, and `q` closes it. Other links still open in your browser.
+WezTerm reloads the file by itself. **Hold Shift and click** a citation. The installed
+binding opens the link directly instead of completing a text selection, including when an
+agent captures normal mouse input. The evidence opens in a new tab, and `q` closes it. Other
+links still open in your browser.
 
 ### iTerm2 (macOS)
 
@@ -444,7 +445,6 @@ the agent shows only `[1]`, ask it to "print the raw citation links". More in
 | `o` | Compare with the original page or screenshot |
 | `d` / `t` | Show the explanation / the extracted text |
 | `x` | Open the PDF in Skim (macOS, PDF evidence) |
-| `w` | Wrap long code and log lines (on by default); off, Left/Right scroll sideways |
 
 ### Open PDF evidence in Skim (macOS)
 

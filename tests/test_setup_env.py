@@ -16,6 +16,10 @@ class SetupEnvTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
 
+    def test_herdr_handler_accepts_current_and_existing_citation_schemes(self):
+        manifest = (ROOT / 'skills/pageguide/herdr-plugin.toml').read_text(encoding='utf-8')
+        self.assertIn('https://pageguide\\.invalid/evidence|pageguide://evidence', manifest)
+
     def test_manifest_points_at_the_setup_python_once(self):
         manifest = self.root / 'herdr-plugin.toml'
         manifest.write_text('command = ["python3", "scripts/herdr_integration.py", "show"]\n', encoding='utf-8')

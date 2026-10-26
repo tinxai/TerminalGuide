@@ -108,13 +108,16 @@ class WebEvidenceTests(unittest.TestCase):
         self.assertTrue(frames[0].draw.called and frames[1].draw.called and frames[2].draw.called)
 
     def test_web_and_code_route_to_different_viewers(self):
-        with patch.object(integration,'_view_code_terminal') as code,patch.object(web,'view_web') as browser:
-            integration.view_terminal({'path':'tasks.py'},0)
-            code.assert_called_once();browser.assert_not_called()
+        code_doc = dict(path='tasks.py', title='tasks.py', source='run()\n', lines=['run()'],
+                        annotations=[dict(start_line=1, end_line=1, label='Run', note='Entry.', quote='run()')])
+        with patch('workspace_evidence.view_workspace') as workspace,patch.object(web,'view_web') as browser:
+            integration.view_terminal(code_doc,0)
+            workspace.assert_called_once();browser.assert_not_called()
+            self.assertEqual(workspace.call_args.args[0]['kind'], 'workspace')
             integration.view_terminal({'source_url':'https://example.com'},0)
             integration.view_terminal({'screenshot':{'width':1}},0)
             self.assertEqual(browser.call_count,2)
-            self.assertEqual(code.call_count,1)
+            self.assertEqual(workspace.call_count,1)
 
     def test_crop_and_full_image_switch_keep_saved_pixels_visible(self):
         doc=document();doc['detail_screenshot']={'fixture':True}

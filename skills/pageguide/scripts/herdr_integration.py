@@ -500,7 +500,12 @@ def view_terminal(doc, index):
     if doc.get('source_url') or doc.get('screenshot'):
         from web_evidence import view_web
         return view_web(doc, index)
-    return _view_code_terminal(doc, index)
+    # Code and log citations now have one interface. Adapt version-1 single-file
+    # and stacked-file snapshots in memory so existing links also open in the
+    # tabbed workspace instead of the retired CODE & LOG EVIDENCE screen.
+    from workspace_model import code_document_workspace
+    from workspace_evidence import view_workspace
+    return view_workspace(code_document_workspace(doc), index)
 
 
 def _view_code_terminal(doc, index):
@@ -620,6 +625,18 @@ def _view_code_terminal(doc, index):
             return (int(match.group(1)), int(match.group(2)) - 1,
                     int(match.group(3)) - 1, match.group(4) == 'M')
         colors, panels, syntax, tint = init_code_palette(curses)
+        # A single cited file carries no line_map/files, but the stacked-file
+        # view grew a richer card design around those keys. Synthesize a
+        # one-file map so single- and multi-file evidence share one coherent
+        # layout (breadcrumb header, bordered source card, extension badge)
+        # instead of the older plain-source chrome. Keep this local to the
+        # viewer so the saved snapshot is never mutated.
+        base_line_map, base_files = doc.get('line_map'), doc.get('files') or []
+        if not (base_line_map and base_files):
+            name = Path(doc['path']).name if doc.get('path') not in (None, '-') else 'stdin'
+            base_files = [dict(path=doc.get('path') or 'source', name=name,
+                               line_count=len(doc['lines']))]
+            base_line_map = [[0, n + 1] for n in range(len(doc['lines']))]
         marks = ['unread'] * len(doc['annotations'])
         top, left, query, status = max(0, doc['annotations'][index]['start_line'] - 3), 0, '', ''
         mode, note_top, compact_list, focus, search_active = 'source', 0, False, 'source', False
@@ -800,15 +817,20 @@ def _view_code_terminal(doc, index):
                     return
                 continue
             a = doc['annotations'][index]
-            line_map, files = doc.get('line_map'), doc.get('files') or []
+            line_map, files = base_line_map, base_files
+            # `carded` drives the shared visual card chrome (always on now that a
+            # single file is normalized into a one-entry map); `multi_file` gates
+            # only the behavior that is specific to switching between files.
+            carded = bool(line_map and files)
             multi_file = bool(line_map and len(files) > 1)
-            if multi_file:
+            if carded:
                 parents = [str(Path(item['path']).parent) for item in files]
                 try:
                     breadcrumb = os.path.commonpath(parents)
                 except ValueError:
                     breadcrumb = str(Path(files[0]['path']).parent)
-                nav_hint = '↑↓ navigate   g/G files   ? help'
+                nav_hint = ('↑↓ navigate   g/G files   ? help' if multi_file
+                            else '↑↓ navigate   ? help')
                 put(0, 0, f'▣  PAGEGUIDE  ›  {breadcrumb}/', curses.A_BOLD | colors.get(1, 0),
                     max(1, w - len(nav_hint) - 3))
                 put(0, max(2, w - len(nav_hint) - 1), nav_hint, curses.A_DIM)
@@ -820,8 +842,6 @@ def _view_code_terminal(doc, index):
             else:
                 put(0, 0, f"PAGEGUIDE / CODE & LOG EVIDENCE  [{index + 1}/{len(marks)}] {a['label']}", curses.A_BOLD | colors.get(1, 0))
                 put(1, 0, f"{doc['path']}  L{a['start_line']}-{a['end_line']}")
-            if doc.get('_origin'):
-                put(3, 0, f"by {doc['_origin']}", curses.A_DIM)
             put(2, 0, f"Unread {marks.count('unread')} | Reviewed {marks.count('reviewed')} | Flagged {marks.count('flagged')}  (marks last until close)")
             wide = w >= 100
             # The source is the main canvas. The citation index is available on
@@ -849,7 +869,7 @@ def _view_code_terminal(doc, index):
                            if wide and mode == 'source' and not show_list else 0)
             panel_x = w - panel_width - 1
             content_width = (panel_x - x - 8) if panel_width else w - x - 1
-            source_inset = 1 if multi_file else 0
+            source_inset = 1 if carded else 0
             # Three rows are reserved for the focused search panel.
             visible = max(1, h - 11)
             if not show_list or sidebar:
@@ -890,7 +910,8 @@ def _view_code_terminal(doc, index):
                                              'yml': 'YAML', 'yaml': 'YAML', 'html': 'HTML',
                                              'css': 'CSS', 'txt': 'TXT'}.get(ext, (ext.upper()[:4] or 'TXT'))
                                 relative = os.path.relpath(meta['path'], breadcrumb)
-                                left_head = f" [{extension}]  {file_index + 1}/{len(files)} │ {meta['name']}   {relative}"
+                                counter = f"{file_index + 1}/{len(files)} │ " if multi_file else ''
+                                left_head = f" [{extension}]  {counter}{meta['name']}   {relative}"
                                 right_head = f"{meta['line_count']} lines "
                                 room = max(0, content_width - 2)
                                 if len(left_head) + len(right_head) < room:
@@ -907,9 +928,11 @@ def _view_code_terminal(doc, index):
                                     break
                         else:
                             file_lineno, meta = n + 1, None
-                        if (n + 1) in starts and y > 8 and not at_file_start and not multi_file:
+                        if (n + 1) in starts and y > 8 and not at_file_start and not carded:
                             # Blank spacer row so each evidence region reads as a
-                            # separated block, like stacked cards.
+                            # separated block, like stacked cards. Carded views
+                            # keep continuous walls and delimit regions with the
+                            # gutter bracket instead, so no spacer is inserted.
                             y += 1
                             if y >= bottom:
                                 break
@@ -920,7 +943,7 @@ def _view_code_terminal(doc, index):
                         prefix = f"{marker:>2} {file_lineno:>5} | "
                         full_text = doc['lines'][n].expandtabs(4)
                         code_x = x + source_inset
-                        code_width = content_width - (2 if multi_file else 0)
+                        code_width = content_width - (2 if carded else 0)
                         row_width = max(1, code_width - PREFIX_LEN)
                         if wrap_lines:  # long lines continue on the next rows
                             pieces = [(s, s + row_width) for s in range(0, len(full_text), row_width)] or [(0, 0)]
@@ -937,7 +960,7 @@ def _view_code_terminal(doc, index):
                             if piece and y >= bottom:
                                 break
                             row_map[y] = (n, p_start)
-                            if multi_file:
+                            if carded:
                                 put(y, x, '│', colors.get((file_index % 6) + 1, 0) | curses.A_DIM, 1)
                                 put(y, x + content_width - 1, '│',
                                     colors.get((file_index % 6) + 1, 0) | curses.A_DIM, 1)
@@ -984,7 +1007,7 @@ def _view_code_terminal(doc, index):
                                         curses.A_REVERSE, max(1, code_width - len(prefix) - (at - p_start)))
                             y += 1
                         n += 1
-                        if multi_file and file_lineno == meta['line_count'] and y < bottom:
+                        if carded and file_lineno == meta['line_count'] and y < bottom:
                             put(y, x, '╰' + '─' * max(0, content_width - 2) + '╯',
                                 colors.get((file_index % 6) + 1, 0) | curses.A_DIM, content_width)
                             y += 1
@@ -1334,8 +1357,6 @@ def main(argv=None):
         else:
             if not args.url: raise ValueError('No citation supplied.')
             doc, index = load_snapshot(args.url)
-            from evidence_index import describe, lookup
-            doc['_origin'] = describe(lookup(parse_url(args.url)[0]))
             if args.plain: print(plain_excerpt(doc, index))
             elif not sys.stdin.isatty() or not sys.stdout.isatty():
                 raise ValueError('Interactive evidence needs a terminal; use --plain for text output.')

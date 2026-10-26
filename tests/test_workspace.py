@@ -13,6 +13,7 @@ from unittest.mock import MagicMock, patch
 
 SCRIPTS = Path(__file__).resolve().parents[1]/'skills/pageguide/scripts'
 sys.path.insert(0,str(SCRIPTS))
+import pageguide as pg
 import workspace_model as model
 import workspace_evidence as ui
 import herdr_integration as integration
@@ -555,6 +556,23 @@ class WorkspaceTests(unittest.TestCase):
             self.run_screen([ord('y'),ord('q')],state)
         copied.assert_called_once()
         self.assertTrue(copied.call_args.args[0].startswith('[2] Do the work'))
+
+    def test_legacy_single_and_stacked_code_documents_use_workspace_shape(self):
+        notes = self.root/'notes.json'
+        notes.write_text(json.dumps([dict(start_line=1, label='Worker', note='Entry point.', quote='def run():')]))
+        single = pg.make_document(str(self.root/'pkg/worker.py'), str(notes))
+        converted = model.code_document_workspace(single)
+        self.assertEqual(converted['kind'], 'workspace')
+        self.assertEqual([f['path'] for f in converted['files']], ['worker.py'])
+        self.assertEqual(converted['annotations'][0]['file_index'], 0)
+        self.assertEqual(converted['files'][0]['annotations'][0]['quote'], 'def run():')
+
+        stacked = pg.combine_sources([(str(self.root/'pkg/worker.py'), str(notes)),
+                                                   (str(self.root/'context.txt'), None)])
+        converted = model.code_document_workspace(stacked)
+        self.assertEqual([f['path'] for f in converted['files']], ['pkg/worker.py', 'context.txt'])
+        self.assertEqual(converted['files'][0]['annotations'][0]['start_line'], 1)
+        self.assertEqual(converted['annotations'][0]['file'], 'pkg/worker.py')
 
     def test_cli_creates_linked_workspace_and_plain_excerpt(self):
         result = subprocess.run([sys.executable,str(SCRIPTS/'pageguide.py'),'workspace',str(self.manifest),'--json'],capture_output=True,text=True)
