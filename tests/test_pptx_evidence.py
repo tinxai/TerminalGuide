@@ -66,6 +66,25 @@ class PptxEvidenceTests(unittest.TestCase):
                                    slides=True, dpi=72, pptx=deck)
         return integration.load_snapshot(result['citations'][0]['url'], verify_crop=False)
 
+    def test_each_citation_gets_its_own_marked_copy(self):
+        urls = []
+        for number, (page, quote) in enumerate([(1, 'Explain it. Then show the evidence.'), (2, 'CAPTURE')]):
+            result = evidence.cite_pdf(str(PDF), page, quote, 'Note.', self.root / f'c{number}',
+                                       slides=True, dpi=72, pptx=DECK)
+            urls.append(result['citations'][0]['url'])
+        from pptx import Presentation
+        opened = []
+        with patch.object(sys, 'platform', 'darwin'), \
+             patch.object(pptx_evidence, 'open_powerpoint', lambda path, slide: opened.append((path, slide))):
+            for url in urls:
+                doc, index = integration.load_snapshot(url, verify_crop=False)
+                pptx_evidence.PowerPointBridge().open(doc, index)
+        self.assertNotEqual(opened[0][0], opened[1][0])
+        for (path, slide) in opened:
+            prs = Presentation(path)
+            names = [s.name for s in prs.slides[slide - 1].shapes]
+            self.assertIn('PageGuide evidence 1', names)
+
     def test_pptx_needs_slides_mode(self):
         with self.assertRaises(ValueError):
             evidence.cite_pdf(str(PDF), 2, 'CAPTURE', 'x', self.root / 'c', slides=False, pptx=DECK)
