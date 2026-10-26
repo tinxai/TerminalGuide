@@ -289,8 +289,9 @@ words circled in red:
 mkdir -p ~/.config/pageguide && echo powerpoint > ~/.config/pageguide/open-pdf-in
 ```
 
-PageGuide never edits your deck. It saves a marked copy under `~/.local/state/pageguide/pptx`
-and opens that. Other citations still open as before. Or do it by hand:
+PageGuide never edits your deck. It saves a marked copy under
+`~/.local/state/pageguide/evidence/pptx`, opens that, and deletes it when you close it in
+PowerPoint (copies older than 7 days are also cleaned up). Other citations still open as before. Or do it by hand:
 `pg pdf pptx CITATION_URL -o marked.pptx --open`. The deck needs the same slide count as the
 PDF (hidden slides are not exported), and it must not change after you cite it.
 
