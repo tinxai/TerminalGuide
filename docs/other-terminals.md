@@ -41,39 +41,19 @@ and use a terminal that supports the Kitty graphics protocol.
 ## WezTerm
 
 By default WezTerm opens a clicked link in your browser, which shows "site can't be
-reached" for evidence links. Add this to `~/.wezterm.lua`, before `return config`, so a
-click opens the pane in a new tab instead (`q` closes it):
+reached" for evidence links. PageGuide ships the handler as a file, `wezterm/pageguide.lua`, in the installed skill
+(`~/.claude/skills/pg/` or `~/.agents/skills/pg/`). Copy its contents into `~/.wezterm.lua`,
+above `return config` (on macOS: `pbcopy < ~/.claude/skills/pg/wezterm/pageguide.lua`), so a
+click opens the pane in a new tab instead (`q` closes it).
 
-```lua
-wezterm.on('open-uri', function(window, pane, uri)
-  if not uri:find('^https://pageguide%.invalid/evidence/') then
-    return
-  end
-  -- One click can raise this event more than once; open a single tab.
-  local last = wezterm.GLOBAL.pageguide_last or {}
-  local now = os.time()
-  if last.uri == uri and now - last.time < 3 then
-    return false
-  end
-  wezterm.GLOBAL.pageguide_last = { uri = uri, time = now }
-  window:perform_action(
-    act.SpawnCommandInNewTab {
-      args = { '/bin/zsh', '-lc', 'exec "$HOME/.local/bin/pg" open "$1"', 'pg', uri },
-    },
-    pane
-  )
-  return false
-end)
-```
-
-This assumes `local act = wezterm.action` is defined, as in WezTerm's examples, and that
-`pg` is at `~/.local/bin/pg` (create it with `pageguide.py setup --launcher`). The login
+The file is self-contained and assumes `pg` is at `~/.local/bin/pg` (create it with
+`pageguide.py setup --launcher`). The login
 shell gives it your usual `PATH`, because a WezTerm started from the Dock has a short one.
 Other links still open in the browser. WezTerm reloads the file by itself.
 
 **Hold Shift when you click.** Agents like Claude Code capture the mouse, so a plain click
 goes to the agent, which opens the link in your browser itself and WezTerm never sees it.
-Shift-click makes WezTerm handle the link, which runs the handler above.
+Shift-click makes WezTerm handle the link, which runs the handler.
 
 Inside tmux with `mouse on`, tmux captures the mouse the same way. Shift-click works there
 too, or copy the link and run `pg open`.

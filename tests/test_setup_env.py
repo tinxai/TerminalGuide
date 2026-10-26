@@ -64,3 +64,12 @@ class SetupEnvTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class WezTermHandlerTests(unittest.TestCase):
+    def test_the_shipped_handler_matches_what_the_launcher_and_links_use(self):
+        text = (Path(__file__).resolve().parents[1] / 'skills/pageguide/wezterm/pageguide.lua').read_text()
+        self.assertIn("wezterm.on('open-uri'", text)
+        self.assertIn('pageguide%.invalid/evidence/', text)
+        self.assertIn('$HOME/.local/bin/pg', text)
+        self.assertIn("require 'wezterm'", text)  # self-contained: does not rely on the user's config
