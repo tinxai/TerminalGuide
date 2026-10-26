@@ -57,8 +57,9 @@ Cross-region handoffs carry endpoint text such as `[4→5]`. In the truecolor
 viewer, groups also form a numbered, connected stage strip. Components have
 separate identity colors and relationship text occupies a lane between adjacent
 cards. Cross-stage edges leave their actual source cards, travel through reserved
-side corridors and enter their actual targets; an explicit handoff ledger also
-preserves every label as a compact summary. The legend explains colors, kinds
+side corridors and enter their actual targets. Cards use stable stage-local
+addresses (`01a`, `01b`, …), so handoff routes and the ledger identify exact
+endpoints such as `[03d→04a]`; the ledger also preserves every label as a compact summary. The legend explains colors, kinds
 and route notation. Clicking a stage isolates its
 components; clicking a component zooms to its source evidence and direct
 relationships without changing graph identity. Component headers use larger multi-cell badges such

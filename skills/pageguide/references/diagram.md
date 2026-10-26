@@ -130,7 +130,9 @@ its icon preserves semantic kind. Adjacent connectors reserve a label lane so th
 relationship verb appears between the parts. Every cross-stage edge is also
 routed from its actual source card to its target card through a reserved side
 corridor; the handoff ledger remains a textual summary rather than a substitute
-for the connection. The legend explains component/stage colors, kinds, handoffs,
+for the connection. Every card receives a stable stage-local address (`01a`,
+`01b`, …), and route labels use exact endpoint pairs such as `[03d→04a]` instead
+of naming only the two stages. The legend explains component/stage colors, kinds, handoffs,
 returns and self-links. Click a stage to isolate it; click a component to zoom
 again into its evidence and direct connections. The Source Evidence heading and
 **↗** affordance open its exact cited source. Arrow keys, Page Up/Down and the

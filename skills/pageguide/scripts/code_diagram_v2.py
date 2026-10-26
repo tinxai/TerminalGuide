@@ -110,6 +110,15 @@ def short(text, width):
     return text if len(text) <= width else text[:max(0, width - 1)] + '…'
 
 
+def part_letter(index):
+    """Return stable a..z, aa.. labels for a component within its stage."""
+    value, result = index + 1, ''
+    while value:
+        value, remainder = divmod(value - 1, 26)
+        result = chr(ord('a') + remainder) + result
+    return result
+
+
 # --- braille connector layer ------------------------------------------------
 def _pixel(bits, colors, px, py, color):
     if px < 0 or py < 0:
@@ -169,7 +178,7 @@ def draw_card(grid, node):
     for col in range(x, x + w):
         put(grid, col, y, ' ', bg=accent)
     run(grid, inner, y, f"{pal['icon']}  {pal['name']}", fg=INK, bg=accent, bold=True)
-    badge = f"[{node['index'] + 1}]"
+    badge = f"[{node['address']}]"
     run(grid, x + w - 2 - len(badge), y, badge, fg=INK, bg=accent, bold=True)
     if node['group_color']:
         put(grid, x + w - 2, y, '●', fg=INK, bg=accent)
@@ -229,6 +238,15 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
             stages.append(group)
 
     indices = {step['id']: i for i, step in enumerate(doc['flow'])}
+    # A component address combines its stage and position inside that stage:
+    # 03a, 03b, … . Handoffs use these addresses so their endpoints are exact.
+    part_addresses = {}
+    stage_offsets = {}
+    for index, step in enumerate(doc['flow']):
+        group = step.get('group') or 'Ungrouped'
+        offset = stage_offsets.get(group, 0)
+        part_addresses[index] = f"{stages.index(group) + 1:02d}{part_letter(offset)}"
+        stage_offsets[group] = offset + 1
     outgoing = [[] for _ in doc['flow']]
     for edge in doc['edges']:
         source, target = indices[edge['from']], indices[edge['to']]
@@ -301,6 +319,7 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
         group = step.get('group') or 'Ungrouped'
         nodes.append(dict(
             index=index, local_index=local_index, id=step['id'],
+            address=part_addresses[index],
             kind=step.get('kind', 'process'), label=step['label'],
             file=rel, start=note['start_line'], end=note['end_line'],
             note=note['note'], quote=note['quote'],
@@ -332,7 +351,7 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
                 continue
             dst = node_by_index.get(target)
             if dst is None or edge_class(node, dst) == 'chip':
-                chips.append(('↩' if target < node['index'] else '→') + str(target + 1))
+                chips.append(('↩' if target < node['index'] else '→') + part_addresses[target])
         node['chips'] = chips
 
     row_count = layout_row_count
@@ -469,7 +488,8 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
                               (target_x, route_y), (target_x, target_y)]
                     left = min(source_x, target_x) // 2
                     right = max(source_x, target_x) // 2
-                    full_relation = short(f"[{source_stage:02d}→{target_stage:02d}] {label} ▶", 44)
+                    full_relation = short(
+                        f"[{node['address']}→{dst['address']}] {label} ▶", 44)
                     label_room = right - left - 2
                     if label_room >= len(full_relation):
                         relation = full_relation
@@ -489,7 +509,8 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
                     points = [(source_x, source_y), (source_x, source_lane),
                               (channel_px, source_lane), (channel_px, target_lane),
                               (target_x, target_lane), (target_x, target_y)]
-                    relation = short(f"[{source_stage:02d}→{target_stage:02d}] {label} ▶", 44)
+                    relation = short(
+                        f"[{node['address']}→{dst['address']}] {label} ▶", 44)
                     label_x = MARGIN + 2
                 stage_paths.append(([(x // 2, y // 4) for x, y in points], color))
                 arrows.append(arrow)
@@ -578,12 +599,7 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
     ledger_title = 'DIRECT CONNECTIONS' if focus_node is not None else 'STAGE HANDOFFS'
     run(grid, MARGIN, handoff_top, ledger_title, fg=MUTED, dim=True)
     for row, (source, target, label) in enumerate(ledger, 1):
-        if focus_node is not None:
-            route = f"{source + 1:02d}→{target + 1:02d}"
-        else:
-            source_stage = stages.index(doc['flow'][source].get('group') or 'Ungrouped') + 1
-            target_stage = stages.index(doc['flow'][target].get('group') or 'Ungrouped') + 1
-            route = f"{source_stage:02d}→{target_stage:02d}"
+        route = f"{part_addresses[source]}→{part_addresses[target]}"
         text = f"[{route}] {doc['flow'][source]['label']} · {label} · {doc['flow'][target]['label']}"
         run(grid, MARGIN, handoff_top + row, short(text, usable),
             fg=group_color[doc['flow'][source].get('group') or 'Ungrouped'], dim=True)
@@ -649,11 +665,11 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
         run(grid, lx + 2, legend_y + 2, f"{key}  ", fg=MUTED, dim=True)
         lx += 2 + len(key) + 2
     run(grid, MARGIN, legend_y + 3,
-        '── label ▶ relationship   [03→04] stage handoff   ↩ return   ↻ self',
+        '── label ▶ relationship   [03d→04a] exact handoff   ↩ return   ↻ self',
         fg=MUTED, dim=True)
 
     out = serialize_html(grid) if fmt == 'html' else serialize(grid)
-    node_hits = [dict(index=node['index'], id=node['id'], group=node['group'],
+    node_hits = [dict(index=node['index'], id=node['id'], address=node['address'], group=node['group'],
                       x=node['x'], y=node['y'], width=CARD_W, height=CARD_H)
                  for node in nodes]
     return out, dict(nodes=nodes, node_hits=node_hits, stage_hits=stage_hits,

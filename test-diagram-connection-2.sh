@@ -54,7 +54,7 @@ assert wide.count("\x1b]8;;file://") >= len(doc["flow"]), "each component should
 text = plain(wide)
 assert "STAGE 01 / INGESTION AND STORAGE" in text and "STAGE 03 / ONLINE RAG" in text
 assert "STAGES · click to zoom" in text and "STAGE HANDOFFS" in text
-assert "[01→02] feeds quality gate ▶" in text, "handoff must connect actual stage cards"
+assert "[01d→02a] feeds quality gate ▶" in text, "handoff must identify exact stage parts"
 cross_stage = sum(
     1 for edge in doc["edges"]
     if next(step for step in doc["flow"] if step["id"] == edge["from"])["group"]
