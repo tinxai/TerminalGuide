@@ -11,6 +11,7 @@ It brings the idea of the [PageGuide paper](https://pageguide.github.io/) to the
 
 | Ask about | What you get |
 |---|---|
+| **A slide deck** | The cited words circled in red on the slide, in your own PowerPoint deck. See [slide decks](#open-slide-evidence-in-powerpoint-macos). |
 | **A PDF or paper** | The exact passage highlighted on its page, in a color per claim. Open it in Skim. |
 | **A website** | Screenshots with arrows pointing to the evidence, from a real browser run. |
 | **A codebase, log or CSV file** | Numbered callouts on the exact lines or rows, and a clickable diagram across files. |
@@ -272,6 +273,27 @@ Delete the file to go back. You can also export one yourself:
 `pg pdf skim CITATION_URL -o NEW_FOLDER --open`. macOS may ask you to allow Automation
 the first time.
 
+### Open slide evidence in PowerPoint (macOS)
+
+Export the deck to PDF (one page per slide), then cite it and name the deck it came from:
+
+```sh
+pg pdf cite deck.pdf --slides --pptx deck.pptx --page 3 --quote 'exact words' \
+  --note 'why it matters' -o NEW_FOLDER
+```
+
+To make a click on that citation open the deck in PowerPoint, on that slide, with the cited
+words circled in red:
+
+```sh
+mkdir -p ~/.config/pageguide && echo powerpoint > ~/.config/pageguide/open-pdf-in
+```
+
+PageGuide never edits your deck. It saves a marked copy under `~/.local/state/pageguide/pptx`
+and opens that. Other citations still open as before. Or do it by hand:
+`pg pdf pptx CITATION_URL -o marked.pptx --open`. The deck needs the same slide count as the
+PDF (hidden slides are not exported), and it must not change after you cite it.
+
 ## Requirements
 
 | Needed for | Requirement |
@@ -282,6 +304,7 @@ the first time.
 | Shift-click in WezTerm | WezTerm with the handler above |
 | Cmd-click in iTerm2 | macOS, iTerm2 (or Terminal.app) and the helper app |
 | Evidence images in the pane | A terminal with Kitty graphics, such as Ghostty or Kitty |
+| Circling slide evidence in PowerPoint | macOS, PowerPoint and python-pptx (installed by `setup`) |
 | PDF highlighting | PyMuPDF 1.24+ and Pillow 10+ (step 2) |
 | Website tasks | Playwright and Chromium (step 2) |
 | Open PDFs in Skim | macOS and the Skim app |
