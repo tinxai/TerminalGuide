@@ -208,6 +208,9 @@ def main(argv=None):
     if argv and argv[0] == "visual":
         from visual_retrieval import main as visual_main
         return visual_main(argv[1:])
+    if argv and argv[0] == "video":
+        from video_evidence import main as video_main
+        return video_main(argv[1:])
     if argv and argv[0] == "pdf":
         from setup_env import reexec_in_venv
         reexec_in_venv("pdf")
@@ -218,6 +221,7 @@ def main(argv=None):
     sub = parser.add_subparsers(dest="action", required=True)
     sub.add_parser("web", help="Browse websites with Playwright: find, guide, session")
     sub.add_parser("visual",help="Retrieve images with PixelRAG or image search, inspect and cite pixels")
+    sub.add_parser("video",help="Answer a question about a YouTube or local video and cite timestamps")
     sub.add_parser("pdf",help="Highlight a checked passage in a PDF and create evidence")
     workspace = sub.add_parser("workspace", help="Save a multi-file code walkthrough with file tabs, a tree and a linked flow")
     workspace.add_argument("manifest", help="JSON manifest of explicit files, annotations and flow links")

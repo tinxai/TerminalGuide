@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-src https://www.youtube.com https://www.youtube-nocookie.com; media-src 'self' blob: data: file: http: https:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>PageGuide — video evidence</title>
+<style>
+:root{color-scheme:dark;--bg:#11151c;--panel:#1b222e;--text:#edf1f7;--muted:#aab5c5;--border:#364154;--accent:#ffb86b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,sans-serif}
+header{padding:20px 28px;border-bottom:1px solid var(--border)}
+.brand{font-size:13px;letter-spacing:.13em;font-weight:750;color:var(--accent)}
+h1{font-size:22px;margin:6px 0}.muted{color:var(--muted)}
+.q{margin:6px 0 2px;font-size:15px}.a{margin:2px 0 0;color:var(--text)}
+main{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(300px,1fr);gap:20px;padding:22px 28px;align-items:start}
+.player-wrap{position:sticky;top:18px;min-width:0}
+.frame{position:relative;width:100%;aspect-ratio:16/9;background:#000;border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.frame iframe,.frame video{position:absolute;inset:0;width:100%;height:100%;border:0}
+.now{margin-top:10px;font:12px ui-monospace,monospace;color:var(--muted)}
+aside{display:grid;gap:16px;max-height:84vh;overflow:auto;padding:3px}
+.section-title{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:2px 0}
+.card{width:100%;text-align:left;padding:14px;border:1px solid var(--c,var(--border));border-left:4px solid var(--c,var(--border));border-radius:10px;background:var(--panel);cursor:pointer}
+.card:hover{border-color:var(--c)}.card.selected{box-shadow:0 0 0 2px var(--c)}
+.card .top{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;font:750 12px ui-monospace,monospace;color:#11151c;background:var(--c,var(--accent));border:0;border-radius:999px;padding:4px 10px;cursor:pointer}
+.chip:hover{filter:brightness(1.1)}.badge{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;color:#11151c;background:var(--c);font:750 12px system-ui}
+.card strong{font-size:15px}.card .note{font-size:13px;color:var(--text);margin:4px 0 0}
+.card .quote{font-size:13px;color:var(--muted);border-left:2px solid var(--c);padding-left:8px;margin-top:8px;font-style:italic}
+.transcript{background:var(--panel);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.transcript h2{font-size:13px;margin:0;padding:12px 14px;border-bottom:1px solid var(--border);color:var(--muted);font-weight:650}
+.cue{display:flex;gap:10px;padding:7px 14px;cursor:pointer;border-left:3px solid transparent}
+.cue:hover{background:#ffffff0a}.cue time{flex:0 0 52px;color:var(--muted);font:12px/1.5 ui-monospace,monospace}
+.cue .txt{min-width:0}
+.cue.ev{border-left-color:var(--c);background:color-mix(in srgb,var(--c) 12%,transparent)}
+.cue.flash{animation:flash 1.2s ease-out}
+@keyframes flash{0%{background:color-mix(in srgb,var(--c,#ffb86b) 55%,transparent)}100%{background:color-mix(in srgb,var(--c,#ffb86b) 12%,transparent)}}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+@media(max-width:820px){main{grid-template-columns:1fr}.player-wrap{position:static}}
+</style></head>
+<body>
+<header>
+  <div class="brand">PAGEGUIDE · VIDEO EVIDENCE</div>
+  <h1 id="title">Video evidence</h1>
+  <p class="q"><span class="muted">Question:</span> <span id="question"></span></p>
+  <p class="a"><span class="muted">Answer:</span> <span id="answer"></span></p>
+</header>
+<main>
+  <div class="player-wrap">
+    <div class="frame" id="frame"></div>
+    <div class="now" id="now">Click a timestamp to seek.</div>
+  </div>
+  <aside>
+    <div>
+      <div class="section-title">Evidence</div>
+      <div id="cards"></div>
+    </div>
+    <div class="transcript">
+      <h2>Transcript <span id="tsource" class="muted"></span></h2>
+      <div id="cues"></div>
+    </div>
+  </aside>
+</main>
+<script>
+const DATA = JSON.parse("__PAGEGUIDE_VIDEO_DATA__".replace(/\\u003c/g,"<").replace(/\\u003e/g,">").replace(/\\u0026/g,"&"));
+const colors = DATA.colors || ["#ffb86b"];
+const video = DATA.video, cites = DATA.citations || [], cues = DATA.transcript || [];
+const fmt = s => {s=Math.round(s);const h=(s/3600)|0,m=((s%3600)/60)|0,x=s%60;return (h?h+":"+String(m).padStart(2,"0"):m)+":"+String(x).padStart(2,"0");};
+
+// ---- player ----
+let ytFrame = null, localVideo = null;
+function buildPlayer(){
+  const host = document.getElementById("frame");
+  if(video.kind === "youtube"){
+    ytFrame = document.createElement("iframe");
+    ytFrame.allow = "accelerometer; autoplay; encrypted-media; picture-in-picture";
+    ytFrame.allowFullscreen = true;
+    ytFrame.src = embed(0, false);
+    host.appendChild(ytFrame);
+  } else {
+    localVideo = document.createElement("video");
+    localVideo.controls = true;
+    localVideo.src = video.path;
+    host.appendChild(localVideo);
+  }
+}
+function embed(sec, autoplay){
+  return "https://www.youtube.com/embed/" + encodeURIComponent(video.id)
+    + "?start=" + Math.round(sec) + "&rel=0" + (autoplay ? "&autoplay=1" : "");
+}
+function seek(sec){
+  if(video.kind === "youtube"){ ytFrame.src = embed(sec, true); }
+  else { localVideo.currentTime = sec; localVideo.play().catch(()=>{}); }
+  document.getElementById("now").textContent = "Seeked to " + fmt(sec)
+    + (video.kind === "youtube" ? "  ·  youtube.com/watch?v=" + video.id + "&t=" + Math.round(sec) + "s" : "");
+}
+
+// ---- highlight a citation's cue window ----
+function highlight(cite){
+  document.querySelectorAll(".cue.flash").forEach(e=>e.classList.remove("flash"));
+  cues.forEach((cue,i)=>{
+    const row = document.getElementById("cue-"+i);
+    if(cue.start >= cite.cue_start - 0.01 && cue.start <= cite.cue_end + 0.01){
+      row.style.setProperty("--c", colors[(cite.number-1)%colors.length]);
+      row.classList.add("flash");
+      row.scrollIntoView({block:"center", behavior:"smooth"});
+    }
+  });
+  document.querySelectorAll(".card").forEach(c=>c.classList.toggle("selected", c.dataset.n==cite.number));
+}
+
+// ---- render ----
+function render(){
+  document.getElementById("title").textContent = video.title || (video.kind==="youtube" ? "YouTube "+video.id : (video.path||"Local video"));
+  document.getElementById("question").textContent = DATA.question || "—";
+  document.getElementById("answer").textContent = DATA.answer || "—";
+  buildPlayer();
+
+  const cards = document.getElementById("cards");
+  cites.forEach(c=>{
+    const color = colors[(c.number-1)%colors.length];
+    const card = document.createElement("div");
+    card.className = "card"; card.dataset.n = c.number; card.style.setProperty("--c", color);
+    card.innerHTML =
+      '<div class="top"><span class="badge">'+c.number+'</span>'
+      + '<button class="chip" type="button">▶ '+fmt(c.start)+'</button>'
+      + '<strong>'+esc(c.label)+'</strong></div>'
+      + '<div class="note">'+esc(c.note)+'</div>'
+      + (c.quote ? '<div class="quote">“'+esc(c.quote)+'”</div>' : '');
+    card.querySelector(".chip").onclick = e=>{e.stopPropagation(); seek(c.start); highlight(c);};
+    card.onclick = ()=>{ seek(c.start); highlight(c); };
+    cards.appendChild(card);
+  });
+
+  const cueHost = document.getElementById("cues");
+  cues.forEach((cue,i)=>{
+    const row = document.createElement("div");
+    row.className = "cue"; row.id = "cue-"+i;
+    const owner = cites.find(c=> cue.start >= c.cue_start-0.01 && cue.start <= c.cue_end+0.01);
+    if(owner){ row.classList.add("ev"); row.style.setProperty("--c", colors[(owner.number-1)%colors.length]); }
+    row.innerHTML = '<time>'+fmt(cue.start)+'</time><div class="txt">'+esc(cue.text)+'</div>';
+    row.onclick = ()=>{ seek(cue.start); if(owner) highlight(owner); };
+    cueHost.appendChild(row);
+  });
+
+  // deep-link via #t=SEC
+  const m = location.hash.match(/t=(\d+(?:\.\d+)?)/);
+  if(m) seek(parseFloat(m[1]));
+}
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+render();
+</script>
+</body></html>

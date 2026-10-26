@@ -44,6 +44,21 @@ agent-authored observations and actual source content. The hosted PixelRAG index
 contains Wikipedia screenshots; importing web-search images does not imply
 PixelRAG ranked them. Keep website actions in the browser workflow above.
 
+## Videos (YouTube or local)
+
+For a question about a video, read [references/video.md](references/video.md) and
+use `pageguide.py video`. Get a timestamped transcript with `video transcript
+yt:<id|url>` (or `local:<path>`), **read it yourself** to decide the answer and the
+exact supporting cue — `video candidates <spec>` only shortlists moments to check
+and asserts no answer — then write a manifest and run `video cite <manifest.json>`.
+Cite verifies that each quote occurs inside its stated time window, prints a
+`youtube.com/watch?v=<id>&t=<sec>s` deep link, and renders a viewer where clicking
+a timestamp seeks the embedded YouTube player (or a local `<video>`) to that second
+and highlights the cited line. Transcription is pluggable (yt-dlp / whisper /
+sidecar captions, with offline fixtures); say so when a transcript is a fixture or a
+name comes from phonetic auto-captions. See also
+[docs/video-feature.md](../../docs/video-feature.md).
+
 ## Papers and PDFs
 
 For a paper/PDF explanation, read [references/pdfs.md](references/pdfs.md).

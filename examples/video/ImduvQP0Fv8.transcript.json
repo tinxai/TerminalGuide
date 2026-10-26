@@ -1,0 +1,15 @@
+{
+  "note": "SYNTHETIC fixture for proof-of-concept. Not the real captions of the video. Used only to drive the pipeline offline when yt-dlp/network is unavailable.",
+  "video": { "kind": "youtube", "id": "ImduvQP0Fv8", "title": "Match highlights (fixture)" },
+  "transcript": [
+    { "start": 4.0,  "end": 8.5,  "text": "Good evening and welcome to tonight's highlights as the two sides line up." },
+    { "start": 9.0,  "end": 14.0, "text": "An early corner swung in, headed clear, and we settle into the contest." },
+    { "start": 28.0, "end": 33.0, "text": "A probing pass in midfield, but the defence stands firm for now." },
+    { "start": 55.0, "end": 60.0, "text": "A half chance from distance, dragged just wide of the far post." },
+    { "start": 71.0, "end": 73.0, "text": "Rivera drives at the back line and slides it through." },
+    { "start": 73.0, "end": 77.0, "text": "Mendez strikes first time and it's in the back of the net! GOAL!" },
+    { "start": 77.0, "end": 82.0, "text": "Mendez opens the scoring to make it one-nil with a cool finish." },
+    { "start": 120.0, "end": 125.0, "text": "A quick reply almost arrives but the keeper is equal to it." },
+    { "start": 180.0, "end": 185.0, "text": "And late on the second goal arrives to settle it two-nil." }
+  ]
+}
