@@ -31,9 +31,9 @@ annotation ID in that file. Each step has an `id` and `label`, and may include a
 plain-text `group` used by the compact dashboard sidebar; each edge has `from`,
 `to`, and `label`. No source is fetched or executed to validate a flow.
 
-For an architecture/diagram request, add `"view": "diagram"` to open the saved
-workspace on its interactive diagram instead of source. This is optional;
-existing manifests and citations still open on code. Nodes reuse the `flow`
+For an architecture/diagram request, add `"view": "diagram"` to enable the
+staged truecolor viewer from the normal evidence workspace with **G**. This is
+optional; existing manifests retain the classic diagram. Nodes reuse the `flow`
 array and may set `kind` to `process` (default), `service`, `database`, `tool`,
 `input` or `output`. A database node is a source-linked component, not a live
 database browser. Link it to the actual implementation, such as `db.py`'s
@@ -53,8 +53,13 @@ The compact overview shows numbered relationship badges; **+** expands them into
 individually clickable labels. Every multi-column row reserves a relationship
 lane above component cards, allowing complete labels and explicit `▶` direction
 markers even when the manifest has no groups.
-Cross-region handoffs carry endpoint text such as `[4→5]`. Component headers use
-larger multi-cell badges such
+Cross-region handoffs carry endpoint text such as `[4→5]`. In the truecolor
+viewer, groups also form a numbered, connected stage strip. Components have
+separate identity colors and relationship text occupies a lane between adjacent
+cards; an explicit handoff ledger preserves every cross-stage edge label. Its
+legend explains colors, kinds and route notation. Clicking a stage isolates its
+components; clicking a component zooms to its source evidence and direct
+relationships without changing graph identity. Component headers use larger multi-cell badges such
 as `⟦ ⛁ ⟧`; this is more predictable in terminal layouts than a double-width
 emoji such as `🗃`. The bordered sidebar uses circled step numbers and matching
 citation colors for direct pipeline navigation. Labels may be shortened
@@ -114,7 +119,9 @@ automatically. In the pane:
   viewer, while retaining syntax colors. Their colors match the numbered cards
   across files. Overlays require a 256-color terminal; basic terminals retain
   colored brackets and readable source.
-- **G** opens the authored diagram as a full-canvas dashboard. Directional arrows
+- For a workspace authored with `view: "diagram"`, **G** opens the staged
+  truecolor diagram as a full-canvas dashboard; **G** there returns to source.
+  Directional arrows
   select the nearest node in that visual direction; Enter or clicking its card
   opens the exact file, highlighted range and annotation. Large graphs start in
   a compact overview with a grouped pipeline sidebar. **+** expands component
@@ -124,7 +131,11 @@ automatically. In the pane:
   authored connectors. **G** returns to the diagram. Node colors
   match source citation colors. **L** switches between cards and the text
   outline. Wheel/Page Up/Page Down scroll a large diagram; resizing changes the
-  responsive column count without changing source anchors.
+  responsive column count without changing source anchors. The truecolor viewer
+  uses click-to-zoom semantic levels (map → stage → component); Escape backs up,
+  **0** restores the map, Enter opens focused source, and **C** hands off to this
+  normal workspace. **Ctrl+Enter** is an alternate diagram opener when the
+  terminal supports modified Enter reporting.
 - **V** reads the complete annotation and quote; **E** returns to cited source.
 - Arrows/Page Up/Page Down scroll; **/** searches the current file; **F3** goes
   to the next matching line. **R/F** review/flag, **Y** copies, **?** shows help,

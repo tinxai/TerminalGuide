@@ -25,6 +25,7 @@ PYTHONPATH="skills/pageguide/scripts${PYTHONPATH:+:$PYTHONPATH}" \
 import re
 import sys
 from code_diagram_v2 import render
+from diagram_viewer_v2 import hit_target, parent_focus
 from workspace_model import build_workspace
 
 doc = build_workspace(sys.argv[1])
@@ -49,10 +50,14 @@ assert "\x1b[0;48;2;" in wide, "expected 24-bit background fills (cards/shadows)
 assert "\x1b[0;38;2;" in wide, "expected 24-bit foreground colour"
 # Tier 1 — every component is an OSC 8 source link
 assert wide.count("\x1b]8;;file://") >= len(doc["flow"]), "each component should link to source"
-# Tier 1 — kind legend + group headers
+# Tier 1 — kind legend + explicit stage headers/navigation
 text = plain(wide)
-assert "INGESTION AND STORAGE" in text and "ONLINE RAG" in text, "group headers"
-assert "kinds:" in text and "database" in text, "kind legend"
+assert "STAGE 01 / INGESTION AND STORAGE" in text and "STAGE 03 / ONLINE RAG" in text
+assert "STAGES · click to zoom" in text and "STAGE HANDOFFS" in text
+assert "[01→02]" in text and "feeds quality gate" in text
+assert "LEGEND" in text and "database" in text, "component legend"
+assert "label ▶ relationship" in text, "relationship legend"
+assert "writes raw records ▶" in text, "relationship text should sit between components"
 
 # Tier 2 — braille-subpixel connectors
 assert any(0x2800 <= ord(c) <= 0x28ff for c in wide), "expected braille connectors"
@@ -61,9 +66,24 @@ assert "▸" in text and "◂" in text, "expected both forward and reversed arro
 # Tier 2 — back/cross edges folded into in-card reference chips (not long rails)
 assert "⋯" in text and "↩" in text, "expected reference chips for back/cross edges"
 assert "↻" in text, "expected self-loop badge (telemetry retains its own events)"
-# Tier 2 — half-block inline evidence image + hover panel
-assert "▀" in text, "expected half-block evidence image"
-assert "HOVER PREVIEW" in text, "expected hover-preview panel"
+# Tier 2 — real immutable source evidence + click-driven semantic zoom
+assert "SOURCE EVIDENCE" in text, "expected source-evidence panel"
+assert "serving.py  L18-21" in text, "expected selected component source range"
+assert '"answer": " | ".join(context)' in text, "expected actual cited source"
+assert "browser screenshot" not in text, "synthetic placeholder must not appear"
+stage = wmeta["stage_hits"][2]
+assert hit_target(wmeta, stage["x"], stage["y"]) == ("stage", "Online RAG")
+focused, fmeta = render(doc, width=151, root_dir=doc["root"], focus="Online RAG")
+assert len(fmeta["nodes"]) == 4 and fmeta["focus_group"] == "Online RAG"
+node = fmeta["node_hits"][1]
+assert hit_target(fmeta, node["x"], node["y"]) == ("node", node["id"])
+detail, dmeta = render(doc, width=151, root_dir=doc["root"], focus=node["id"])
+assert len(dmeta["nodes"]) == 1 and dmeta["focus_node"] == node["index"]
+source = dmeta["source_hits"][0]
+assert hit_target(dmeta, source["x"], source["y"]) == ("source", node["index"])
+assert "SOURCE EVIDENCE" in plain(detail)
+assert doc["flow"][node["index"]]["file"] in plain(detail)
+assert parent_focus(doc, dmeta) == "Online RAG"
 
 print(f"    Files:       {len(doc['files'])}")
 print(f"    Components:  {len(doc['flow'])}  (each links to source via OSC 8)")
@@ -103,5 +123,5 @@ PY
 
 echo
 echo "Tier 1 + Tier 2 proof of concept completed successfully."
-echo "Cards carry source links · braille connectors snake the pipeline · back/cross edges are chips."
+echo "Stages connect through labeled handoffs · click stage/card to zoom · Enter opens source."
 echo "Compare with the shipping renderer: ./test-diagram-connection.sh"

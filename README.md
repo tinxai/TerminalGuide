@@ -373,8 +373,8 @@ A **code workspace** opens a repository explanation in one evidence pane:
 - File tabs switch between the selected files and retain each file's scroll and
   search position.
 - A directory tree on the left highlights annotated files and dims context files.
-- **G Diagram** shows a responsive, multi-column component map with source-linked
-  cards and connector arrows. Click a node (for example, a database) to open its
+- **G Diagram** promotes the normal source workspace into the staged truecolor
+  component map with source-linked cards and connector arrows. Click a node (for example, a database) to open its
   file, exact highlighted lines and annotation. Click an outgoing link to open
   its target. Directional arrows move between the nearest visible components;
   **Enter** opens the selected component. **G** returns to the diagram and **L**
@@ -391,7 +391,16 @@ A **code workspace** opens a repository explanation in one evidence pane:
   Component symbols use larger multi-cell badges such
   as `⟦ ⛁ ⟧`, and the right sidebar presents colored circled step numbers inside
   a bordered pipeline panel. Wheel/Page Up/Page Down scroll
-  larger diagrams. Node colors match their source citations.
+  larger diagrams. Node colors match their source citations. In the truecolor
+  viewer, groups become numbered stages in a connected strip and cross-stage
+  handoffs retain their full labels. Every component has a distinct color and
+  icon; relationship text sits in a dedicated lane between adjacent components,
+  and the legend explains colors, kinds, handoffs, returns and self-links. Click
+  a stage to isolate it, then click a component for an evidence-level semantic
+  zoom; Escape backs up one level, **0** restores the system map, **G** returns
+  to the normal source workspace, and Enter opens the focused source.
+  **Ctrl+Enter** is an alternate opener when the terminal reports modified Enter
+  keys.
 - **Tab / Shift+Tab** follows source annotations across files. Numbered source
   brackets and rounded, color-coded annotation cards use the same citation
   numbers. Arrows connect cards to source; each card has a clickable **COPY**
@@ -430,8 +439,9 @@ Or create its prepared evidence snapshot directly:
 pg workspace examples/architecture/workspace.json --json
 ```
 
-Ctrl-click a returned citation to start in diagram view. Click **SQLite task
-store** to inspect `db.py`; press **G** to return. This uses the same **$pg**
+Ctrl-click a returned citation to open the normal evidence workspace, then press
+**G** for the staged diagram. Click **SQLite task store** to inspect `db.py`;
+press **G** to return. This uses the same **$pg**
 skill (the terminal command is **pg**), with no new plugin or slash command.
 
 For a larger proof of concept, run:
@@ -442,8 +452,9 @@ For a larger proof of concept, run:
 
 The script validates responsive narrow and wide layouts, a 4×4 compact dashboard,
 subsystem regions and pipeline sidebar, 16 source-linked components, 21
-connections, return and cycle links, click targets and spatial keyboard navigation. It then saves an immutable
-workspace and prints one
+connections, return and cycle links, stage and component semantic zoom, click
+targets and spatial keyboard navigation. It then saves an immutable workspace
+and prints one
 Ctrl-clickable citation. The example under `examples/diagram-connection/` covers
 document ingestion, ETL, storage, filtering, dataset generation, training, model
 registration, retrieval, generation, UI output and observability. It performs no

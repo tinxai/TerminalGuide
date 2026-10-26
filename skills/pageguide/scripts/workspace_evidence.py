@@ -12,6 +12,9 @@ from code_style import init_code_palette
 from code_diagram import diagram, hit_node, move_node
 
 
+CTRL_ENTER = 0x110001
+
+
 @dataclass
 class FileView:
     annotation: int = 0
@@ -46,8 +49,8 @@ class WorkspaceState:
         self.status = ''
         self.marks = ['unread'] * len(doc['annotations'])
         self.copied = None
+        self.open_v2 = False
         self.select_global(index)
-        if doc.get('view')=='diagram': self.mode = 'flow'
 
     @property
     def file(self):
@@ -229,10 +232,13 @@ class WorkspaceInput:
                     self.pasting = True
                     self.drain()
                     return 'ignore',None
-                if sequence.endswith(('M','m')): break
+                if sequence.endswith(('M','m','u','~')): break
         finally:
             self.screen.timeout(-1)
         if not sequence: return 'key',27
+        # Kitty CSI-u and xterm modifyOtherKeys encodings for Ctrl+Enter.
+        if sequence in ('[13;5u', '[27;5;13~'):
+            return 'key',CTRL_ENTER
         match = re.fullmatch(r'\[<(\d+);(\d+);(\d+)([Mm])',sequence)
         if not match: return 'ignore',None
         button,x,y = (int(match.group(i)) for i in (1,2,3))
@@ -248,7 +254,8 @@ HELP = [
     'Highlighted files have source annotations. Context files are dimmed.',
     'Tab / Shift+Tab (N/P) follows annotations across all files.',
     'Rounded cards point to cited lines; click a card to select it or COPY for its explanation and source.',
-    'G toggles the responsive component diagram. Directional arrows select the nearest card; Enter or a click opens its exact code.',
+    'G opens the staged diagram when authored; otherwise it toggles the classic component diagram.',
+    'Directional arrows select the nearest card; Enter or a click opens its exact code.',
     'Click a node card to open its source, or an outgoing link to open its target. G returns to the diagram.',
     '+ expands diagram cards; - fits a compact overview. F traces one component; A toggles every authored connector.',
     'L switches diagram / text outline. Wheel and Page Up/Down scroll large diagrams.',
@@ -261,17 +268,23 @@ HELP = [
 
 
 def view_workspace(doc,index):
-    # A component diagram opens in the truecolor Tier 1 + Tier 2 viewer (material
-    # cards, braille connectors, clickable OSC 8 source links). Any failure or a
-    # non-colour terminal falls back to the classic curses workspace below.
-    if doc.get('view') == 'diagram':
-        try:
-            from diagram_viewer_v2 import view_diagram
-            if view_diagram(doc,index):
-                return
-        except Exception:
-            pass
-    run_terminal(lambda screen: run_workspace(screen,doc,WorkspaceState(doc,index)))
+    # Start in the normal source workspace. G (or Ctrl+Enter) promotes an
+    # authored diagram to the richer staged viewer; unsupported terminals fall
+    # back to the classic in-pane diagram instead of losing the workflow.
+    state = WorkspaceState(doc,index)
+    run_terminal(lambda screen: run_workspace(screen,doc,state))
+    if not state.open_v2:
+        return
+    selected = state.global_index()
+    try:
+        from diagram_viewer_v2 import view_diagram
+        if view_diagram(doc,index if selected is None else selected,force=True):
+            return
+    except Exception:
+        pass
+    state.open_v2 = False
+    state.mode = 'flow'
+    run_terminal(lambda screen: run_workspace(screen,doc,state))
 
 
 def run_workspace(screen,doc,state):
@@ -501,9 +514,9 @@ def run_workspace(screen,doc,state):
                                                        copied=state.copied==number-1)
                             card_hits.append(dict(hit,index=number-1))
             put(h-2,0,state.status or ('Flow arrows are authored explanations; source quotes are checked.' if state.mode=='flow' else 'Click tabs / tree / flow steps to navigate the same saved workspace.'),attr=curses.A_DIM)
-            footer = ('Q close | arrows navigate | Enter source | +/- zoom | F trace | A all | L outline'
+            footer = ('Q close | Ctrl+Enter visual | arrows navigate | Enter source | +/- zoom | F trace'
                       if state.mode=='flow' else
-                      'Q close | G diagram | T tree | V note | [/] files | Tab evidence | / search')
+                      'Q close | G staged diagram | Ctrl+Enter alternate | T tree | V note | [/] files')
             put(h-1,0,footer,attr=curses.A_REVERSE)
             screen.refresh()
             kind,value = reader.read()
@@ -545,10 +558,18 @@ def run_workspace(screen,doc,state):
             elif kind=='key':
                 key = value
                 if key in (ord('q'),ord('Q'),27): return
+                if key == CTRL_ENTER:
+                    if doc['flow']:
+                        state.open_v2 = True
+                        return
+                    state.status = 'No authored diagram is available for this workspace.'
                 if key in (9,ord('n')): state.next_annotation(1)
                 elif key in (getattr(curses,'KEY_BTAB',-999),ord('p')): state.next_annotation(-1)
                 elif key in (ord('['),ord(']')): state.select_file(state.active+(1 if key==ord(']') else -1))
                 elif key in (ord('g'),ord('G')):
+                    if doc.get('view') == 'diagram' and state.mode != 'flow':
+                        state.open_v2 = True
+                        return
                     state.mode = 'code' if state.mode=='flow' else 'flow';state.focus = 'code';state.tree_overlay = False
                     state.flow_manual = False
                 elif key in (ord('l'),ord('L')) and state.mode=='flow':

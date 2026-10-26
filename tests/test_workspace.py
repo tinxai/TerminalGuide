@@ -16,6 +16,8 @@ import workspace_model as model
 import workspace_evidence as ui
 import herdr_integration as integration
 from code_diagram import diagram, hit_node, move_node
+from code_diagram_v2 import render as render_v2
+from diagram_viewer_v2 import hit_target as hit_v2_target, parent_focus as parent_v2_focus
 
 
 class WorkspaceTests(unittest.TestCase):
@@ -195,7 +197,9 @@ class WorkspaceTests(unittest.TestCase):
         doc,links=self.saved()
         loaded,index=integration.load_snapshot(links[1]['url'])
         state=ui.WorkspaceState(loaded,index)
-        self.assertEqual((state.mode,state.flow_index),('flow',1))
+        self.assertEqual((state.mode,state.flow_index),('code',1))
+        state,_ = self.run_screen([ord('g')],state)
+        self.assertTrue(state.open_v2)
         self.assertEqual(loaded['flow'][1]['kind'],'database')
         self.assertEqual(loaded['flow'][1]['group'],'Storage layer')
         self.assertEqual(model.resolve_step(loaded,state.flow_index),(1,0))
@@ -253,6 +257,36 @@ class WorkspaceTests(unittest.TestCase):
         self.assertTrue(dashboard['sidebar'])
         self.assertIn('PIPELINE STEPS',rendered)
         self.assertIn('① Start request',rendered)
+
+    def test_v2_diagram_stage_and_component_semantic_zoom(self):
+        doc = self.document()
+        doc['flow'][0]['group'] = 'Intake'
+        doc['flow'][1]['group'] = 'Execution'
+        overview, meta = render_v2(doc, width=100, root_dir=doc['root'])
+        self.assertIn('STAGES · click to zoom', overview)
+        self.assertIn('STAGE HANDOFFS', overview)
+        stage = meta['stage_hits'][1]
+        self.assertEqual(hit_v2_target(meta, stage['x'], stage['y']),
+                         ('stage', 'Execution'))
+
+        _, focused = render_v2(doc, width=100, root_dir=doc['root'], focus='Execution')
+        self.assertEqual((focused['focus_group'], len(focused['nodes'])), ('Execution', 1))
+        node = focused['node_hits'][0]
+        self.assertEqual(hit_v2_target(focused, node['x'], node['y']),
+                         ('node', 'worker'))
+
+        detail, detailed = render_v2(doc, width=100, root_dir=doc['root'], focus='worker')
+        self.assertIn('SOURCE EVIDENCE', detail)
+        self.assertIn('return "done"', detail)
+        self.assertNotIn('browser screenshot', detail)
+        self.assertIn('DIRECT CONNECTIONS', detail)
+        self.assertIn('calls', detail)
+        self.assertEqual(detailed['focus_node'], 1)
+        source = detailed['source_hits'][0]
+        self.assertEqual(hit_v2_target(detailed, source['x'], source['y']),
+                         ('source', 1))
+        self.assertEqual(parent_v2_focus(doc, detailed), 'Execution')
+        self.assertIsNone(parent_v2_focus(doc, focused))
 
     def test_diagram_selection_note_opens_selected_nodes_annotation(self):
         import curses
@@ -422,6 +456,10 @@ class WorkspaceTests(unittest.TestCase):
             else:self.assertIsNotNone(boxes['tree'])
         state.tree_overlay=True
         self.assertIsNone(ui.layout(24,60,state)['content'])
+
+    def test_ctrl_enter_requests_truecolor_diagram(self):
+        state, _ = self.run_screen(list(map(ord, '\x1b[13;5u')))
+        self.assertTrue(state.open_v2)
 
     def test_fragmented_paste_does_not_switch_files_or_quit(self):
         state,_ = self.run_screen(list(map(ord,'\x1b[200~x'))+[-1]+list(map(ord,'q]\x1b[201~rq')))

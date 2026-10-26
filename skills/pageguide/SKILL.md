@@ -67,7 +67,9 @@ reference. Set `view: "diagram"`, link every meaningful node to a verified sourc
 annotation, give every evidenced edge a concise relationship label, and use
 contiguous `group` values for subsystem rectangles. Optional node `kind` values
 select terminal badges; the viewer supplies the responsive layout, 4×4 dashboard,
-full relationship lanes, cross-region arrows, pipeline sidebar and interactions.
+numbered stages, distinct component colors, labeled between-card and cross-stage
+handoffs, a visual legend, click-to-zoom semantic focus, cross-region arrows,
+pipeline sidebar and interactions.
 Do not write drawing coordinates or invent edges. Validate the manifest with
 `pageguide.py workspace MANIFEST.json --json` before returning its citation.
 

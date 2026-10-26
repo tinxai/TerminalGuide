@@ -123,17 +123,35 @@ order.
 
 ## Interaction supplied automatically
 
+The normal evidence workspace remains the entry point. Press **G** to open the
+truecolor viewer, where `group` values become numbered stages connected in an
+always-visible stage strip and bounded stage lanes. Every component gets a distinct identity color while
+its icon preserves semantic kind. Adjacent connectors reserve a label lane so the
+relationship verb appears between the parts; a handoff ledger retains every
+cross-stage label. The legend explains component/stage colors, kinds, handoffs,
+returns and self-links. Click a stage to isolate it; click a component to zoom
+again into its evidence and direct connections. The Source Evidence heading and
+**↗** affordance open its exact cited source. Arrow keys, Page Up/Down and the
+mouse wheel scroll the canvas. Escape moves back one level, **0** restores the
+system map, and **G** returns to the normal workspace. Enter on a focused
+component also opens its source. **Ctrl+Enter** is an alternate
+opener when the terminal reports modified Enter keys. This
+is semantic zoom: it preserves authored graph and source IDs rather than scaling
+terminal text.
+
+The classic workspace remains available with **C** and provides:
+
 - Arrow keys: select the nearest component spatially.
 - Enter or card click: open exact source lines.
 - Click a relationship row: open its target component.
-- `G`: return to the diagram.
+- `G`: open the staged diagram from the normal workspace; return to the normal workspace from the staged map.
 - `+` / `-`: expanded cards / compact dashboard.
 - `F`: trace selected component relationships.
 - `A`: show or hide all authored connectors.
 - `L`: switch to the text outline.
 - Wheel or Page Up/Page Down: scroll a large canvas.
 - Pipeline sidebar entries are numbered, colored and clickable.
-- `Q` or Escape: close.
+- `Q`: close (Escape backs out of truecolor focus before closing).
 
 ## Quality checklist
 

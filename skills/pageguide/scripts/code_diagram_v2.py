@@ -18,9 +18,8 @@ Tier 1 — visual leap, low risk:
 Tier 2 — the differentiator:
   * Braille-subpixel curved connectors (2x4 dots per cell) replacing hand-packed
     ASCII bus routing — smooth cubic curves at 4x the resolution.
-  * Half-block inline evidence image (2 vertical pixels per cell via ▀ + fg/bg),
-    portable everywhere, no Sixel/Kitty needed — shown inside a sample
-    "hover preview" panel to illustrate the tooltip design.
+  * A source-evidence panel showing the selected component's real immutable
+    source lines, annotation and exact file range inside the diagram.
 
 Everything adapts to the terminal's own background (no global fill is set), so a
 light terminal still reads correctly; a production build would gate the fancy
@@ -37,13 +36,14 @@ CARD_H = 6
 GAP = 9           # horizontal room between cards for connectors
 VGAP = 6          # vertical room between rows for connectors + group header
 MARGIN = 2
-TOP = 3
 
 # --- palette ----------------------------------------------------------------
 BASE = (17, 17, 20)      # the dark we tint toward (never painted as a global bg)
 INK = (15, 15, 18)       # dark text placed on a bright accent header
 SHADOW = (38, 38, 44)    # drop-shadow cell colour
-MUTED = (120, 122, 134)  # dim chrome / secondary text
+MUTED = (156, 160, 176)  # chrome / secondary text on dark surfaces
+CARD_TEXT = (248, 249, 252)
+CARD_MUTED = (202, 207, 220)
 
 KIND = {
     'input':    dict(icon='▶', name='INPUT',    accent=(45, 212, 191)),
@@ -56,6 +56,14 @@ KIND = {
 
 GROUP_HUES = [(45, 212, 191), (96, 165, 250), (192, 132, 252), (244, 114, 182),
               (245, 158, 11), (129, 140, 248)]
+# Component identity colors intentionally differ card-by-card. Shape/icon still
+# carries the semantic kind, while the stage dot carries subsystem membership.
+COMPONENT_HUES = [
+    (45, 212, 191), (56, 189, 248), (96, 165, 250), (129, 140, 248),
+    (167, 139, 250), (192, 132, 252), (232, 121, 249), (244, 114, 182),
+    (251, 113, 133), (251, 146, 60), (245, 158, 11), (234, 179, 8),
+    (163, 190, 56), (74, 222, 128), (52, 211, 153), (34, 211, 238),
+]
 
 # Braille dot bit per (dx, dy) inside a 2-wide x 4-tall cell.
 BRAILLE = {(0, 0): 0x01, (0, 1): 0x02, (0, 2): 0x04, (0, 3): 0x40,
@@ -131,54 +139,15 @@ def _curve(bits, colors, p0, p1, color, orient='h'):
         _pixel(bits, colors, round(bx), round(by), color)
 
 
-# --- mock evidence screenshot (Tier 2 half-block demo) ----------------------
-def _mock_screenshot(w, h):
-    """A tiny synthetic 'browser' image so the half-block path has pixels to show.
-
-    Real builds feed this an actual claude-in-chrome PNG; here it is generated so
-    the proof of concept is self-contained.
-    """
-    page = [[(248, 249, 252) for _ in range(w)] for _ in range(h)]
-
-    def rect(x0, y0, x1, y1, color):
-        for y in range(max(0, y0), min(h, y1)):
-            for x in range(max(0, x0), min(w, x1)):
-                page[y][x] = color
-
-    def disc(cx, cy, r, color):
-        for y in range(max(0, cy - r), min(h, cy + r + 1)):
-            for x in range(max(0, cx - r), min(w, cx + r + 1)):
-                if (x - cx) ** 2 + (y - cy) ** 2 <= r * r:
-                    page[y][x] = color
-
-    rect(0, 0, w, 3, (37, 99, 235))             # browser chrome
-    rect(2, 1, 5, 2, (191, 219, 254))           # traffic lights
-    rect(7, 1, w - 2, 2, (219, 234, 254))       # address bar
-    rect(4, 6, w - 4, 7, (209, 213, 219))       # heading rule
-    disc(int(w * 0.30), int(h * 0.55), 5, (249, 115, 22))  # the "orange"
-    rect(int(w * 0.52), int(h * 0.42), w - 5, int(h * 0.52), (209, 213, 219))
-    rect(int(w * 0.52), int(h * 0.58), w - 12, int(h * 0.66), (209, 213, 219))
-    rect(int(w * 0.52), int(h * 0.74), w - 8, int(h * 0.86), (34, 197, 94))  # CTA
-    return page
-
-
-def draw_image(grid, x, y, pixels):
-    """Half-block renderer: top pixel -> fg, bottom pixel -> bg, char '▀'."""
-    h = len(pixels)
-    for row in range(0, h, 2):
-        top = pixels[row]
-        bottom = pixels[row + 1] if row + 1 < h else [None] * len(top)
-        for col, _ in enumerate(top):
-            put(grid, x + col, y + row // 2, '▀', fg=top[col], bg=bottom[col])
-
-
 # --- card -------------------------------------------------------------------
 def draw_card(grid, node):
     x, y, w, h = node['x'], node['y'], CARD_W, CARD_H
     pal = KIND[node['kind']]
-    accent = pal['accent']
-    fill = blend(accent, BASE, 0.14)
-    title = blend(accent, (245, 245, 250), 0.55)
+    accent = node['color']
+    # Keep component identity in the accent bar while using a dark tinted body;
+    # this preserves readable text across every saturated component color.
+    fill = blend(BASE, accent, 0.16)
+    title = CARD_TEXT
     inner = x + 2
     body_w = w - 4
 
@@ -211,8 +180,8 @@ def draw_card(grid, node):
 
     # file · Lx-Ly  as an OSC 8 hyperlink, with a ↗ affordance
     loc = short(f"{node['file']} · L{node['start']}-{node['end']}", body_w - 2)
-    run(grid, inner, y + 3, loc, fg=blend(accent, (255, 255, 255), 0.35),
-        bg=fill, dim=True, link=node['link'])
+    run(grid, inner, y + 3, loc, fg=blend(accent, (255, 255, 255), 0.68),
+        bg=fill, link=node['link'])
     put(grid, inner + body_w - 1, y + 3, '↗', fg=accent, bg=fill, link=node['link'])
 
     # edge summary / self-loop badge, with compact chips for back/cross edges
@@ -220,7 +189,7 @@ def draw_card(grid, node):
     chips = node.get('chips') or []
     chip_str = ('  ⋯' + ' '.join(chips)) if chips else ''
     summary = short(lead + node['summary'], max(4, body_w - len(chip_str)))
-    run(grid, inner, y + 4, summary, fg=MUTED, bg=fill, dim=True)
+    run(grid, inner, y + 4, summary, fg=CARD_MUTED, bg=fill)
     if chip_str:
         run(grid, inner + body_w - len(chip_str), y + 4, chip_str,
             fg=blend(accent, (255, 255, 255), 0.3), bg=fill, dim=True)
@@ -231,7 +200,13 @@ def draw_card(grid, node):
 
 
 # --- main render ------------------------------------------------------------
-def render(doc, width=None, root_dir=None, fmt='ansi'):
+def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
+    """Render the overview or a semantic zoom of one stage/component.
+
+    ``focus`` accepts a group name or flow-node id. The viewer uses the returned
+    hit regions to turn ordinary clicks into a staged overview → stage → node
+    zoom without inventing a second diagram model.
+    """
     if width is None:
         try:
             width = os.get_terminal_size().columns
@@ -239,107 +214,193 @@ def render(doc, width=None, root_dir=None, fmt='ansi'):
             width = 150
     width = max(CARD_W + MARGIN * 2, min(width, 220))
     root_dir = root_dir or doc.get('root', '.')
-
-    count = len(doc['flow'])
     usable = width - MARGIN * 2
-    columns = max(1, min(count, (usable + GAP) // (CARD_W + GAP)))
 
-    # group -> stable colour by first appearance
+    # Groups are reader-facing stages. Preserve first appearance so the stage
+    # strip and the authored flow always agree.
+    stages = []
     group_color = {}
     for step in doc['flow']:
-        g = step.get('group')
-        if g and g not in group_color:
-            group_color[g] = GROUP_HUES[len(group_color) % len(GROUP_HUES)]
+        group = step.get('group') or 'Ungrouped'
+        if group not in group_color:
+            group_color[group] = GROUP_HUES[len(group_color) % len(GROUP_HUES)]
+            stages.append(group)
 
     indices = {step['id']: i for i, step in enumerate(doc['flow'])}
     outgoing = [[] for _ in doc['flow']]
     for edge in doc['edges']:
-        outgoing[indices[edge['from']]].append((indices[edge['to']], edge['label']))
+        source, target = indices[edge['from']], indices[edge['to']]
+        outgoing[source].append((target, edge['label']))
+
+    focus_group = focus if focus in group_color else None
+    focus_node = indices.get(focus) if focus in indices else None
+    if focus_node is not None:
+        visible_indices = [focus_node]
+        focus_group = doc['flow'][focus_node].get('group') or 'Ungrouped'
+    elif focus_group is not None:
+        visible_indices = [i for i, step in enumerate(doc['flow'])
+                           if (step.get('group') or 'Ungrouped') == focus_group]
+    else:
+        visible_indices = list(range(len(doc['flow'])))
+    visible = set(visible_indices)
+    count = len(visible_indices)
+    columns = max(1, min(count, (usable + GAP) // (CARD_W + GAP)))
+
+    # Lay out a clickable stage strip above the graph. Narrow panes wrap chips;
+    # this changes TOP rather than clipping the diagram.
+    stage_hits = []
+    nav_x, nav_y = MARGIN, 4
+    for stage_index, group in enumerate(stages):
+        label = short(f"{stage_index + 1:02d} {group}", 23)
+        chip_w = len(label) + 2
+        if nav_x + chip_w > width - MARGIN:
+            nav_x, nav_y = MARGIN, nav_y + 2
+        stage_hits.append(dict(group=group, index=stage_index, label=label,
+                               x=nav_x, y=nav_y, width=chip_w, height=1))
+        nav_x += chip_w + 3
+    diagram_top = nav_y + 3
+    row_stride = CARD_H + VGAP + 2  # stage title + relationship-label lane
 
     nodes = []
-    for index, step in enumerate(doc['flow']):
+    for local_index, index in enumerate(visible_indices):
+        step = doc['flow'][index]
         fi, ai = resolve_step(doc, index)
         note = doc['files'][fi]['annotations'][ai]
-        # Serpentine layout: reverse odd rows so the pipeline snakes and each
-        # row-wrap is a short vertical hop on the row's outer edge.
-        row, pos = divmod(index, columns)
+        # Serpentine layout keeps consecutive handoffs short while retaining the
+        # authored global indices used by source citations and relationship chips.
+        row, pos = divmod(local_index, columns)
         col = pos if row % 2 == 0 else (columns - 1 - pos)
         rel = step['file']
         abspath = os.path.join(os.path.abspath(root_dir), rel)
-        self_loop = any(t == index for t, _ in outgoing[index])
-        forward = [(t, l) for t, l in outgoing[index] if t != index]
+        self_loop = any(target == index for target, _ in outgoing[index])
+        forward = [(target, label) for target, label in outgoing[index] if target != index]
         summary = (forward[0][1] if forward else
                    (outgoing[index][0][1] if outgoing[index] else 'endpoint'))
+        group = step.get('group') or 'Ungrouped'
         nodes.append(dict(
-            index=index, kind=step.get('kind', 'process'), label=step['label'],
+            index=index, local_index=local_index, id=step['id'],
+            kind=step.get('kind', 'process'), label=step['label'],
             file=rel, start=note['start_line'], end=note['end_line'],
+            note=note['note'], quote=note['quote'],
+            source_lines=doc['files'][fi].get('lines', [])[note['start_line'] - 1:note['end_line']],
             link=f"file://{abspath}:{note['start_line']}",
             summary=summary, self_loop=self_loop,
-            group=step.get('group', ''), group_color=group_color.get(step.get('group'), None),
+            group=group, group_color=group_color[group],
+            color=COMPONENT_HUES[index % len(COMPONENT_HUES)],
             x=MARGIN + col * (CARD_W + GAP),
-            y=TOP + row * (CARD_H + VGAP) + 1,
+            y=diagram_top + row * row_stride + 3,
             row=row, col=col))
+    node_by_index = {node['index']: node for node in nodes}
 
     def edge_class(src, dst):
-        if (dst['index'] == src['index'] + 1 and dst['row'] == src['row']
+        if (dst['local_index'] == src['local_index'] + 1 and dst['row'] == src['row']
                 and abs(dst['col'] - src['col']) == 1):
             return 'adj'
-        if (dst['index'] == src['index'] + 1 and dst['row'] == src['row'] + 1
+        if (dst['local_index'] == src['local_index'] + 1 and dst['row'] == src['row'] + 1
                 and dst['col'] == src['col']):
             return 'wrap'
         return 'chip'
 
-    # Clean braille is reserved for the linear spine + row wraps. Back and cross
-    # edges become compact in-card reference chips instead of long drawn rails —
-    # the same "nearby draws, distant references" rule the ASCII renderer uses.
+    # Clean braille is reserved for the visible linear spine + row wraps. Back,
+    # cross-stage and off-focus edges remain explicit numbered references.
     for node in nodes:
         chips = []
         for target, _ in outgoing[node['index']]:
             if target == node['index']:
                 continue
-            if edge_class(node, nodes[target]) == 'chip':
+            dst = node_by_index.get(target)
+            if dst is None or edge_class(node, dst) == 'chip':
                 chips.append(('↩' if target < node['index'] else '→') + str(target + 1))
         node['chips'] = chips
 
     row_count = (count + columns - 1) // columns
-    diagram_bottom = TOP + row_count * (CARD_H + VGAP) + 1
+    diagram_bottom = diagram_top + row_count * row_stride + 1
 
-    # --- hover-preview panel (Tier 2 tooltip + half-block evidence) ----------
-    img = _mock_screenshot(36, 18)
-    panel_top = diagram_bottom + 2
-    panel_w = min(usable, 36 + 4 + 40)
+    # A compact relationship ledger keeps labels readable when long rails would
+    # turn a terminal canvas into spaghetti. Overview/stage views list handoffs;
+    # component focus lists every direct incoming and outgoing relationship.
+    ledger = []
+    for edge in doc['edges']:
+        source, target = indices[edge['from']], indices[edge['to']]
+        source_group = doc['flow'][source].get('group') or 'Ungrouped'
+        target_group = doc['flow'][target].get('group') or 'Ungrouped'
+        if focus_node is not None:
+            include = source == focus_node or target == focus_node
+        else:
+            include = source_group != target_group and (
+                focus_group is None or source in visible or target in visible)
+        if include:
+            ledger.append((source, target, edge['label']))
+    handoff_top = diagram_bottom + 1
+    handoff_h = max(2, len(ledger) + 1)
+
+    # --- semantic focus / real source-evidence panel ------------------------
+    panel_top = handoff_top + handoff_h + 1
+    panel_w = usable
     panel_h = 12
-    total_h = panel_top + panel_h + 3
+    total_h = panel_top + panel_h + 7
 
     grid = new_grid(width, total_h)
 
-    # title block
+    # title block + interactive stage map
     run(grid, MARGIN, 0, short(doc['title'], usable), fg=(245, 245, 250), bold=True)
-    run(grid, MARGIN, 1,
-        short(f"Tier 1 + 2 proof of concept · {count} components · {len(doc['edges'])} connections", usable),
-        fg=MUTED, dim=True)
+    scope = (f"NODE FOCUS · {doc['flow'][focus_node]['label']}" if focus_node is not None else
+             f"STAGE FOCUS · {focus_group}" if focus_group else
+             f"SYSTEM MAP · {len(doc['flow'])} components · {len(doc['edges'])} connections")
+    run(grid, MARGIN, 1, short(scope, usable), fg=MUTED, dim=True)
+    run(grid, MARGIN, 3, 'STAGES · click to zoom', fg=MUTED, dim=True)
+    for hit in stage_hits:
+        color = group_color[hit['group']]
+        active = hit['group'] == focus_group
+        run(grid, hit['x'], hit['y'], ' ' + hit['label'] + ' ',
+            fg=INK if active else blend(color, (255, 255, 255), 0.65),
+            bg=color if active else blend(BASE, color, 0.18), bold=active)
+        if hit['index'] < len(stage_hits) - 1:
+            next_hit = stage_hits[hit['index'] + 1]
+            if next_hit['y'] == hit['y']:
+                run(grid, hit['x'] + hit['width'], hit['y'], ' → ', fg=MUTED, dim=True)
+            else:
+                put(grid, min(width - MARGIN - 1, hit['x'] + hit['width']),
+                    hit['y'] + 1, '↓', fg=MUTED, dim=True)
 
-    # group header per row (one subsystem per row in this manifest)
-    for r in range(row_count):
-        first = nodes[r * columns]
-        g = first['group']
-        if not g:
-            continue
-        gy = TOP + r * (CARD_H + VGAP)
-        color = first['group_color'] or MUTED
-        put(grid, MARGIN, gy, '▎', fg=color)
-        run(grid, MARGIN + 2, gy, short(g.upper(), usable - 2), fg=blend(color, (255, 255, 255), 0.3), dim=True)
+    # Stage lanes mirror the large bounded regions in the visual reference. Rows
+    # belonging to the same contiguous stage share one frame rather than looking
+    # like unrelated cards floating on the canvas.
+    row_groups = [nodes[r * columns]['group'] for r in range(row_count)]
+    lane_start = 0
+    while lane_start < row_count:
+        group = row_groups[lane_start]
+        lane_end = lane_start
+        while lane_end + 1 < row_count and row_groups[lane_end + 1] == group:
+            lane_end += 1
+        top_y = diagram_top + lane_start * row_stride
+        bottom_y = diagram_top + lane_end * row_stride + CARD_H + 4
+        left, right = max(0, MARGIN - 1), width - MARGIN - 1
+        color = group_color[group]
+        frame = blend(color, BASE, 0.45)
+        run(grid, left + 1, top_y, '─' * max(0, right - left - 1), fg=frame)
+        run(grid, left + 1, bottom_y, '─' * max(0, right - left - 1), fg=frame)
+        put(grid, left, top_y, '╭', fg=frame); put(grid, right, top_y, '╮', fg=frame)
+        put(grid, left, bottom_y, '╰', fg=frame); put(grid, right, bottom_y, '╯', fg=frame)
+        for lane_y in range(top_y + 1, bottom_y):
+            put(grid, left, lane_y, '│', fg=frame)
+            put(grid, right, lane_y, '│', fg=frame)
+        stage_number = stages.index(group) + 1
+        heading = short(f" STAGE {stage_number:02d} / {group.upper()} ", usable - 4)
+        run(grid, MARGIN + 1, top_y, heading,
+            fg=blend(color, (255, 255, 255), 0.62), bg=BASE, bold=True)
+        lane_start = lane_end + 1
 
     # braille connectors (drawn first, merged into empty cells only)
     bits, colors = {}, {}
-    arrows = []
+    arrows, edge_labels = [], []
     for node in nodes:
-        for target, _ in outgoing[node['index']]:
-            if target == node['index']:
+        for target, label in outgoing[node['index']]:
+            if target == node['index'] or target not in visible:
                 continue
-            dst = nodes[target]
+            dst = node_by_index[target]
             cls = edge_class(node, dst)
-            accent = KIND[node['kind']]['accent']
+            accent = node['color']
             color = blend(accent, BASE, 0.3)
             if cls == 'adj':
                 rightward = dst['col'] > node['col']
@@ -352,6 +413,10 @@ def render(doc, width=None, root_dir=None, fmt='ansi'):
                     sx, tx = node['x'] * 2, (dst['x'] + CARD_W) * 2
                     arrows.append((dst['x'] + CARD_W, dst['y'] + CARD_H // 2, '◂', accent))
                 _curve(bits, colors, (sx, sy), (tx, ty), color, 'h')
+                relation = short((label + ' ▶') if rightward else ('◀ ' + label), CARD_W + 2)
+                midpoint = (node['x'] + CARD_W // 2 + dst['x'] + CARD_W // 2) // 2
+                edge_labels.append((midpoint - len(relation) // 2, node['y'] - 1,
+                                    relation, accent))
             elif cls == 'wrap':
                 sx = (node['x'] + CARD_W // 2) * 2
                 sy = (node['y'] + CARD_H) * 4
@@ -364,6 +429,15 @@ def render(doc, width=None, root_dir=None, fmt='ansi'):
         if 0 <= cy < total_h and 0 <= cx < width and grid[cy][cx]['ch'] == ' ' and grid[cy][cx]['bg'] is None:
             put(grid, cx, cy, chr(0x2800 + b), fg=colors[(cx, cy)])
 
+    # Relationship text gets its own lane between each adjacent pair. Paint a
+    # quiet backing strip so braille never reduces the label's legibility.
+    for label_x, label_y, label, color in edge_labels:
+        label_x = max(MARGIN, min(width - MARGIN - len(label), label_x))
+        for offset in range(len(label)):
+            put(grid, label_x + offset, label_y, ' ', bg=BASE)
+        run(grid, label_x, label_y, label, fg=blend(color, (255, 255, 255), 0.35),
+            bg=BASE, bold=True)
+
     # cards on top
     for node in nodes:
         draw_card(grid, node)
@@ -373,44 +447,91 @@ def render(doc, width=None, root_dir=None, fmt='ansi'):
         if 0 <= ay < total_h and 0 <= ax < width and grid[ay][ax]['bg'] in (None, SHADOW):
             put(grid, ax, ay, glyph, fg=color, bg=None)
 
-    # --- hover preview panel -------------------------------------------------
-    sample = nodes[13] if len(nodes) > 13 else nodes[-1]   # "Summary generator"
+    # The ledger exposes labels that cannot fit on compact long rails.
+    ledger_title = 'DIRECT CONNECTIONS' if focus_node is not None else 'STAGE HANDOFFS'
+    run(grid, MARGIN, handoff_top, ledger_title, fg=MUTED, dim=True)
+    for row, (source, target, label) in enumerate(ledger, 1):
+        if focus_node is not None:
+            route = f"{source + 1:02d}→{target + 1:02d}"
+        else:
+            source_stage = stages.index(doc['flow'][source].get('group') or 'Ungrouped') + 1
+            target_stage = stages.index(doc['flow'][target].get('group') or 'Ungrouped') + 1
+            route = f"{source_stage:02d}→{target_stage:02d}"
+        text = f"[{route}] {doc['flow'][source]['label']} · {label} · {doc['flow'][target]['label']}"
+        run(grid, MARGIN, handoff_top + row, short(text, usable),
+            fg=group_color[doc['flow'][source].get('group') or 'Ungrouped'], dim=True)
+
+    # --- real source evidence panel -----------------------------------------
+    if focus_node is not None:
+        sample = node_by_index[focus_node]
+    else:
+        sample = nodes[13] if len(nodes) > 13 else nodes[-1]
     px, py = MARGIN, panel_top
-    # panel frame
     frame = blend(MUTED, BASE, 0.4)
     run(grid, px, py, '┌─ ', fg=frame)
-    run(grid, px + 3, py, ' TIER 2 · HOVER PREVIEW ', fg=(245, 245, 250), bold=True)
-    run(grid, px + 27, py, '─' * (panel_w - 28) + '┐', fg=frame)
+    panel_title = ' SOURCE EVIDENCE '
+    run(grid, px + 3, py, panel_title, fg=CARD_TEXT, bold=True)
+    title_end = px + 3 + len(panel_title)
+    run(grid, title_end, py, '─' * max(0, px + panel_w - title_end - 1) + '┐', fg=frame)
     for row in range(py + 1, py + panel_h):
         put(grid, px, row, '│', fg=frame)
         put(grid, px + panel_w - 1, row, '│', fg=frame)
     run(grid, px, py + panel_h, '└' + '─' * (panel_w - 2) + '┘', fg=frame)
 
-    draw_image(grid, px + 2, py + 1, img)   # 36x18 px -> 36 cols x 9 rows
+    accent = sample['color']
+    source_w = min(72, max(28, panel_w // 2))
+    sx = px + 2
+    source_heading = short(f"{sample['file']}  L{sample['start']}-{sample['end']}  ↗", source_w)
+    run(grid, sx, py + 1, source_heading, fg=blend(accent, CARD_TEXT, 0.7),
+        bold=True, link=sample['link'])
+    source_hits = [dict(index=sample['index'], x=sx, y=py + 1,
+                        width=len(source_heading), height=1)]
+    source_lines = sample['source_lines'] or [sample['quote']]
+    shown = source_lines[:9]
+    for offset, source in enumerate(shown):
+        line_number = sample['start'] + offset
+        prefix = f"{line_number:>4} │ " if sample['source_lines'] else 'quote │ '
+        row_text = short(prefix + source.expandtabs(4), source_w)
+        run(grid, sx, py + 2 + offset, row_text, fg=CARD_TEXT,
+            bg=blend(BASE, accent, 0.08))
+    if len(source_lines) > len(shown):
+        run(grid, sx + 7, py + 10, f"… {len(source_lines) - len(shown)} more lines",
+            fg=CARD_MUTED, dim=True)
 
-    tx = px + 2 + 36 + 3
-    accent = KIND[sample['kind']]['accent']
-    run(grid, tx, py + 1, f"{KIND[sample['kind']]['icon']}  {sample['label']}",
-        fg=blend(accent, (245, 245, 250), 0.5), bold=True)
-    run(grid, tx, py + 2, f"{sample['file']} · L{sample['start']}-{sample['end']}  ↗",
-        fg=MUTED, dim=True, link=sample['link'])
-    run(grid, tx, py + 4, 'EVIDENCE', fg=frame, dim=True)
-    run(grid, tx, py + 5, 'browser screenshot (half-block,', fg=MUTED, dim=True)
-    run(grid, tx, py + 6, 'no Sixel/Kitty needed)', fg=MUTED, dim=True)
-    run(grid, tx, py + 8, f"backs → {sample['summary']}", fg=blend(accent, (255, 255, 255), 0.4))
+    tx = sx + source_w + 3
+    if tx < px + panel_w - 12:
+        run(grid, tx, py + 1, f"{KIND[sample['kind']]['icon']}  {sample['label']}",
+            fg=blend(accent, CARD_TEXT, 0.68), bold=True)
+        run(grid, tx, py + 2, 'VERIFIED ANNOTATION', fg=frame, bold=True)
+        note_width = max(12, px + panel_w - tx - 2)
+        note_lines = textwrap.wrap(sample['note'], note_width)[:5]
+        for offset, line in enumerate(note_lines):
+            run(grid, tx, py + 3 + offset, line, fg=CARD_MUTED)
+        run(grid, tx, py + 9, short(f"next → {sample['summary']}", note_width),
+            fg=blend(accent, CARD_TEXT, 0.62), bold=True)
 
-    # legend
+    # Legend explains all three visual channels: component identity, semantic
+    # kind and relationship notation.
     legend_y = py + panel_h + 1
+    run(grid, MARGIN, legend_y, 'LEGEND', fg=(245, 245, 250), bold=True)
+    run(grid, MARGIN, legend_y + 1, '■ unique component color   ● stage color',
+        fg=MUTED, dim=True)
     lx = MARGIN
-    run(grid, lx, legend_y, 'kinds: ', fg=MUTED, dim=True)
-    lx += 7
     for key, pal in KIND.items():
-        run(grid, lx, legend_y, f"{pal['icon']} ", fg=pal['accent'])
-        run(grid, lx + 2, legend_y, f"{key}  ", fg=MUTED, dim=True)
+        run(grid, lx, legend_y + 2, f"{pal['icon']} ", fg=pal['accent'])
+        run(grid, lx + 2, legend_y + 2, f"{key}  ", fg=MUTED, dim=True)
         lx += 2 + len(key) + 2
+    run(grid, MARGIN, legend_y + 3,
+        '── label ▶ relationship   [03→04] stage handoff   ↩ return   ↻ self',
+        fg=MUTED, dim=True)
 
     out = serialize_html(grid) if fmt == 'html' else serialize(grid)
-    return out, dict(nodes=nodes, columns=columns, width=width,
+    node_hits = [dict(index=node['index'], id=node['id'], group=node['group'],
+                      x=node['x'], y=node['y'], width=CARD_W, height=CARD_H)
+                 for node in nodes]
+    return out, dict(nodes=nodes, node_hits=node_hits, stage_hits=stage_hits,
+                     source_hits=source_hits, stages=stages, focus=focus, focus_group=focus_group,
+                     focus_node=focus_node, columns=columns, width=width,
                      height=total_h, connectors=len(doc['edges']))
 
 
@@ -492,7 +613,7 @@ def html_page(doc, width=151, root_dir=None):
   <header>
     <h1>PageGuide · Tier 1 + Tier 2 proof of concept</h1>
     <p class="sub">A faithful copy of the <b>terminal</b> render — truecolor material cards, a serpentine
-    of braille connectors, in-card reference chips for back/cross edges, and a half-block evidence panel.
+    of braille connectors, in-card reference chips for back/cross edges, and real cited source lines.
     {meta['width']} cols · {meta['columns']} columns · {meta['connectors']} connections.
     Each <b>file · Lx-Ly ↗</b> is an OSC&nbsp;8 source link.</p>
   </header>
