@@ -183,6 +183,99 @@ A few things to know:
 - Email, chat and Excel or Word files are not supported yet. Export a spreadsheet to CSV, and
   a document to PDF, to cite them.
 
+## Running several agents at once
+
+When you run agents in parallel, in separate worktrees or panes, the hard part is judging
+what each one did. PageGuide tags every citation with the agent that made it, the
+repository and branch, and an optional label you choose, then collects them in one inbox:
+
+```sh
+pg inbox                       # newest evidence from every agent
+pg inbox --agent codex         # one agent
+pg inbox --repo app --since 2h # one repository, recent only
+pg open --latest               # open the newest citation
+pg inbox --watch               # leave it open in a pane; new evidence appears live
+pg dashboard                   # full-screen view of every agent (below)
+```
+
+```text
+  2m ago  codex · retry-fix · app@retry-fix  (2 citations)
+          [1] Tests pass  https://pageguide.invalid/evidence/94f7.../1
+ 12m ago  claude · auth-refactor · app@auth-refactor  (1 citation)
+          [1] Login flow changed  https://pageguide.invalid/evidence/ae44.../1
+```
+
+Open any link as usual; the viewer shows `by codex · retry-fix · app@retry-fix` under its
+header. To name an agent's task, start it with `PAGEGUIDE_LABEL=auth-refactor` (and
+`PAGEGUIDE_AGENT=...` if its name isn't detected). Ask each agent to cite its completion
+claims, such as the diff and the test output, and you can check them without reading five
+transcripts.
+
+### The dashboard
+
+`pg dashboard` is a full-screen view in your terminal (no browser, works over SSH). Leave it
+open in a pane while agents work:
+
+```text
+PageGuide dashboard  ·  3 agents  ·  3 new
+
+▸ codex · retry-fix         1 new    just now  app@retry-fix  ⚠ overlaps auth-refactor
+  claude · auth-refactor    1 new      2m ago  app@auth-refactor  ⚠ overlaps retry-fix
+  pi · tests-fix             seen     12m ago  app@tests-fix
+
+Evidence from codex · retry-fix  (app@retry-fix)
+  ● [1] Retry added                                      just now
+⚠ Same lines as auth-refactor: api.py
+```
+
+| Key | Action |
+|---|---|
+| `↑` `↓` | Choose an agent (or an evidence item once you press `→`) |
+| `→` / `←` | Move into the evidence list / back to the agents |
+| `Enter` | Open the evidence in the viewer; `q` brings you back here. On an agent row it opens the newest evidence you haven't opened yet |
+| `r` / `u` | Mark an agent's evidence seen / new again |
+| `c` | Recheck overlaps now |
+| `q` | Quit |
+
+**New** counts the evidence you haven't opened from the dashboard. It is remembered between
+runs. The `⚠` warnings come from the same check as `pg conflicts` and refresh about every 15
+seconds. `--agent`, `--repo`, `--branch` and `--label` narrow what it shows, and `--once`
+prints a single frame as text.
+
+### Spot conflicts between agents
+
+Agents in separate `git worktree`s can edit the same lines without knowing it. From the main
+repository:
+
+```sh
+pg conflicts                 # compares every worktree against main (or --base BRANCH)
+```
+
+```text
+Base main · 3 worktrees
+
+CONFLICT RISK  claude · auth-refactor  ×  codex · retry-fix
+  both edited api.py  (lines 10-11 vs 11-12)
+  git cannot merge the committed branches: api.py
+
+no overlap     claude · auth-refactor  ×  tests-fix
+
+Evidence for the overlapping lines (both sides stacked):
+  [1] auth-refactor: lines 10-11  https://pageguide.invalid/evidence/a694.../1
+  [2] retry-fix: lines 11-12      https://pageguide.invalid/evidence/a694.../2
+```
+
+It looks at each worktree's changes since it branched, **including uncommitted edits and new
+files**, and reports a pair as a conflict risk only when both changed the same lines of the
+base. Two agents touching different parts of one file show as "same file". Where branches are
+committed, git itself is asked whether it can merge them (Git 2.38+). Each overlap is cited
+with both sides stacked in one pane, so you can see the two edits next to each other.
+`--json` prints the same for scripts, and `--no-cite` skips saving evidence. It compares line
+positions, not meaning: two agents can still break each other's logic in different places.
+
+Citations made before this feature have no owner and don't appear in the inbox. Evidence
+from other machines isn't shared; the inbox lists this machine's.
+
 ## Opening the evidence
 
 Evidence appears as numbered links in the agent's answer. The links are IDs for evidence

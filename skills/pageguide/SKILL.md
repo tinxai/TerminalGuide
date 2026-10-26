@@ -18,6 +18,26 @@ tell the user, then run `python3 SKILL_DIR/scripts/pageguide.py setup` and retry
 register Ctrl-click evidence. Run `setup` only for this reason, and say so before
 it downloads packages.
 
+## Several agents at once
+
+People run many agents in parallel, each in its own worktree or pane, and then have to
+judge what each one did. Every citation is saved with who made it (agent, optional
+`PAGEGUIDE_LABEL`, repository, branch), and `python3 SKILL_DIR/scripts/pageguide.py inbox`
+lists recent evidence from all agents, newest first. `--agent`, `--repo`, `--branch`,
+`--label` and `--since 2h` narrow it; `inbox --watch` keeps it live and `pg dashboard` is a full-screen, interactive version for the
+user to leave open (do not run it yourself: it needs a terminal; use `dashboard --once` for a
+text frame); `pg open --latest`
+opens the newest. To check whether parallel agents' worktrees changed the same lines, run
+`python3 SKILL_DIR/scripts/pageguide.py conflicts` from the main repository and return its
+citation links (overlaps are cited with both sides stacked); it compares line positions only,
+so say that logic conflicts elsewhere are not detected. When you are
+one of several agents, or the user asks you to check or report on a task, **cite the
+evidence for each completion claim** before saying you are done: the diff hunk that
+changed (`cite` on the file or `pg diff --once`), and the test or build output kept with
+`capture`, with the pass/fail lines highlighted. Put the links in your report so the
+reviewer can click each claim. If the user names this agent's task (such as
+"auth-refactor"), run commands with `PAGEGUIDE_LABEL=auth-refactor` set.
+
 ## Websites
 
 For website navigation or automatic browser task completion, read
