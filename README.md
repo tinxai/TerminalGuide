@@ -256,6 +256,7 @@ the agent shows only `[1]`, ask it to "print the raw citation links". More in
 | `o` | Compare with the original page or screenshot |
 | `d` / `t` | Show the explanation / the extracted text |
 | `x` | Open the PDF in Skim (macOS, PDF evidence) |
+| `w` | Wrap long code and log lines (on by default); off, Left/Right scroll sideways |
 
 ### Open PDF evidence in Skim (macOS)
 

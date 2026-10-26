@@ -599,6 +599,7 @@ def _view_code_terminal(doc, index):
         # copied: annotation index whose [copy] button shows a check. sel_anchor
         # / sel_cur: (line_index, char_offset) endpoints of a drag selection.
         copied, sel_anchor, sel_cur = None, None, None
+        wrap_lines = True  # w toggles; off gives horizontal scrolling
         footer_evidence_targets = {}
         PREFIX_LEN = 11  # width of "NN NNNNN | " before the code column
         def put(y, x, text, attr=0, width=None):
@@ -631,7 +632,7 @@ def _view_code_terminal(doc, index):
                                 ('Tab', 'Next panel'), ('Shift+Tab', 'Previous panel')]),
                 ('SEARCH', [('Ctrl+/', 'Toggle search'), ('Enter', 'Next match'),
                             ('Cmd+Enter', 'Previous match')]),
-                ('ACTIONS', [('v', 'View source / evidence'), ('c', 'Citation index'),
+                ('ACTIONS', [('v', 'View source / evidence'), ('w', 'Wrap long lines'), ('c', 'Citation index'),
                              ('r', 'Reviewed'), ('f', 'Flag'), ('y', 'Copy line or selection')]),
                 ('OTHERS', [('?', 'Show this help'), ('q', 'Quit')]),
             ]
@@ -838,7 +839,7 @@ def _view_code_terminal(doc, index):
                 if mode == 'source':
                     top = min(max(0, top), max(0, len(doc['lines']) - 1))
                     starts = {it['start_line'] for it in doc['annotations']}
-                    line_y, y, n, bottom = {}, 8, top, 8 + visible
+                    line_y, row_map, y, n, bottom = {}, {}, 8, top, 8 + visible
                     while n < len(doc['lines']) and y < bottom:
                         at_file_start = False
                         if line_map:
@@ -888,56 +889,71 @@ def _view_code_terminal(doc, index):
                         owner = index if index in owners else (owners[0] if owners else None)
                         marker = str(owner + 1) if owner is not None else ' '
                         prefix = f"{marker:>2} {file_lineno:>5} | "
-                        text = doc['lines'][n].expandtabs(4)[left:]
+                        full_text = doc['lines'][n].expandtabs(4)
                         code_x = x + source_inset
                         code_width = content_width - (2 if multi_file else 0)
-                        if multi_file:
-                            put(y, x, '│', colors.get((file_index % 6) + 1, 0) | curses.A_DIM, 1)
-                            put(y, x + content_width - 1, '│',
-                                colors.get((file_index % 6) + 1, 0) | curses.A_DIM, 1)
+                        row_width = max(1, code_width - PREFIX_LEN)
+                        if wrap_lines:  # long lines continue on the next rows
+                            pieces = [(s, s + row_width) for s in range(0, len(full_text), row_width)] or [(0, 0)]
+                        else:
+                            pieces = [(left, len(full_text))]
+                        segments = list(syntax_segments(full_text))
                         # The code keeps editor syntax colors; the evidence color
                         # is used only for the gutter marker and region bracket.
                         marker_attr = (colors.get((owner % 6) + 1, 0) | curses.A_BOLD) if owner is not None else curses.A_DIM
                         region = owner % 6 if owner is not None else None
                         tinted = region is not None and (region, 'default') in tint
-                        if tinted:  # fill the code area with the region's tint
-                            put(y, code_x + PREFIX_LEN, ' ' * max(0, code_width - PREFIX_LEN),
-                                tint[(region, 'default')], max(0, code_width - PREFIX_LEN))
-                        put(y, code_x, prefix, marker_attr, code_width)
-                        col, limit = code_x + len(prefix), code_x + code_width
-                        for chunk, kind in syntax_segments(text):
-                            if col >= limit:
-                                break
-                            attr = tint.get((region, kind), syntax.get(kind, 0)) if tinted else syntax.get(kind, 0)
-                            put(y, col, chunk, attr, limit - col)
-                            col += len(chunk)
-                        if sel_anchor is not None and sel_cur is not None:
-                            # Reverse-video the drag selection on this line.
-                            (la, oa), (lb, ob) = sorted([sel_anchor, sel_cur])
-                            if la <= n <= lb:
-                                full = doc['lines'][n].expandtabs(4)
-                                s = max(oa if n == la else 0, left)
-                                e = max(ob if n == lb else len(full), left)
-                                if e > s:
-                                    start_col = code_x + PREFIX_LEN + (s - left)
-                                    put(y, start_col, full[s:e], curses.A_REVERSE, limit - start_col)
-                        if owner is not None:
-                            # Draw a colored bracket down the left of the owner's
-                            # range (rounded at the first and last line) so each
-                            # evidence region reads as a boxed overlay while the
-                            # code keeps its own text.
-                            item = doc['annotations'][owner]
-                            edge = ('╭' if n + 1 == item['start_line']
-                                    else '╰' if n + 1 == item['end_line'] else '│')
-                            put(y, code_x + len(f"{marker:>2} {n + 1:>5} "), edge,
-                                colors.get((owner % 6) + 1, 0) | curses.A_BOLD, 1)
-                        if query:
-                            pos = text.lower().find(query.lower())
-                            if pos >= 0:
-                                put(y, code_x + len(prefix) + pos, text[pos:pos + len(query)], curses.A_REVERSE,
-                                    max(1, code_width - len(prefix) - pos))
                         line_y[n] = y
-                        y += 1
+                        for piece, (p_start, p_end) in enumerate(pieces):
+                            if piece and y >= bottom:
+                                break
+                            row_map[y] = (n, p_start)
+                            if multi_file:
+                                put(y, x, '│', colors.get((file_index % 6) + 1, 0) | curses.A_DIM, 1)
+                                put(y, x + content_width - 1, '│',
+                                    colors.get((file_index % 6) + 1, 0) | curses.A_DIM, 1)
+                            if tinted:  # fill the code area with the region's tint
+                                put(y, code_x + PREFIX_LEN, ' ' * max(0, code_width - PREFIX_LEN),
+                                    tint[(region, 'default')], max(0, code_width - PREFIX_LEN))
+                            put(y, code_x, prefix if piece == 0 else ' ' * len(prefix), marker_attr, code_width)
+                            col, limit, pos = code_x + len(prefix), code_x + code_width, 0
+                            for chunk, kind in segments:
+                                lo, hi = max(pos, p_start), min(pos + len(chunk), p_end)
+                                pos += len(chunk)
+                                if hi <= lo:
+                                    continue
+                                if col >= limit:
+                                    break
+                                attr = tint.get((region, kind), syntax.get(kind, 0)) if tinted else syntax.get(kind, 0)
+                                shown = chunk[lo - (pos - len(chunk)):hi - (pos - len(chunk))]
+                                put(y, col, shown, attr, limit - col)
+                                col += len(shown)
+                            if sel_anchor is not None and sel_cur is not None:
+                                # Reverse-video the drag selection on this row.
+                                (la, oa), (lb, ob) = sorted([sel_anchor, sel_cur])
+                                if la <= n <= lb:
+                                    s = max(oa if n == la else 0, p_start)
+                                    e = min(ob if n == lb else len(full_text), p_end)
+                                    if e > s:
+                                        start_col = code_x + PREFIX_LEN + (s - p_start)
+                                        put(y, start_col, full_text[s:e], curses.A_REVERSE, limit - start_col)
+                            if owner is not None:
+                                # Draw a colored bracket down the left of the owner's
+                                # range (rounded at the first and last line) so each
+                                # evidence region reads as a boxed overlay while the
+                                # code keeps its own text.
+                                item = doc['annotations'][owner]
+                                last_piece = piece == len(pieces) - 1
+                                edge = ('╭' if n + 1 == item['start_line'] and piece == 0
+                                        else '╰' if n + 1 == item['end_line'] and last_piece else '│')
+                                put(y, code_x + len(f"{marker:>2} {n + 1:>5} "), edge,
+                                    colors.get((owner % 6) + 1, 0) | curses.A_BOLD, 1)
+                            if query:
+                                at = full_text.lower().find(query.lower())
+                                if at >= 0 and p_start <= at < max(p_end, p_start + 1):
+                                    put(y, code_x + len(prefix) + at - p_start, full_text[at:at + len(query)],
+                                        curses.A_REVERSE, max(1, code_width - len(prefix) - (at - p_start)))
+                            y += 1
                         n += 1
                         if multi_file and file_lineno == meta['line_count'] and y < bottom:
                             put(y, x, '╰' + '─' * max(0, content_width - 2) + '╯',
@@ -1073,9 +1089,8 @@ def _view_code_terminal(doc, index):
             def char_at(mx, my):
                 # File cards insert header, border, and separator rows, so map
                 # screen rows back to their actual source line when available.
-                n = next((line for line, row in line_y.items() if row == my),
-                         max(0, min(top + (my - 8), len(doc['lines']) - 1)))
-                off = min(left + max(0, mx - (x + source_inset + PREFIX_LEN)),
+                n, base = row_map.get(my) or (max(0, min(top + (my - 8), len(doc['lines']) - 1)), left)
+                off = min(base + max(0, mx - (x + source_inset + PREFIX_LEN)),
                           len(doc['lines'][n].expandtabs(4)))
                 return n, off
             def selected_text(a, b):
@@ -1159,13 +1174,16 @@ def _view_code_terminal(doc, index):
                 else: delta = -visible
             elif key in (curses.KEY_NPAGE, ord(' ')): delta = visible
             elif key == curses.KEY_PPAGE: delta = -visible
-            elif key == getattr(curses, 'KEY_SRIGHT', -1): left += max(8, content_width // 2)
-            elif key == getattr(curses, 'KEY_SLEFT', -1): left = max(0, left - max(8, content_width // 2))
+            elif key == ord('w'):
+                wrap_lines, left = not wrap_lines, 0
+                status = 'Wrapping long lines' if wrap_lines else 'Wrap off: Left/Right scroll'
+            elif key == getattr(curses, 'KEY_SRIGHT', -1) and not wrap_lines: left += max(8, content_width // 2)
+            elif key == getattr(curses, 'KEY_SLEFT', -1) and not wrap_lines: left = max(0, left - max(8, content_width // 2))
             elif key == curses.KEY_RIGHT:
                 if show_list and focus == 'citations':
                     focus = 'source'
                     if not wide: compact_list = False
-                else: left += 8
+                elif not wrap_lines: left += 8
             elif key == curses.KEY_LEFT:
                 if show_list and focus == 'source' and left == 0: focus = 'citations'
                 else: left = max(0, left - 8)
