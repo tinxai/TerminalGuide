@@ -13,6 +13,7 @@ import herdr_integration as integration
 import pdf_evidence as evidence
 import pptx_evidence
 
+REAL_PRUNE = pptx_evidence.prune
 DECK = ROOT / 'examples/slides/pageguide-demo.pptx'
 PDF = ROOT / 'examples/slides/pageguide-demo.pdf'
 
@@ -27,6 +28,10 @@ class PptxEvidenceTests(unittest.TestCase):
         env = patch.dict(os.environ, XDG_STATE_HOME=str(self.root / 'state'))
         env.start()
         self.addCleanup(env.stop)
+        for name in ('start_watcher', 'prune'):  # no background process or PowerPoint calls
+            patcher = patch.object(pptx_evidence, name)
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     def cite(self, **kwargs):
         result = evidence.cite_pdf(str(PDF), 2, 'CAPTURE', 'Save the quote.', self.root / 'capture',
@@ -84,6 +89,51 @@ class PptxEvidenceTests(unittest.TestCase):
             prs = Presentation(path)
             names = [s.name for s in prs.slides[slide - 1].shapes]
             self.assertIn('PageGuide evidence 1', names)
+
+    def test_copy_is_deleted_after_it_is_closed(self):
+        root = pptx_evidence.copies_dir()
+        root.mkdir(parents=True)
+        copy = root / 'deck-evidence-abc.pptx'
+        copy.write_bytes(b'x')
+        states = iter([False, True, True, False, False])  # not yet open, open, open, closed, still closed
+        self.assertTrue(pptx_evidence.watch(copy, check=lambda name: next(states), sleep=lambda s: None))
+        self.assertFalse(copy.exists())
+
+    def test_quick_reopen_keeps_the_copy(self):
+        root = pptx_evidence.copies_dir()
+        root.mkdir(parents=True)
+        copy = root / 'deck-evidence-abc.pptx'
+        copy.write_bytes(b'x')
+        states = iter([True, False, True, True])  # open, closed, reopened during the re-check
+        with patch.object(pptx_evidence.time, 'time', side_effect=iter([0] + [1] * 3 + [10 ** 9])):
+            self.assertFalse(pptx_evidence.watch(copy, check=lambda name: next(states), sleep=lambda s: None))
+        self.assertTrue(copy.exists())
+
+    @unittest.skipUnless(sys.platform == 'darwin' and __import__('shutil').which('osacompile'), 'needs macOS')
+    def test_open_check_script_compiles(self):
+        source = self.root / 'check.applescript'
+        source.write_text(pptx_evidence.IS_OPEN_SCRIPT, encoding='utf-8')
+        out = __import__('subprocess').run(['osacompile', '-o', str(self.root / 'check.scpt'), str(source)],
+                                           capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stderr)
+
+    def test_only_marked_copies_can_be_removed(self):
+        outside = self.root / 'mine.pptx'
+        outside.write_bytes(b'x')
+        with self.assertRaises(ValueError):
+            pptx_evidence.remove_copy(outside)
+        self.assertTrue(outside.exists())
+
+    def test_prune_removes_old_closed_copies_only(self):
+        root = pptx_evidence.copies_dir()
+        root.mkdir(parents=True)
+        old, new, held = (root / n for n in ('old-evidence-1.pptx', 'new-evidence-2.pptx', 'held-evidence-3.pptx'))
+        for item in (old, new, held):
+            item.write_bytes(b'x')
+        for item in (old, held):
+            os.utime(item, (1, 1))
+        REAL_PRUNE(check=lambda name: name == held.name)
+        self.assertEqual((old.exists(), new.exists(), held.exists()), (False, True, True))
 
     def test_pptx_needs_slides_mode(self):
         with self.assertRaises(ValueError):

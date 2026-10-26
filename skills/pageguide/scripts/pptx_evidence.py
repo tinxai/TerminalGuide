@@ -3,6 +3,7 @@ import hashlib
 from pathlib import Path
 import subprocess
 import sys
+import time
 
 from skim_evidence import selected_sources
 from pdf_reader import load_pdf_bytes
@@ -10,6 +11,7 @@ from pdf_reader import load_pdf_bytes
 SCRIPT = Path(__file__).with_name('powerpoint.applescript')
 RED = 'E5252A'
 PAD = 4  # PDF points of breathing room around the cited words
+KEEP_DAYS = 7  # a marked copy older than this is removed even if its watcher died
 
 
 def file_sha256(path):
@@ -97,6 +99,75 @@ def open_powerpoint(path, slide):
         raise ValueError('Could not open PowerPoint. ' + result.stderr.strip()[:1000])
 
 
+def copies_dir():
+    from herdr_integration import storage_dir
+    return storage_dir() / 'pptx'
+
+
+IS_OPEN_SCRIPT = ('on run argv\n'
+              'tell application "System Events" to set isUp to (name of processes) contains "Microsoft PowerPoint"\n'
+              'if not isUp then return "none"\n'
+              'tell application "Microsoft PowerPoint" to set names to name of presentations\n'
+              'if names contains (item 1 of argv) then return "open"\n'
+              'return "closed"\nend run\n')
+
+
+def is_open(name):
+    """True or False for a deck by file name; None when PowerPoint is not running."""
+    try:
+        out = subprocess.run(['osascript', '-e', IS_OPEN_SCRIPT, name], capture_output=True, text=True, timeout=30)
+    except subprocess.TimeoutExpired:
+        return True  # unknown: keep the file
+    if out.returncode:
+        return True
+    return {'open': True, 'closed': False}.get(out.stdout.strip())
+
+
+def remove_copy(path):
+    """Delete one marked copy; never anything outside the copies folder."""
+    path = Path(path).absolute()
+    if path.parent != copies_dir().absolute() or path.suffix != '.pptx' or path.name.startswith('~$'):
+        raise ValueError('Not a PageGuide marked copy.')
+    path.unlink(missing_ok=True)
+
+
+def watch(path, interval=3, deadline=24 * 3600, check=None, sleep=time.sleep):
+    """Delete the copy once PowerPoint no longer has it open (or has quit)."""
+    check = check or is_open
+    name, start = Path(path).name, time.time()
+    end, opened = start + deadline, False
+    while time.time() < end:
+        state = check(name)
+        if state:
+            opened = True
+        elif opened or state is None or time.time() - start > 120:  # never opened: give up
+            sleep(2)  # re-check so a quick reopen of the same copy is not deleted under it
+            if not check(name):
+                remove_copy(path)
+                return True
+        sleep(interval)
+    return False
+
+
+def prune(keep_days=KEEP_DAYS, check=None):
+    """Safety net for watchers that never ran: drop old copies PowerPoint does not hold."""
+    check = check or is_open
+    root = copies_dir()
+    if not root.is_dir():
+        return
+    for item in root.glob('*.pptx'):
+        if item.name.startswith('~$') or time.time() - item.stat().st_mtime < keep_days * 86400:
+            continue
+        if not check(item.name):
+            item.unlink(missing_ok=True)
+
+
+def start_watcher(path):
+    subprocess.Popen([sys.executable, str(Path(__file__).resolve()), 'watch', str(path)],
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     start_new_session=True)
+
+
 class PowerPointBridge:
     """One marked copy per deck and citation set; changing citations only changes slide."""
     def __init__(self):
@@ -120,5 +191,15 @@ class PowerPointBridge:
             target = root / f'{Path(meta["path"]).stem}-evidence-{name}.pptx'
             self.copies[key] = mark_deck(doc, index, target) if not target.exists() else dict(pptx=str(target))
         result = self.copies[key]
+        if not Path(result['pptx']).exists():  # deleted after an earlier close
+            del self.copies[key]
+            return self.open(doc, index)
         open_powerpoint(result['pptx'], selected['pdf_evidence']['page'])
+        prune()
+        start_watcher(result['pptx'])
         return result
+
+
+if __name__ == '__main__':
+    if len(sys.argv) == 3 and sys.argv[1] == 'watch':
+        watch(sys.argv[2])
