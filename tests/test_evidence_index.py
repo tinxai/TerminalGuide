@@ -18,15 +18,51 @@ import pageguide as pg
 
 
 class AgentDetectionTests(unittest.TestCase):
+    NONE = staticmethod(lambda: None)
+
+    def name(self, env, near=None):
+        return index.agent_name(env, ancestor=lambda: near)
+
     def test_explicit_name_wins_then_known_agents(self):
-        self.assertEqual(index.agent_name({'PAGEGUIDE_AGENT': 'reviewer', 'CLAUDECODE': '1'}), 'reviewer')
-        self.assertEqual(index.agent_name({'CLAUDECODE': '1'}), 'claude')
-        self.assertEqual(index.agent_name({'CODEX_HOME': '/x'}), 'codex')
-        self.assertEqual(index.agent_name({'AI_AGENT': 'pi/1.2'}), 'pi')
-        self.assertEqual(index.agent_name({}), 'unknown')
+        self.assertEqual(self.name({'PAGEGUIDE_AGENT': 'reviewer', 'CLAUDECODE': '1'}), 'reviewer')
+        self.assertEqual(self.name({'CLAUDECODE': '1'}), 'claude')
+        self.assertEqual(self.name({'CODEX_THREAD_ID': 'x'}), 'codex')
+        self.assertEqual(self.name({'AI_AGENT': 'pi', 'PI_CODING_AGENT': 'true'}), 'pi')
+        self.assertEqual(self.name({'AI_AGENT': 'claude-code_2-1-310_agent'}), 'claude')
+        self.assertEqual(self.name({'AI_AGENT': 'aider'}), 'aider')
+        self.assertEqual(self.name({}), 'unknown')
+
+    def test_real_variables_seen_from_codex_and_pi_started_inside_claude(self):
+        claude = {'AI_AGENT': 'claude-code_2-1-310_agent', 'CLAUDE_CODE_SESSION_ID': 'bc8dfcbb-657',
+                  'CLAUDECODE': '1'}
+        codex = dict(claude, CODEX_THREAD_ID='01a17957-fab', CODEX_SANDBOX='seatbelt')
+        pi = dict(claude, AI_AGENT='pi', PI_CODING_AGENT='true', PI_SESSION_ID='01a17957-fa2')
+        self.assertEqual(index.env_agents(codex), ['codex', 'claude'])
+        self.assertEqual(self.name(codex, near='codex'), 'codex')
+        self.assertEqual(self.name(pi, near='pi'), 'pi')
+        self.assertEqual(index.session_id(codex, 'codex'), '01a17957')
+        self.assertEqual(index.session_id(pi, 'pi'), '01a17957')
+
+    def test_the_nearest_agent_process_breaks_a_tie_either_way(self):
+        both = {'CLAUDECODE': '1', 'CODEX_THREAD_ID': 'x'}
+        self.assertEqual(self.name(both, near='claude'), 'claude')  # Claude started inside Codex
+        self.assertEqual(self.name(both, near='codex'), 'codex')
+        self.assertEqual(self.name(both, near=None), 'codex')       # unsure: the more specific one
+
+    def test_ancestor_walk_finds_the_agent_process(self):
+        chain = {'100': '90 /usr/bin/python3 pageguide.py', '90': '80 /bin/zsh -c x', '80': '70 codex exec foo',
+                 '70': '1 -zsh'}
+
+        def fake(cmd, **kw):
+            from types import SimpleNamespace
+            return SimpleNamespace(stdout=chain.get(cmd[-1], ''))
+        with patch('subprocess.run', fake), patch('os.getpid', return_value=100):
+            self.assertEqual(index.ancestor_agent(), 'codex')
+        with patch('subprocess.run', fake), patch('os.getpid', return_value=70):
+            self.assertIsNone(index.ancestor_agent())
 
     def test_session_is_shortened(self):
-        self.assertEqual(index.session_id({'CLAUDE_CODE_SESSION_ID': 'abcdef1234567890'}), 'abcdef12')
+        self.assertEqual(index.session_id({'CLAUDE_CODE_SESSION_ID': 'abcdef1234567890'}, 'claude'), 'abcdef12')
 
     def test_describe_and_ago_and_since(self):
         o = dict(agent='codex', label='retry-fix', repo='app', branch='retry-fix')
