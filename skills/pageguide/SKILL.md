@@ -24,7 +24,9 @@ People run many agents in parallel, each in its own worktree or pane, and then h
 judge what each one did. Every citation is saved with who made it (agent, optional
 `PAGEGUIDE_LABEL`, repository, branch), and `python3 SKILL_DIR/scripts/pageguide.py inbox`
 lists recent evidence from all agents, newest first. `--agent`, `--repo`, `--branch`,
-`--label` and `--since 2h` narrow it; `inbox --watch` keeps it live; `pg open --latest`
+`--label` and `--since 2h` narrow it; `inbox --watch` keeps it live and `pg dashboard` is a full-screen, interactive version for the
+user to leave open (do not run it yourself: it needs a terminal; use `dashboard --once` for a
+text frame); `pg open --latest`
 opens the newest. To check whether parallel agents' worktrees changed the same lines, run
 `python3 SKILL_DIR/scripts/pageguide.py conflicts` from the main repository and return its
 citation links (overlaps are cited with both sides stacked); it compares line positions only,

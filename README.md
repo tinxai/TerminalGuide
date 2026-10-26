@@ -195,6 +195,7 @@ pg inbox --agent codex         # one agent
 pg inbox --repo app --since 2h # one repository, recent only
 pg open --latest               # open the newest citation
 pg inbox --watch               # leave it open in a pane; new evidence appears live
+pg dashboard                   # full-screen view of every agent (below)
 ```
 
 ```text
@@ -209,6 +210,37 @@ header. To name an agent's task, start it with `PAGEGUIDE_LABEL=auth-refactor` (
 `PAGEGUIDE_AGENT=...` if its name isn't detected). Ask each agent to cite its completion
 claims, such as the diff and the test output, and you can check them without reading five
 transcripts.
+
+### The dashboard
+
+`pg dashboard` is a full-screen view in your terminal (no browser, works over SSH). Leave it
+open in a pane while agents work:
+
+```text
+PageGuide dashboard  ·  3 agents  ·  3 new
+
+▸ codex · retry-fix         1 new    just now  app@retry-fix  ⚠ overlaps auth-refactor
+  claude · auth-refactor    1 new      2m ago  app@auth-refactor  ⚠ overlaps retry-fix
+  pi · tests-fix             seen     12m ago  app@tests-fix
+
+Evidence from codex · retry-fix  (app@retry-fix)
+  ● [1] Retry added                                      just now
+⚠ Same lines as auth-refactor: api.py
+```
+
+| Key | Action |
+|---|---|
+| `↑` `↓` | Choose an agent (or an evidence item once you press `→`) |
+| `→` / `←` | Move into the evidence list / back to the agents |
+| `Enter` | Open the evidence in the viewer; `q` brings you back here. On an agent row it opens the newest evidence you haven't opened yet |
+| `r` / `u` | Mark an agent's evidence seen / new again |
+| `c` | Recheck overlaps now |
+| `q` | Quit |
+
+**New** counts the evidence you haven't opened from the dashboard. It is remembered between
+runs. The `⚠` warnings come from the same check as `pg conflicts` and refresh about every 15
+seconds. `--agent`, `--repo`, `--branch` and `--label` narrow what it shows, and `--once`
+prints a single frame as text.
 
 ### Spot conflicts between agents
 
