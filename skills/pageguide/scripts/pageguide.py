@@ -213,6 +213,15 @@ def main(argv=None):
         reexec_in_venv("pdf")
         from pdf_evidence import main as pdf_main
         return pdf_main(argv[1:])
+    if argv and argv[0] == "dashboard":
+        from dashboard import main as dashboard_main
+        return dashboard_main(argv[1:])
+    if argv and argv[0] == "conflicts":
+        from conflicts import main as conflicts_main
+        return conflicts_main(argv[1:])
+    if argv and argv[0] == "inbox":
+        from evidence_index import main as inbox_main
+        return inbox_main(argv[1:])
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", action="version", version="PageGuide 0.2.0")
     sub = parser.add_subparsers(dest="action", required=True)
@@ -225,6 +234,9 @@ def main(argv=None):
     collection = sub.add_parser('collection',help='Group an answer and PDF/web/image citations in one evidence pane')
     collection.add_argument('manifest',help='JSON answer claims and explicit saved evidence citations')
     collection.add_argument('--json',action='store_true',help='Print structured citation data')
+    sub.add_parser("dashboard", help="Full-screen view of every agent and its evidence")
+    sub.add_parser("conflicts", help="Find where parallel agents (git worktrees) changed the same lines")
+    sub.add_parser("inbox", help="List recent evidence from every agent on this machine")
     find = sub.add_parser("find", help="Find literal text in a saved log or source, with line references")
     find.add_argument("query")
     find.add_argument("source", help="File, or - for stdin")

@@ -11,10 +11,12 @@ It brings the idea of the [PageGuide paper](https://pageguide.github.io/) to the
 
 | Ask about | What you get |
 |---|---|
+| **A slide deck** | The cited words circled in red on the slide, in your own PowerPoint deck. See [slide decks](#open-slide-evidence-in-powerpoint-macos). |
 | **A PDF or paper** | The exact passage highlighted on its page, in a color per claim. Open it in Skim. |
 | **A website** | Screenshots with arrows pointing to the evidence, from a real browser run. |
 | **A codebase, log or CSV file** | Numbered callouts on the exact lines or rows, and a clickable diagram across files. |
 | **A database** | The exact rows of a read-only query highlighted, from SQLite or a local or cloud Postgres such as Neon or Supabase. See [database results](#database-results). |
+| **Several agents at once** | Every citation tagged with the agent that made it, a live inbox and full-screen dashboard, and a warning when two agents changed the same lines. See [running several agents](#running-several-agents-at-once). |
 | **Jargon** | A plain-language explanation next to the original text. |
 
 Several pieces of evidence for one answer open together: evidence list on the left,
@@ -153,6 +155,141 @@ each dashboard change, so follow the current provider docs if a menu differs.
 
 When you are done, delete the test project or reset its password.
 
+## Checking one answer across apps
+
+Real questions rarely live in one file. Ask one question that names several sources and the
+answer comes back with a separate citation for each, so every claim can be checked in the
+place it came from. Each citation opens the way its own type does: a slide in PowerPoint, a
+PDF in Skim, everything else in the evidence pane.
+
+| Use case | Ask something like | Evidence you get back |
+|---|---|---|
+| **Is the deck telling the truth?** | "Check `sales-review.pptx` against `orders.csv`. Which numbers on the slides are wrong?" | Each claim circled on its slide, next to the CSV rows that confirm or contradict it |
+| **Why did the deploy fail?** | "Why did `build.log` fail, and which commit or code caused it?" | The failing log lines, the Git diff hunk, the retry code, and the vendor page that explains the error |
+| **Contract versus reality** | "Does the invoice in `invoices.csv` match the price clause in `contract.pdf`?" | The clause highlighted on its PDF page and the invoice rows highlighted |
+| **Policy check** | "Does what HR recorded in our database follow `remote-work-policy.pdf`?" | The policy sentence on its page and the exact database rows from a read-only query |
+| **Paper claim versus code** | "The paper says it uses exponential backoff. Does `retry.py` do that?" | The paper passage highlighted and the function lines that implement it |
+| **Review a data change** | "What did this PR change, and did the report numbers move?" | The diff, the query result before and after, and the slide or PDF that quotes the number |
+
+A few things to know:
+
+- Name the files or sources in your question. PageGuide reads only what you point it at.
+- Each source gets its own link, so a wrong claim is checked at its source, not in a summary.
+- For a slide deck, export it to PDF first and keep the `.pptx` next to it, and the agent can
+  link the deck so a click opens PowerPoint (see
+  [slide evidence](#open-slide-evidence-in-powerpoint-macos)).
+- Email, chat and Excel or Word files are not supported yet. Export a spreadsheet to CSV, and
+  a document to PDF, to cite them.
+
+## Running several agents at once
+
+When you run agents in parallel, in separate worktrees or panes, the hard part is judging
+what each one did. PageGuide tags every citation with the agent that made it, the
+repository and branch, and an optional label you choose, then collects them in one inbox:
+
+```sh
+pg inbox                       # newest evidence from every agent
+pg inbox --agent codex         # one agent
+pg inbox --repo app --since 2h # one repository, recent only
+pg open --latest               # open the newest citation
+pg inbox --watch               # leave it open in a pane; new evidence appears live
+pg dashboard                   # full-screen view of every agent (below)
+```
+
+```text
+  2m ago  codex · retry-fix · app@retry-fix  (2 citations)
+          [1] Tests pass  https://pageguide.invalid/evidence/94f7.../1
+ 12m ago  claude · auth-refactor · app@auth-refactor  (1 citation)
+          [1] Login flow changed  https://pageguide.invalid/evidence/ae44.../1
+```
+
+Open any link as usual; the viewer shows `by codex · retry-fix · app@retry-fix` under its
+header. To name an agent's task, start it with `PAGEGUIDE_LABEL=auth-refactor` (and
+`PAGEGUIDE_AGENT=...` if its name isn't detected). Ask each agent to cite its completion
+claims, such as the diff and the test output, and you can check them without reading five
+transcripts.
+
+### Try it in two minutes
+
+```sh
+git init -q demo && cd demo && seq 1 30 | sed 's/^/line /' > api.py
+git add . && git commit -qm base
+git worktree add -q ../auth  -b auth-refactor     # one worktree per agent
+git worktree add -q ../retry -b retry-fix
+sed -i.bak 's/^line 10$/line 10 AUTH/'  ../auth/api.py  && rm ../auth/api.py.bak
+sed -i.bak 's/^line 10$/line 10 RETRY/' ../retry/api.py && rm ../retry/api.py.bak
+pg conflicts      # reports the overlap and cites both edits side by side
+pg dashboard      # in another pane
+```
+
+Then start an agent in each worktree (`PAGEGUIDE_LABEL=auth-refactor claude`, and so on) and
+ask each one to cite what it changed. Their rows appear in the dashboard as they work.
+
+### The dashboard
+
+`pg dashboard` is a full-screen view in your terminal (no browser, works over SSH). Leave it
+open in a pane while agents work:
+
+```text
+PageGuide dashboard  ·  3 agents  ·  3 new
+
+▸ codex · retry-fix         1 new    just now  app@retry-fix  ⚠ overlaps auth-refactor
+  claude · auth-refactor    1 new      2m ago  app@auth-refactor  ⚠ overlaps retry-fix
+  pi · tests-fix             seen     12m ago  app@tests-fix
+
+Evidence from codex · retry-fix  (app@retry-fix)
+  ● [1] Retry added                                      just now
+⚠ Same lines as auth-refactor: api.py
+```
+
+| Key | Action |
+|---|---|
+| `↑` `↓` | Choose an agent (or an evidence item once you press `→`) |
+| `→` / `←` | Move into the evidence list / back to the agents |
+| `Enter` | Open the evidence in the viewer; `q` brings you back here. On an agent row it opens the newest evidence you haven't opened yet |
+| `r` / `u` | Mark an agent's evidence seen / new again |
+| `c` | Recheck overlaps now |
+| `q` | Quit |
+
+**New** counts the evidence you haven't opened from the dashboard. It is remembered between
+runs. The `⚠` warnings come from the same check as `pg conflicts` and refresh about every 15
+seconds. `--agent`, `--repo`, `--branch` and `--label` narrow what it shows, and `--once`
+prints a single frame as text.
+
+### Spot conflicts between agents
+
+Agents in separate `git worktree`s can edit the same lines without knowing it. From the main
+repository:
+
+```sh
+pg conflicts                 # compares every worktree against main (or --base BRANCH)
+```
+
+```text
+Base main · 3 worktrees
+
+CONFLICT RISK  claude · auth-refactor  ×  codex · retry-fix
+  both edited api.py  (lines 10-11 vs 11-12)
+  git cannot merge the committed branches: api.py
+
+no overlap     claude · auth-refactor  ×  tests-fix
+
+Evidence for the overlapping lines (both sides stacked):
+  [1] auth-refactor: lines 10-11  https://pageguide.invalid/evidence/a694.../1
+  [2] retry-fix: lines 11-12      https://pageguide.invalid/evidence/a694.../2
+```
+
+It looks at each worktree's changes since it branched, **including uncommitted edits and new
+files**, and reports a pair as a conflict risk only when both changed the same lines of the
+base. Two agents touching different parts of one file show as "same file". Where branches are
+committed, git itself is asked whether it can merge them (Git 2.38+). Each overlap is cited
+with both sides stacked in one pane, so you can see the two edits next to each other.
+`--json` prints the same for scripts, and `--no-cite` skips saving evidence. It compares line
+positions, not meaning: two agents can still break each other's logic in different places.
+
+Citations made before this feature have no owner and don't appear in the inbox. Evidence
+from other machines isn't shared; the inbox lists this machine's.
+
 ## Opening the evidence
 
 Evidence appears as numbered links in the agent's answer. The links are IDs for evidence
@@ -253,6 +390,7 @@ the agent shows only `[1]`, ask it to "print the raw citation links". More in
 | `o` | Compare with the original page or screenshot |
 | `d` / `t` | Show the explanation / the extracted text |
 | `x` | Open the PDF in Skim (macOS, PDF evidence) |
+| `w` | Wrap long code and log lines (on by default); off, Left/Right scroll sideways |
 
 ### Open PDF evidence in Skim (macOS)
 
@@ -268,6 +406,28 @@ Delete the file to go back. You can also export one yourself:
 `pg pdf skim CITATION_URL -o NEW_FOLDER --open`. macOS may ask you to allow Automation
 the first time.
 
+### Open slide evidence in PowerPoint (macOS)
+
+Export the deck to PDF (one page per slide), then cite it and name the deck it came from:
+
+```sh
+pg pdf cite deck.pdf --slides --pptx deck.pptx --page 3 --quote 'exact words' \
+  --note 'why it matters' -o NEW_FOLDER
+```
+
+To make a click on that citation open the deck in PowerPoint, on that slide, with the cited
+words circled in red:
+
+```sh
+mkdir -p ~/.config/pageguide && echo powerpoint > ~/.config/pageguide/open-pdf-in
+```
+
+PageGuide never edits your deck. It saves a marked copy under
+`~/.local/state/pageguide/evidence/pptx`, opens that, and deletes it when you close it in
+PowerPoint (copies older than 7 days are also cleaned up). Other citations still open as before. Or do it by hand:
+`pg pdf pptx CITATION_URL -o marked.pptx --open`. The deck needs the same slide count as the
+PDF (hidden slides are not exported), and it must not change after you cite it.
+
 ## Requirements
 
 | Needed for | Requirement |
@@ -278,6 +438,8 @@ the first time.
 | Shift-click in WezTerm | WezTerm with the handler above |
 | Cmd-click in iTerm2 | macOS, iTerm2 (or Terminal.app) and the helper app |
 | Evidence images in the pane | A terminal with Kitty graphics, such as Ghostty or Kitty |
+| Circling slide evidence in PowerPoint | macOS, PowerPoint and python-pptx (installed by `setup`) |
+| Spotting conflicts between agents | Git; Git 2.38+ also lets it confirm that committed branches cannot merge |
 | PDF highlighting | PyMuPDF 1.24+ and Pillow 10+ (step 2) |
 | Website tasks | Playwright and Chromium (step 2) |
 | Open PDFs in Skim | macOS and the Skim app |

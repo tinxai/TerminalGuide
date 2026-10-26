@@ -41,10 +41,21 @@ def popup_command(url):
 def main(argv=None):
     parser = argparse.ArgumentParser(prog='pageguide.py open', description=__doc__)
     parser.add_argument('url', nargs='?', help='Evidence link; defaults to the one on your clipboard')
+    parser.add_argument('--latest', action='store_true', help='Open the newest evidence from any agent (see pg inbox)')
+    parser.add_argument('--agent', help='With --latest: only this agent')
+    parser.add_argument('--repo', help='With --latest: only this repository')
     parser.add_argument('--popup', action='store_true', help='Show it in a tmux popup (run inside tmux)')
     parser.add_argument('--plain', action='store_true', help='Print the evidence as text instead')
     args = parser.parse_args(argv)
-    url = find_url(args.url) if args.url else clipboard_url()
+    if args.latest:
+        from evidence_index import entries
+        found = entries(args.agent, args.repo)
+        url = found[0]['citations'][0]['url'] if found and found[0].get('citations') else None
+        if not url:
+            print('pageguide: no evidence found yet; see pg inbox.', file=sys.stderr)
+            return 2
+    else:
+        url = find_url(args.url) if args.url else clipboard_url()
     if not url:
         print('pageguide: pass an evidence link (https://pageguide.invalid/evidence/... or pageguide://evidence/...) or copy one first.',
               file=sys.stderr)
