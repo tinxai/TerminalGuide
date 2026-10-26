@@ -41,10 +41,11 @@ and use a terminal that supports the Kitty graphics protocol.
 ## WezTerm
 
 By default WezTerm opens a clicked link in your browser, which shows "site can't be
-reached" for evidence links. PageGuide ships the handler as a file, `wezterm/pageguide.lua`, in the installed skill
-(`~/.claude/skills/pg/` or `~/.agents/skills/pg/`). Copy its contents into `~/.wezterm.lua`,
-above `return config` (on macOS: `pbcopy < ~/.claude/skills/pg/wezterm/pageguide.lua`), so a
-click opens the pane in a new tab instead (`q` closes it).
+reached" for evidence links. The handler is one file in this repo,
+[`skills/pageguide/wezterm/pageguide.lua`](../skills/pageguide/wezterm/pageguide.lua). Copy its
+contents into `~/.wezterm.lua`, above `return config`, so a click opens the pane in a new tab
+instead (`q` closes it). The installed skill has the same file, in `~/.claude/skills/pg/` or
+`~/.agents/skills/pg/` (on macOS: `pbcopy < ~/.claude/skills/pg/wezterm/pageguide.lua`).
 
 The file is self-contained and assumes `pg` is at `~/.local/bin/pg` (create it with
 `pageguide.py setup --launcher`). The login
