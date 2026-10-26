@@ -533,6 +533,11 @@ git pull --ff-only && python3 install.py ...   # installed from a clone
   - install the missing build for that Python: `python3 -m playwright install chromium`.
 
   `pg setup --check` shows whether the setup environment has its browser.
+- **A link is broken across two lines and clicking it fails.** A long link can be split by the
+  terminal. New links are short (about 50 characters) so this is rare, and clicking only the first
+  half now opens your newest evidence, where `n` / `p` move between that answer's citations.
+  Copying the whole link, even across the line break, and running `pg open` also works, as does
+  `pg open --latest`. Older, longer links keep working.
 - **A PDF quote isn't found.** Quotes must match the page text exactly, one column at a time.
   Scanned PDFs need OCR, which isn't supported.
 
