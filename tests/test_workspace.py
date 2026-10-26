@@ -17,7 +17,9 @@ import workspace_evidence as ui
 import herdr_integration as integration
 from code_diagram import diagram, hit_node, move_node
 from code_diagram_v2 import render as render_v2
-from diagram_viewer_v2 import hit_target as hit_v2_target, parent_focus as parent_v2_focus
+from diagram_viewer_v2 import (focus_position as v2_focus_position,
+                               hit_target as hit_v2_target,
+                               parent_focus as parent_v2_focus)
 
 
 class WorkspaceTests(unittest.TestCase):
@@ -287,6 +289,8 @@ class WorkspaceTests(unittest.TestCase):
         self.assertIn('CONNECTION DETAIL', edge_detail)
         self.assertEqual(edge_meta['focus_edge'], 0)
         self.assertIsNone(parent_v2_focus(doc, edge_meta))
+        self.assertEqual(v2_focus_position('edge', 'edge:0', 37), ('edge:0', 37))
+        self.assertEqual(v2_focus_position('stage', 'Execution', 37), ('Execution', 0))
         wide_detail, wide_meta = render_v2(doc, width=280, root_dir=doc['root'])
         self.assertEqual(wide_meta['width'], 280)
         self.assertIn('Start', wide_detail)

@@ -41,6 +41,11 @@ def hit_target(meta, x, y):
     return None
 
 
+def focus_position(kind, value, top):
+    """Edge highlighting preserves the reader's viewport; stage zoom resets it."""
+    return value, top if kind == 'edge' else 0
+
+
 def parent_focus(doc, meta):
     """Move one semantic level up: node → stage → system map."""
     if meta.get('focus_edge') is not None:
@@ -148,7 +153,7 @@ def view_diagram(doc, index=0, force=False):
                                     handoff = True
                                     break
                                 if kind in ('stage', 'edge'):
-                                    focus, top = value, 0
+                                    focus, top = focus_position(kind, value, top)
                                 else:
                                     selected = next(i for i, step in enumerate(doc['flow'])
                                                     if step['id'] == value)

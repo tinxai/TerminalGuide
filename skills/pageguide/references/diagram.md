@@ -157,7 +157,8 @@ from one card share a single bottom stem before branching. Click a stage to isol
 component to zoom into its evidence, or click any visible connector/relationship
 label to highlight that route and both endpoint cards in place. The full map
 remains stable and unrelated nodes/routes are dimmed rather than replaced by a
-new panel. The Source Evidence heading and
+new panel. Selecting a relationship also preserves the current vertical scroll
+position instead of jumping back to the top. The Source Evidence heading and
 **↗** affordance open its exact cited source. Arrow keys, Page Up/Down and the
 mouse wheel scroll the canvas. Escape moves back one level, **0** restores the
 system map, and **G** returns to the normal workspace. Enter on a focused
