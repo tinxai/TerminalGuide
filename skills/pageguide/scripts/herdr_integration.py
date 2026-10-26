@@ -17,9 +17,20 @@ from annotation_card import draw_annotation_card
 from code_style import init_code_palette
 
 # The reserved .invalid hostname is a local routing marker, never a web service.
-URL_RE = re.compile(r'https://pageguide\.invalid/evidence/([0-9a-f]{32})/([1-9][0-9]{0,5})\Z')
+URL_RE = re.compile(r'(?:https://pageguide\.invalid/evidence|pageguide://evidence)/([0-9a-f]{32})/([1-9][0-9]{0,5})\Z')
 PLUGIN_ID = 'pageguide.evidence'
 MAX_SNAPSHOT_BYTES = 80 * 1024 * 1024
+
+
+def link_prefix():
+    """Evidence links use https by default; `pageguide` makes them open the macOS link handler."""
+    choice = os.environ.get('PAGEGUIDE_LINK_SCHEME')
+    if choice is None:
+        try:
+            choice = (Path.home() / '.config/pageguide/link-scheme').read_text(encoding='utf-8')
+        except OSError:
+            choice = ''
+    return 'pageguide://evidence' if choice.strip().lower() == 'pageguide' else 'https://pageguide.invalid/evidence'
 
 
 def storage_dir():
@@ -101,7 +112,7 @@ def save_snapshot(doc, screenshot=None, source_url=None, original_screenshot=Non
         stream.write(data)
     return [dict(number=i + 1, label=note['label'], start_line=note['start_line'],
                  end_line=note['end_line'], **({'file': note['file']} if workspace else {}),
-                 url=f'https://pageguide.invalid/evidence/{identifier}/{i + 1}')
+                 url=f'{link_prefix()}/{identifier}/{i + 1}')
             for i, note in enumerate(doc['annotations'])]
 
 

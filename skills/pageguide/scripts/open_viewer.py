@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import sys
 
-URL = re.compile(r'https://pageguide\.invalid/evidence/[0-9a-f]{32}/[1-9][0-9]{0,5}')
+URL = re.compile(r'(?:https://pageguide\.invalid/evidence|pageguide://evidence)/[0-9a-f]{32}/[1-9][0-9]{0,5}')
 SCRIPT = Path(__file__).resolve().with_name('pageguide.py')
 CLIPBOARDS = (['pbpaste'], ['wl-paste', '--no-newline'], ['xclip', '-selection', 'clipboard', '-o'])
 
@@ -46,7 +46,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     url = find_url(args.url) if args.url else clipboard_url()
     if not url:
-        print('pageguide: pass an evidence link (https://pageguide.invalid/evidence/...) or copy one first.',
+        print('pageguide: pass an evidence link (https://pageguide.invalid/evidence/... or pageguide://evidence/...) or copy one first.',
               file=sys.stderr)
         return 2
     if args.popup:

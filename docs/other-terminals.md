@@ -78,8 +78,33 @@ Shift-click makes WezTerm handle the link, which runs the handler above.
 Inside tmux with `mouse on`, tmux captures the mouse the same way. Shift-click works there
 too, or copy the link and run `pg open`.
 
+## iTerm2 and other macOS terminals
+
+iTerm2 has no setting that runs a command when you click a link, so Cmd-click sends an
+`https://pageguide.invalid/...` link to your browser ("site can't be reached"). On macOS you
+can instead give citations their own link type that opens a small helper app:
+
+```sh
+python3 SKILL_DIR/scripts/pageguide.py setup --macos-handler --link-scheme pageguide
+```
+
+This builds `~/Applications/PageGuide Link Handler.app`, registers it for `pageguide://`
+links, and makes new citations use that link type. Clicking one opens a new iTerm2 window
+(or Terminal if iTerm2 isn't installed) running `pg open` for that citation. `q` closes it.
+The first time, macOS asks whether the app may control iTerm2; allow it. To use another
+terminal, put `terminal` (or `iterm`) in `~/.config/pageguide/terminal`.
+
+Herdr's Ctrl-click recognises only the `https` links, so if you also use Herdr, switch back
+with `setup --link-scheme https`. Remove the app with `setup --remove-macos-handler`.
+
+Whether your terminal turns a `pageguide://` link into something clickable depends on the
+terminal and agent. Pasting one into a shell and running `open 'pageguide://evidence/...'`
+always works.
+
 ## What was checked
 
 - The viewer runs and closes with `q` in a plain tmux session outside Herdr.
 - `pg open --popup` starts a tmux popup running the viewer.
-- In WezTerm 20240203, a Shift-click on a link runs the handler (its log shows the event). The plain click opened the browser because Claude Code captured it. Not checked end to end: the new tab opening from a real click after the final handler, images through tmux, the tmux key binding, and Linux clipboard tools.
+- In WezTerm 20240203, a Shift-click on a link opens the pane in a new tab. A plain click opened the browser, because Claude Code captures the mouse.
+- The macOS app opens a new iTerm2 window running the viewer when `open pageguide://evidence/...` runs. Not checked: clicking such a link in iTerm2 or inside Claude Code.
+- Not checked: images through tmux, the tmux key binding, and Linux clipboard tools.
