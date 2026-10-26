@@ -106,5 +106,5 @@ always works.
 - The viewer runs and closes with `q` in a plain tmux session outside Herdr.
 - `pg open --popup` starts a tmux popup running the viewer.
 - In WezTerm 20240203, a Shift-click on a link opens the pane in a new tab. A plain click opened the browser, because Claude Code captures the mouse.
-- The macOS app opens a new iTerm2 window running the viewer when `open pageguide://evidence/...` runs. Not checked: clicking such a link in iTerm2 or inside Claude Code.
+- The macOS app opens a new iTerm2 window running the viewer when `open pageguide://evidence/...` runs. Cmd-clicking such a link in iTerm2 opened the viewer (confirmed by the user).
 - Not checked: images through tmux, the tmux key binding, and Linux clipboard tools.

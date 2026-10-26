@@ -23,7 +23,8 @@ explanation on the right.
 ## Quick start
 
 You need **Python 3.9+** and macOS or Linux. [Herdr](https://herdr.dev) 0.9.3 or newer
-is needed for click-to-open evidence (see [Requirements](#requirements)).
+is one way to click evidence open; WezTerm and iTerm2 work too (see
+[Opening the evidence](#opening-the-evidence)).
 
 **1. Install the skill**
 
@@ -39,14 +40,15 @@ Choose your agents when it asks, or pass `-a claude-code`. It installs the skill
 **2. Set up PDF and website support** (skip if you only need code, log and CSV evidence)
 
 ```sh
-python3 ~/.claude/skills/pg/scripts/pageguide.py setup
+python3 ~/.claude/skills/pg/scripts/pageguide.py setup --launcher
 ```
 
 Use the skill folder your agent installed to (for example `~/.agents/skills/pg`). This
 creates a private Python environment with PyMuPDF, Pillow and Playwright, and downloads
 Chromium. It is safe to run again, and `setup --check` only reports what is installed.
-Useful options: `--no-browser` (skip Chromium), `--herdr` (register Ctrl-click evidence),
-`--launcher` (add a `pg` command for `pg diff --watch`; put `~/.local/bin` on your `PATH`).
+`--launcher` adds the `pg` command (used below); put `~/.local/bin` on your `PATH`. Other
+options: `--no-browser` (skip Chromium), `--herdr`, `--macos-handler` and `--link-scheme`
+(terminal setup, see [Opening the evidence](#opening-the-evidence)).
 
 If you skip this step, the agent tells you and runs it the first time a PDF or website
 task needs it.
@@ -155,8 +157,91 @@ For Git changes, run `pg diff --watch` in a terminal.
 
 ## Opening the evidence
 
-Evidence appears as numbered links in the agent's answer. **Hold Ctrl and click** one
-(Ctrl also on macOS) inside Herdr to open it in a pane.
+Evidence appears as numbered links in the agent's answer. The links are IDs for evidence
+saved on your machine, not web addresses, so a browser can't open them (it shows "site
+can't be reached"). Set up your terminal once so a click opens the evidence instead:
+
+| Terminal | Open a citation | One-time setup |
+|---|---|---|
+| [Herdr](#herdr) | Ctrl-click | `pg setup --herdr` |
+| [WezTerm](#wezterm) | Shift-click | a short handler in `~/.wezterm.lua` |
+| [iTerm2](#iterm2-macos) (macOS) | Cmd-click | `pg setup --macos-handler --link-scheme pageguide` |
+| [tmux and others](#tmux-and-other-terminals) | copy the link, run `pg open` | none |
+
+`pg` is the command added by `setup --launcher` in the quick start. Restart your agent
+after changing a setting. Updating the skill with `npx skills update` resets the Herdr
+setup, so run `pg setup --herdr` again.
+
+### Herdr
+
+Needs [Herdr](https://herdr.dev) 0.9.3 or newer, both the program and the running server.
+
+```sh
+pg setup --herdr
+pg setup --link-scheme https    # only if you switched to pageguide:// links for iTerm2
+```
+
+Hold **Ctrl** and click a citation (Ctrl also on macOS). It opens in a pane over the
+current one.
+
+### WezTerm
+
+Add this to `~/.wezterm.lua`, before `return config`. It needs `local act = wezterm.action`
+near the top, as in WezTerm's own examples, and `pg` at `~/.local/bin/pg`.
+
+<details>
+<summary>The handler</summary>
+
+```lua
+wezterm.on('open-uri', function(window, pane, uri)
+  if not uri:find('^https://pageguide%.invalid/evidence/') then
+    return
+  end
+  -- One click can raise this event more than once; open a single tab.
+  local last = wezterm.GLOBAL.pageguide_last or {}
+  local now = os.time()
+  if last.uri == uri and now - last.time < 3 then
+    return false
+  end
+  wezterm.GLOBAL.pageguide_last = { uri = uri, time = now }
+  window:perform_action(
+    act.SpawnCommandInNewTab {
+      args = { '/bin/zsh', '-lc', 'exec "$HOME/.local/bin/pg" open "$1"', 'pg', uri },
+    },
+    pane
+  )
+  return false
+end)
+```
+
+</details>
+
+WezTerm reloads the file by itself. **Hold Shift and click** a citation: agents such as
+Claude Code capture the mouse, and Shift hands the click back to WezTerm. The evidence opens
+in a new tab, and `q` closes it. Other links still open in your browser.
+
+### iTerm2 (macOS)
+
+```sh
+pg setup --macos-handler --link-scheme pageguide
+```
+
+This builds a small helper app, `~/Applications/PageGuide Link Handler.app`, and makes new
+citations use `pageguide://` links. **Cmd-click** a citation: macOS passes it to the helper,
+which opens a new iTerm2 window showing the evidence (Terminal.app if iTerm2 isn't
+installed). macOS asks once to let the helper control iTerm2; allow it. `q` closes the window.
+
+Herdr's Ctrl-click recognises only the `https` links, so use one setup or the other. Undo
+with `pg setup --link-scheme https`, and remove the app with
+`pg setup --remove-macos-handler`.
+
+### tmux and other terminals
+
+Copy a citation link and run `pg open` in another pane, or `pg open --popup` inside tmux. If
+the agent shows only `[1]`, ask it to "print the raw citation links". More in
+[other terminals](docs/other-terminals.md).
+
+### In the viewer
 
 | Key | Action |
 |---|---|
@@ -165,13 +250,6 @@ Evidence appears as numbered links in the agent's answer. **Hold Ctrl and click*
 | `o` | Compare with the original page or screenshot |
 | `d` / `t` | Show the explanation / the extracted text |
 | `x` | Open the PDF in Skim (macOS, PDF evidence) |
-
-Not using Herdr? Copy a link and run `pg open` (or `pg open --popup` in tmux). See
-[other terminals](docs/other-terminals.md).
-
-The links look like `https://pageguide.invalid/...`. They are IDs for evidence saved on
-your machine, not web addresses, so they do nothing in a browser and only work where they
-were created.
 
 ### Open PDF evidence in Skim (macOS)
 
@@ -193,7 +271,9 @@ the first time.
 |---|---|
 | Everything | Python 3.9+, macOS or Linux |
 | Installing with `npx skills` | Node.js 22.20+ |
-| Click-to-open evidence | [Herdr](https://herdr.dev) 0.9.3+ (client **and** running server) |
+| Ctrl-click in Herdr | [Herdr](https://herdr.dev) 0.9.3+ (client **and** running server) |
+| Shift-click in WezTerm | WezTerm with the handler above |
+| Cmd-click in iTerm2 | macOS, iTerm2 (or Terminal.app) and the helper app |
 | Evidence images in the pane | A terminal with Kitty graphics, such as Ghostty or Kitty |
 | PDF highlighting | PyMuPDF 1.24+ and Pillow 10+ (step 2) |
 | Website tasks | Playwright and Chromium (step 2) |
@@ -212,8 +292,8 @@ git pull --ff-only && python3 install.py ...   # installed from a clone
 
 ## If something doesn't work
 
-- **A link opens a "site can't be reached" page.** Expected in a browser. Ctrl-click it in
-  Herdr instead.
+- **A link opens a "site can't be reached" page.** Expected in a browser. Set up your
+  terminal as in [Opening the evidence](#opening-the-evidence), or run `pg open LINK`.
 - **`plugin requires Herdr 0.9.3 or newer`.** Run `herdr update` from a plain terminal outside
   Herdr, then `herdr server stop` (this closes your panes) and start Herdr again. Updating
   the program is not enough, because the old server keeps running. Check with `herdr status`.
