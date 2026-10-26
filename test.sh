@@ -84,14 +84,21 @@ if not items or not items[0].get('url'):
 print(items[0]['url'])
 PY
 )
+# Print terminal-specific forms of the same local snapshot regardless of which
+# terminal launched this test.
+EVIDENCE_PATH=${URL#*evidence/}
+HTTPS_URL="https://pageguide.invalid/evidence/$EVIDENCE_PATH"
+ITERM_URL="pageguide://evidence/$EVIDENCE_PATH"
 
 printf '\n%s\n' '=== Plain evidence validation ==='
 python3 "$HELPER" show "$URL" --plain
 
-# Mark the test URL explicitly with OSC 8 so WezTerm does not need to infer a
-# hyperlink from terminal text produced by an agent or multiplexer.
-printf '\n%s\n' '=== WezTerm clickable evidence link ==='
-printf '\033]8;;%s\033\\%s\033]8;;\033\\\n' "$URL" "$URL"
+# Mark both test URLs explicitly with OSC 8 so terminals do not need to infer a
+# hyperlink from text produced by an agent or multiplexer.
+printf '\n%s\n' '=== WezTerm clickable evidence link (Shift-click) ==='
+printf '\033]8;;%s\033\\%s\033]8;;\033\\\n' "$HTTPS_URL" "$HTTPS_URL"
+printf '\n%s\n' '=== iTerm2 clickable evidence link (Cmd-click) ==='
+printf '\033]8;;%s\033\\%s\033]8;;\033\\\n' "$ITERM_URL" "$ITERM_URL"
 
 if [ "$CHECK_HERDR" -eq 1 ]; then
     command -v herdr >/dev/null 2>&1 || {
@@ -138,13 +145,17 @@ fi
 cat <<EOF
 
 === Manual evidence-link test ===
-Open this complete raw citation URL:
 
-$URL
+  WezTerm: Shift-click this explicit link (opens evidence in a new tab)
+    $HTTPS_URL
 
-  WezTerm: Shift-click the explicit link (opens evidence in a new tab)
-  Herdr:   Ctrl-click the URL (opens the evidence overlay)
-  Any terminal: copy the URL, then run:
+  iTerm2:  Cmd-click this explicit link (opens evidence in a new window)
+    $ITERM_URL
+
+  Herdr:   Ctrl-click the HTTPS URL (opens the evidence overlay)
+    $HTTPS_URL
+
+  Any terminal: copy either URL, then run:
     pg open '$URL'
 
 If a Herdr overlay does not appear, run:
