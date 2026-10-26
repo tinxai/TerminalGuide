@@ -518,6 +518,21 @@ git pull --ff-only && python3 install.py ...   # installed from a clone
   the program is not enough, because the old server keeps running. Check with `herdr status`.
 - **No Ctrl-click, or a missing evidence pane.** Run `herdr plugin list` and look for
   `pageguide.evidence`. See [troubleshooting](docs/troubleshooting.md).
+- **Website tasks fail with "Executable doesn't exist" for a Chromium build such as
+  `chromium_headless_shell-1208`, though Chromium is installed.** Playwright needs the exact
+  browser build that matches its own version. The browser cache
+  (`~/Library/Caches/ms-playwright` on macOS) is per user, not per terminal or agent, so
+  WezTerm, iTerm2, Claude and Pi all see the same builds, one for each Playwright version that
+  downloaded one (for example 1148, 1223 and 1248). The error means this run used a Python whose
+  Playwright wants a build you don't have. The usual cause is a different `python3` first on your
+  `PATH` (Anaconda, pyenv) with its own Playwright. Another agent can work at the same time if
+  its Python matches a build already in the cache. Find out which Python was used with
+  `python3 -c "import sys; print(sys.executable)"`, then either:
+  - run PageGuide with the Python that `pg setup` prepared, which has the matching browser:
+    `~/.local/share/pageguide-pdf-venv/bin/python ~/.claude/skills/pg/scripts/pageguide.py web ...`, or
+  - install the missing build for that Python: `python3 -m playwright install chromium`.
+
+  `pg setup --check` shows whether the setup environment has its browser.
 - **A PDF quote isn't found.** Quotes must match the page text exactly, one column at a time.
   Scanned PDFs need OCR, which isn't supported.
 
