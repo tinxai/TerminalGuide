@@ -207,8 +207,9 @@ pg dashboard                   # full-screen view of every agent (below)
 ```
 
 Open any link as usual; the viewer shows `by codex · retry-fix · app@retry-fix` under its
-header. To name an agent's task, start it with `PAGEGUIDE_LABEL=auth-refactor` (and
-`PAGEGUIDE_AGENT=...` if its name isn't detected). Ask each agent to cite its completion
+header. Claude Code, Codex, Pi and OpenCode are recognised automatically, including one started
+from inside another. To name an agent's task, start it with `PAGEGUIDE_LABEL=auth-refactor`
+(and `PAGEGUIDE_AGENT=...` for any other agent). Ask each agent to cite its completion
 claims, such as the diff and the test output, and you can check them without reading five
 transcripts.
 

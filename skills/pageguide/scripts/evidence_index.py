@@ -18,23 +18,68 @@ def index_path():
     return storage_dir() / 'index.jsonl'
 
 
-def agent_name(env=None):
-    """Which coding agent is running this command. PAGEGUIDE_AGENT wins."""
+AGENT_COMMANDS = ('claude', 'codex', 'pi', 'opencode')  # names these agents run under
+
+
+def env_agents(env):
+    """Agents whose variables are present. A child started by another agent has both."""
+    found = []
+    ai = (env.get('AI_AGENT') or '').split('/')[0].split('_')[0].lower()
+    if env.get('PI_CODING_AGENT') or ai == 'pi':
+        found.append('pi')
+    if any(k.startswith('CODEX_') for k in env) or ai == 'codex':
+        found.append('codex')
+    if any(k.startswith('OPENCODE') for k in env) or ai == 'opencode':
+        found.append('opencode')
+    if env.get('CLAUDECODE') or any(k.startswith('CLAUDE_CODE_') for k in env) or ai.startswith('claude'):
+        found.append('claude')
+    return found
+
+
+def ancestor_agent(pid=None, depth=12):
+    """The nearest parent process that is a known agent, by command name; None if unsure."""
+    pid = pid or os.getpid()
+    for _ in range(depth):
+        try:
+            out = subprocess.run(['ps', '-o', 'ppid=,command=', '-p', str(pid)], capture_output=True,
+                                 text=True, timeout=3).stdout.strip()
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        if not out:
+            return None
+        parent, _, command = out.partition(' ')
+        name = Path((command.strip().split() or [''])[0]).name
+        if name in AGENT_COMMANDS and pid != os.getpid():
+            return name
+        if not parent.strip().isdigit() or int(parent) <= 1:
+            return None
+        pid = int(parent)
+    return None
+
+
+def agent_name(env=None, ancestor=ancestor_agent):
+    """Which coding agent is running this command. PAGEGUIDE_AGENT wins.
+
+    Environment variables are inherited, so an agent started from inside another
+    one shows both. Then the nearest agent process above us decides."""
     env = os.environ if env is None else env
     if env.get('PAGEGUIDE_AGENT'):
         return env['PAGEGUIDE_AGENT'].strip()[:40]
-    if env.get('CLAUDECODE') or any(k.startswith('CLAUDE_CODE_') for k in env):
-        return 'claude'
-    if any(k.startswith('CODEX_') for k in env):
-        return 'codex'
-    if any(k.startswith('OPENCODE') for k in env):
-        return 'opencode'
+    found = env_agents(env)
+    if len(found) == 1:
+        return found[0]
+    if found:
+        near = ancestor()
+        return near if near in found else found[0]
     return (env.get('AI_AGENT') or 'unknown').split('/')[0].strip()[:40] or 'unknown'
 
 
-def session_id(env=None):
+def session_id(env=None, agent=None):
     env = os.environ if env is None else env
-    for key in ('PAGEGUIDE_SESSION', 'CLAUDE_CODE_SESSION_ID', 'CODEX_THREAD_ID', 'CODEX_SESSION_ID'):
+    agent = agent or agent_name(env)
+    keys = dict(pi=('PI_SESSION_ID',), codex=('CODEX_THREAD_ID', 'CODEX_SESSION_ID'),
+                claude=('CLAUDE_CODE_SESSION_ID',)).get(agent, ())
+    for key in ('PAGEGUIDE_SESSION',) + keys:
         if env.get(key):
             return env[key].strip()[:8]
     return ''
@@ -58,7 +103,8 @@ def git_info(cwd):
 def origin(cwd=None, env=None):
     env = os.environ if env is None else env
     cwd = cwd or os.getcwd()
-    data = dict(agent=agent_name(env), session=session_id(env), label=(env.get('PAGEGUIDE_LABEL') or '').strip()[:60],
+    agent = agent_name(env)
+    data = dict(agent=agent, session=session_id(env, agent), label=(env.get('PAGEGUIDE_LABEL') or '').strip()[:60],
                 cwd=str(cwd), **git_info(cwd))
     return {k: v for k, v in data.items() if v}
 
