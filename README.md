@@ -97,11 +97,45 @@ The agent runs the equivalent of
 private, as long as your own `psql` can reach it (VPN or tunnel included). Keep
 passwords out of the command by using `PGPASSWORD` or `~/.pgpass`, and add `limit`.
 
-Checked with SQLite, Neon and Supabase (Postgres). Supabase's direct host is IPv6-only,
-so on an IPv4 network use its session pooler host instead.
-
 The result is a snapshot saved in plain text on your machine and read by the agent, so
 use a read-only user and avoid sensitive columns. Highlights mark whole rows, not cells.
+
+#### Set up a cloud database to try it
+
+Checked with SQLite, Neon and Supabase (both Postgres). The free tiers and the names in
+each dashboard change, so follow the current provider docs if a menu differs.
+
+1. **Install `psql`.** On macOS: `brew install libpq`, then
+   `export PATH=/opt/homebrew/opt/libpq/bin:$PATH`. On Debian or Ubuntu:
+   `sudo apt install postgresql-client`.
+2. **Create a project** on [Neon](https://neon.com) or [Supabase](https://supabase.com)
+   and find its connection details (host, port, user, database, and the password you chose):
+   - **Neon:** open the project and copy the connection string from **Connect**. The host
+     ends in `neon.tech`. Neon's default role owns the database, so prefer a read-only role
+     for anything real.
+   - **Supabase:** click **Connect** and choose the **Session pooler**. The user looks like
+     `postgres.<project-ref>` and the host like `aws-0-<region>.pooler.supabase.com`.
+     The direct host (`db.<ref>.supabase.co`) is IPv6-only and fails on IPv4 networks.
+3. **Set the details as environment variables** in your terminal, before starting your
+   agent. Never paste the connection string into the chat, because it contains the password:
+
+   ```sh
+   export PGHOST=<host> PGPORT=5432 PGUSER=<user> PGDATABASE=<database> PGSSLMODE=require
+   read -s PGPASSWORD && export PGPASSWORD    # type the password; it isn't shown
+   psql -c "select 1"                         # should print a row
+   ```
+
+4. **Load fake data** (use test data, not real records):
+
+   ```sh
+   psql -c "create table orders(id int, email text, total numeric);
+   insert into orders values (4012,'alice@example.com',9800),(3877,'bob@example.com',7450.5),(4190,'carol@example.com',6120),(3501,'dave@example.com',5990.25);"
+   ```
+
+5. **Ask the agent** from that same terminal, using the example query above. Ctrl-click
+   the citation to see the row highlighted.
+
+When you are done, delete the test project or reset its password.
 
 For Git changes, run `pg diff --watch` in a terminal.
 
