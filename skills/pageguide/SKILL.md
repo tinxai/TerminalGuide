@@ -112,8 +112,9 @@ multi-file explanation, not only for an explicit "diagram" request:
 - Set `view: "diagram"`.
 - Add a `flow` node for every meaningful component, each linked to a verified
   source annotation.
-- Give every evidenced `edge` a one-word or two-word relationship label, and use
-  contiguous `group` values for subsystem rectangles.
+- Give every evidenced `edge` a one-word or two-word relationship label. Every
+  visible route must render that label directly on the line; use contiguous
+  `group` values for subsystem rectangles.
 - Never save a multi-file workspace with an empty `flow`: if you author files
   and annotations, you also author the `flow` nodes and `edges` that connect
   them, so pressing **G** opens a real diagram.

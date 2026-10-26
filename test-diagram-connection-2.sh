@@ -63,6 +63,7 @@ assert wmeta["stage_routes"] == cross_stage
 assert "LEGEND" in text and "database" in text, "component legend"
 assert "┄┄ relationship ▷" in text and "color-safe crossing" in text, "relationship legend"
 assert wmeta['crossing_policy'] == 'horizontal-overpass'
+assert wmeta['labeled_route_edges'] == wmeta['routed_edge_ids'], "every route needs text"
 assert "writes raw ▷" in text, "relationship text should sit on its connection lane"
 
 # Tier 2 — consistent cell-aligned dashed connectors and hollow arrowheads

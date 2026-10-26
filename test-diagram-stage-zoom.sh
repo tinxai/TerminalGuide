@@ -53,6 +53,7 @@ assert 'STAGE HANDOFFS' in overview_text
 assert 'LEGEND' in overview_text
 assert '┄┄ relationship ▷' in overview_text and 'color-safe crossing' in overview_text
 assert overview_meta['crossing_policy'] == 'horizontal-overpass'
+assert overview_meta['labeled_route_edges'] == overview_meta['routed_edge_ids']
 assert 'writes raw ▷' in overview_text
 assert '[03d→04a] Retriever · searches chunks · Vector index' in overview_text
 assert '[03d→04a] searches chunks ▷' in overview_text

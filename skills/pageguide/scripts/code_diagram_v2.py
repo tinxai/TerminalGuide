@@ -526,15 +526,15 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
                     full_relation = short(
                         f"[{node['address']}→{dst['address']}] {label} {arrow_mark}", 44)
                     label_room = right - left - 2
+                    label_y = route_y // 4
                     if label_room >= len(full_relation):
                         relation = full_relation
                         label_x = left + max(1, (right - left - len(relation)) // 2)
                     else:
-                        # Vertically aligned endpoints provide no horizontal
-                        # label span; place the full relationship at the start
-                        # of the otherwise empty inter-stage lane.
+                        # Vertically aligned endpoints get a label beside their
+                        # route rather than a detached caption at the far left.
                         relation = full_relation
-                        label_x = graph_left + 2
+                        label_x = source_x // 2 + 2
                 else:
                     # Only stage-skipping relationships use the reserved side
                     # corridor; these are rare and need a clear bypass around
@@ -557,14 +557,21 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
                     arrow_mark = '▷' if edge_style == 'dashed' else '▶'
                     relation = short(
                         f"[{node['address']}→{dst['address']}] {label} {arrow_mark}", 44)
-                    label_x = graph_left + 2
+                    horizontal_segments = [
+                        (source_cell, channel_x, source_lane // 4),
+                        (channel_x, target_cell, target_lane // 4),
+                    ]
+                    seg_start, seg_end, label_y = max(
+                        horizontal_segments, key=lambda segment: abs(segment[1] - segment[0]))
+                    seg_left, seg_right = sorted((seg_start, seg_end))
+                    label_x = seg_left + max(1, (seg_right - seg_left - len(relation)) // 2)
                 char_points = [(x // 2, y // 4) for x, y in points]
                 stage_paths.append((char_points, color, edge_style, edge_index,
                                     node['index'], edge_index == focus_edge))
                 if edge_style == 'dashed':
                     arrow = (*arrow[:2], {'▾': '▿', '▴': '▵'}.get(arrow[2], arrow[2]), arrow[3])
                 arrows.append(arrow)
-                handoff_labels.append((label_x, source_lane // 4, relation, accent, edge_index))
+                handoff_labels.append((label_x, label_y, relation, accent, edge_index))
                 for (x0, y0), (x1, y1) in zip(char_points, char_points[1:]):
                     edge_hits.append(dict(edge=f"edge:{edge_index}", index=edge_index,
                                           x=min(x0, x1), y=min(y0, y1),
@@ -604,6 +611,11 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
                 stage_paths.append((char_points, color, 'dashed', edge_index,
                                     node['index'], edge_index == focus_edge))
                 arrows.append((target_x, target_y - 1, '▿', accent))
+                relation = short(label + ' ▷', CARD_W + 2)
+                span_left, span_right = sorted((source_x, target_x))
+                label_x = (span_left + max(1, (span_right - span_left - len(relation)) // 2)
+                           if span_right > span_left else source_x + 2)
+                edge_labels.append((label_x, route_y, relation, accent, edge_index))
                 for (x0, y0), (x1, y1) in zip(char_points, char_points[1:]):
                     edge_hits.append(dict(edge=f"edge:{edge_index}", index=edge_index,
                                           x=min(x0, x1), y=min(y0, y1),
@@ -676,8 +688,11 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
         run(grid, heading_x, heading_y, heading,
             fg=heading_color, bg=BASE, bold=True)
 
-    # Relationship text gets its own lane between each adjacent pair. Paint a
-    # quiet backing strip so braille never reduces the label's legibility.
+    # Every rendered route owns a visible one/two-word description. Keep the
+    # IDs in metadata so coverage is testable rather than merely aspirational.
+    routed_edge_ids = sorted({path[3] for path in stage_paths})
+    labeled_route_edges = sorted({item[4] for item in edge_labels + handoff_labels})
+    # Relationship text gets its own lane between each adjacent pair.
     for label_x, label_y, label, color, edge_index in edge_labels + handoff_labels:
         label_x = max(graph_left + 1, min(graph_right - len(label) - 1, label_x))
         for offset in range(len(label)):
@@ -781,6 +796,8 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
                  for node in nodes]
     return out, dict(nodes=nodes, node_hits=node_hits, stage_hits=stage_hits,
                      edge_hits=edge_hits, edge_cell_hits=edge_cell_hits,
+                     routed_edge_ids=routed_edge_ids,
+                     labeled_route_edges=labeled_route_edges,
                      source_ports=list(source_ports.values()),
                      route_crossings=route_crossings,
                      crossing_policy='horizontal-overpass',

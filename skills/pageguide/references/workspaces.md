@@ -67,6 +67,8 @@ endpoints such as `[03d→04a]`; the ledger also preserves every label as a comp
 and route notation. Every node has one output stem; multiple outgoing
 relationships branch only after sharing that stem. Different-colored routes
 enter separate target ports and use non-joining overpasses wherever they cross.
+Every visible route carries its one-word or two-word description directly on a
+horizontal segment, including wrapped and side-corridor relationships.
 Clicking a stage isolates its components;
 clicking a component zooms to its source evidence and direct relationships;
 clicking a connector or relationship label keeps the full map in place while

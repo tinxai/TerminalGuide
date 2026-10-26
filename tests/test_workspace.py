@@ -276,6 +276,7 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(meta['stage_routes'], 1)
         self.assertEqual(meta['source_ports'], [dict(index=0, address='01a', x=25, y=16)])
         self.assertEqual(meta['crossing_policy'], 'horizontal-overpass')
+        self.assertEqual(meta['labeled_route_edges'], meta['routed_edge_ids'])
         edge_hit = meta['edge_hits'][-1]
         self.assertEqual(hit_v2_target(meta, edge_hit['x'], edge_hit['y']),
                          ('edge', 'edge:0'))
