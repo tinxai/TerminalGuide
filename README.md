@@ -157,6 +157,32 @@ When you are done, delete the test project or reset its password.
 
 For Git changes, run `pg diff --watch` in a terminal.
 
+## Checking one answer across apps
+
+Real questions rarely live in one file. Ask one question that names several sources and the
+answer comes back with a separate citation for each, so every claim can be checked in the
+place it came from. Each citation opens the way its own type does: a slide in PowerPoint, a
+PDF in Skim, everything else in the evidence pane.
+
+| Use case | Ask something like | Evidence you get back |
+|---|---|---|
+| **Is the deck telling the truth?** | "Check `sales-review.pptx` against `orders.csv`. Which numbers on the slides are wrong?" | Each claim circled on its slide, next to the CSV rows that confirm or contradict it |
+| **Why did the deploy fail?** | "Why did `build.log` fail, and which commit or code caused it?" | The failing log lines, the Git diff hunk, the retry code, and the vendor page that explains the error |
+| **Contract versus reality** | "Does the invoice in `invoices.csv` match the price clause in `contract.pdf`?" | The clause highlighted on its PDF page and the invoice rows highlighted |
+| **Policy check** | "Does what HR recorded in our database follow `remote-work-policy.pdf`?" | The policy sentence on its page and the exact database rows from a read-only query |
+| **Paper claim versus code** | "The paper says it uses exponential backoff. Does `retry.py` do that?" | The paper passage highlighted and the function lines that implement it |
+| **Review a data change** | "What did this PR change, and did the report numbers move?" | The diff, the query result before and after, and the slide or PDF that quotes the number |
+
+A few things to know:
+
+- Name the files or sources in your question. PageGuide reads only what you point it at.
+- Each source gets its own link, so a wrong claim is checked at its source, not in a summary.
+- For a slide deck, export it to PDF first and keep the `.pptx` next to it, and the agent can
+  link the deck so a click opens PowerPoint (see
+  [slide evidence](#open-slide-evidence-in-powerpoint-macos)).
+- Email, chat and Excel or Word files are not supported yet. Export a spreadsheet to CSV, and
+  a document to PDF, to cite them.
+
 ## Opening the evidence
 
 Evidence appears as numbered links in the agent's answer. The links are IDs for evidence
