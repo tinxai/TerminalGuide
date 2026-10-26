@@ -149,8 +149,8 @@ at SKILL_DIR/scripts/pageguide.py using Python 3.9+; do not assume the CLI is on
 4. Render useful terminal callouts:
    python3 SKILL_DIR/scripts/pageguide.py guide SOURCE --annotations NOTES.json
 
-   **Inside Herdr:** if HERDR_ENV=1, inspect `herdr plugin list`. When
-   `pageguide.evidence` is enabled, prefer native evidence citations:
+   **In every terminal** (Herdr, tmux, WezTerm, plain), save native evidence
+   citations. Do not fall back to an HTML report just because Herdr is absent:
    python3 SKILL_DIR/scripts/pageguide.py cite SOURCE --annotations NOTES.json --json
 
    For a stacked source view, cite several files together with the command below.
@@ -158,24 +158,29 @@ at SKILL_DIR/scripts/pageguide.py using Python 3.9+; do not assume the CLI is on
    python3 SKILL_DIR/scripts/pageguide.py cite FILE1 FILE2 --annotations NOTES1.json --annotations NOTES2.json --json
    Put the returned URLs in inline Markdown citations beside your explanation,
    such as [1](RETURNED_URL). Preserve each URL exactly; its identifier refers to
-   a saved snapshot on this machine. Tell the user to **Ctrl-click** the citation
-   to open a terminal overlay and press q or Escape to close it. No HTML needs
-   to be opened. This is click activation, not hovering. In code/log evidence, n/p
+   a saved snapshot on this machine. In code/log evidence, n/p
    selects another callout, arrows scroll, and Ctrl+/ toggles source search.
    Web evidence keeps the screenshot visible with its own details controls.
 
-   Do not open an overlay automatically while composing an answer. A click
+   Tell the user how to open a citation, by checking `HERDR_ENV`:
+   - **HERDR_ENV=1 and `herdr plugin list` shows `pageguide.evidence`:** Ctrl-click
+     the citation to open a terminal overlay; q or Escape closes it. This is click
+     activation, not hovering.
+   - **Otherwise** (tmux, WezTerm, plain terminals): the link does not open on click
+     by default. Tell the user to copy it and run `pg open` (`pg open --popup` inside
+     tmux), or `python3 SKILL_DIR/scripts/pageguide.py open LINK`. A terminal
+     can be set to open links on click; see docs/other-terminals.md.
+     Never tell them to open the link in a browser.
+
+   Do not open an overlay automatically while composing an answer. In Herdr a click
    supplies the host's pane context. For an explicitly requested direct open,
    use scripts/herdr_integration.py open URL --target-pane PANE_ID. Verify the
    intended pane through Herdr's live metadata; daemon-inherited HERDR_PANE_ID
    can be stale. The target must already be focused. Never pick an unrelated
    pane or change focus just to satisfy that check.
 
-   **Outside Herdr** (tmux, WezTerm, plain terminals) the citation links do not
-   open on click. Return them as usual and tell the user to copy one and run
-   `pg open` (`pg open --popup` inside tmux), or `python3 SKILL_DIR/scripts/pageguide.py open LINK`.
-
-   **Without the Herdr plugin, or if HTML is requested:** generate a report:
+   **Only if the user asks for HTML** (or the evidence store cannot be written):
+   generate a report:
    python3 SKILL_DIR/scripts/pageguide.py view SOURCE --annotations NOTES.json -o REPORT.html
    Use unique report names to preserve earlier work. Add --open only when opening
    a browser is appropriate in the user's environment. For remote/headless hosts,
