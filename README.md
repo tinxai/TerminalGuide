@@ -161,12 +161,16 @@ Evidence appears as numbered links in the agent's answer. The links are IDs for 
 saved on your machine, not web addresses, so a browser can't open them (it shows "site
 can't be reached"). Set up your terminal once so a click opens the evidence instead:
 
-| Terminal | Open a citation | One-time setup |
-|---|---|---|
-| [Herdr](#herdr) | Ctrl-click | `pg setup --herdr` |
-| [WezTerm](#wezterm) | Shift-click | a short handler in `~/.wezterm.lua` |
-| [iTerm2](#iterm2-macos) (macOS) | Cmd-click | `pg setup --macos-handler` |
-| [tmux and others](#tmux-and-other-terminals) | copy the link, run `pg open` | none |
+| Terminal | Open a citation | One-time setup | Link type |
+|---|---|---|---|
+| [Herdr](#herdr) | Ctrl-click | `pg setup --herdr` | `https://pageguide.invalid/...` |
+| [WezTerm](#wezterm) | Shift-click | a short handler in `~/.wezterm.lua` | `https://pageguide.invalid/...` |
+| [iTerm2](#iterm2-macos) (macOS) | Cmd-click | `pg setup --macos-handler` | `pageguide://...` |
+| [tmux and others](#tmux-and-other-terminals) | copy the link, run `pg open` | none | `https://pageguide.invalid/...` |
+
+The link type is picked for you: Herdr and WezTerm run a click handler on the `https` link,
+while iTerm2 can't, so there the link opens a small helper app. Neither is a real web
+address. Hold the modifier shown when you click, because plain clicks may go to the agent.
 
 `pg` is the command added by `setup --launcher` in the quick start. Restart your agent
 after changing a setting. Updating the skill with `npx skills update` resets the Herdr
