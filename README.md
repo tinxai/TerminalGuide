@@ -97,6 +97,9 @@ The agent runs the equivalent of
 private, as long as your own `psql` can reach it (VPN or tunnel included). Keep
 passwords out of the command by using `PGPASSWORD` or `~/.pgpass`, and add `limit`.
 
+Checked with SQLite, Neon and Supabase (Postgres). Supabase's direct host is IPv6-only,
+so on an IPv4 network use its session pooler host instead.
+
 The result is a snapshot saved in plain text on your machine and read by the agent, so
 use a read-only user and avoid sensitive columns. Highlights mark whole rows, not cells.
 
