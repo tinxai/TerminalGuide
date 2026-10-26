@@ -208,6 +208,9 @@ at SKILL_DIR/scripts/pageguide.py using Python 3.9+; do not assume the CLI is on
    For a stacked source view, cite several files together with the command below.
    For a process walkthrough with tabs/tree/flow, use a code workspace as above:
    python3 SKILL_DIR/scripts/pageguide.py cite FILE1 FILE2 --annotations NOTES1.json --annotations NOTES2.json --json
+   Keep each link in one piece: a terminal that wraps a long line can split a link in two, and a click then opens only
+   its first half. Put the link at the start of a line or right after a short label (`[1] Retry logic: URL`), not at
+   the end of a long sentence, and never insert spaces or line breaks inside it.
    Put the returned URLs in inline Markdown citations beside your explanation,
    such as [1](RETURNED_URL). Preserve each URL exactly; its identifier refers to
    a saved snapshot on this machine. In code/log evidence, n/p

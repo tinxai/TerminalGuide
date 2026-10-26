@@ -206,6 +206,47 @@ class IndexTests(unittest.TestCase):
             self.assertEqual(open_viewer.main(['--latest', '--agent', 'ghost']), 2)
 
 
+class ShortLinkTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        patcher = patch.dict(os.environ, XDG_STATE_HOME=self.temp.name)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        source = Path(self.temp.name) / 'a.py'
+        source.write_text('def f():\n    return 1\n')
+        notes = Path(self.temp.name) / 'n.json'
+        notes.write_text(json.dumps([dict(start_line=2, end_line=2, label='One', note='n', quote='return 1',
+                                          kind='evidence')]))
+        self.doc = pg.make_document(str(source), str(notes))
+
+    def test_new_links_are_short_and_still_load(self):
+        url = integration.save_snapshot(self.doc)[0]['url']
+        ident = url.split('/')[-2]
+        self.assertEqual(len(ident), 16)
+        self.assertLess(len(url), 60)
+        loaded, index = integration.load_snapshot(url)
+        self.assertEqual(index, 0)
+        self.assertEqual(len(integration.parse_url(url)[0]), 32)   # resolved to the stored file
+        full = integration.parse_url(url)[0]
+        self.assertEqual(integration.load_snapshot(url.replace(ident, full))[1], 0)  # old long form too
+
+    def test_a_missing_snapshot_is_reported_when_loaded_not_when_parsed(self):
+        url = 'https://pageguide.invalid/evidence/' + 'ab' * 8 + '/1'
+        self.assertEqual(integration.parse_url(url), ('ab' * 8, 0))
+        with self.assertRaises(ValueError):
+            integration.load_snapshot(url)
+
+    def test_two_snapshots_never_share_a_short_id(self):
+        with patch('uuid.uuid4') as fake:
+            from types import SimpleNamespace
+            fake.side_effect = [SimpleNamespace(hex='a' * 32), SimpleNamespace(hex='a' * 16 + 'b' * 16),
+                                SimpleNamespace(hex='c' * 32)]
+            first = integration.save_snapshot(self.doc)[0]['url']
+            second = integration.save_snapshot(self.doc)[0]['url']
+        self.assertNotEqual(first.split('/')[-2], second.split('/')[-2])
+
+
 class GitInfoTests(unittest.TestCase):
     def test_worktrees_report_the_main_repo_name_and_their_branch(self):
         with tempfile.TemporaryDirectory() as temp:
