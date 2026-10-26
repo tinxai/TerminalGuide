@@ -303,7 +303,7 @@ can't be reached"). Set up your terminal once so a click opens the evidence inst
 | Terminal | Open a citation | One-time setup | Link type |
 |---|---|---|---|
 | [Herdr](#herdr) | Ctrl-click | `pg setup --herdr` | `https://pageguide.invalid/...` |
-| [WezTerm](#wezterm) | Shift-click | a short handler in `~/.wezterm.lua` | `https://pageguide.invalid/...` |
+| [WezTerm](#wezterm) | Shift-click | `pg setup --wezterm` | `https://pageguide.invalid/...` |
 | [iTerm2](#iterm2-macos) (macOS) | Cmd-click | `pg setup --macos-handler` | `pageguide://...` |
 | [tmux and others](#tmux-and-other-terminals) | copy the link, run `pg open` | none | `https://pageguide.invalid/...` |
 
@@ -328,21 +328,21 @@ current one.
 
 ### WezTerm
 
-The click handler is one small file in this repo:
-**[`skills/pageguide/wezterm/pageguide.lua`](skills/pageguide/wezterm/pageguide.lua)**.
-Open it, copy everything in it, and paste it into your `~/.wezterm.lua` above the line
-`return config`. (Don't have that file? Create it; WezTerm reads it on its own.)
-
-The same file is installed on your machine with the skill, so from a terminal you can copy it
-without opening GitHub. The folder is `pg` there, not `pageguide`:
+One command adds the click handler to your WezTerm config:
 
 ```sh
-pbcopy < ~/.claude/skills/pg/wezterm/pageguide.lua     # macOS; then paste into ~/.wezterm.lua
+pg setup --wezterm
 ```
 
-If your agent installed the skill elsewhere (for example `~/.agents/skills/pg`), use that
-folder. The file is self-contained, so it does not matter what else your config defines. It
-needs `pg` at `~/.local/bin/pg`; create it with `pg setup --launcher`.
+It puts the handler above the `return config` line in `~/.wezterm.lua` (or creates the file),
+keeps a backup next to it (`~/.wezterm.lua.bak-pageguide`), and does nothing if the handler is
+already there. `pg setup --remove-wezterm` takes it out again. If your config has no
+`return config` line, it stops and tells you, without touching the file.
+
+Prefer to do it by hand? The handler is one small file in this repo,
+**[`skills/pageguide/wezterm/pageguide.lua`](skills/pageguide/wezterm/pageguide.lua)**. Copy
+everything in it and paste it into `~/.wezterm.lua` above `return config`. It needs `pg` at
+`~/.local/bin/pg`; create it with `pg setup --launcher`.
 
 WezTerm reloads the file by itself. **Hold Shift and click** a citation: agents such as
 Claude Code capture the mouse, and Shift hands the click back to WezTerm. The evidence opens

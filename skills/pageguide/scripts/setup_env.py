@@ -89,10 +89,27 @@ def main(argv=None):
     parser.add_argument('--macos-handler', action='store_true',
                         help='Build the macOS app that opens pageguide:// links in iTerm2 or Terminal')
     parser.add_argument('--remove-macos-handler', action='store_true', help='Remove that app')
+    parser.add_argument('--wezterm', action='store_true',
+                        help='Add the Shift-click handler to your WezTerm config (a backup is kept)')
+    parser.add_argument('--remove-wezterm', action='store_true', help='Take that handler out again')
     parser.add_argument('--link-scheme', choices=('auto', 'pageguide', 'https'),
                         help='Force the citation link type; auto (default) uses https except in iTerm2 with the macOS app')
     args = parser.parse_args(argv)
     try:
+        if args.wezterm or args.remove_wezterm:
+            import wezterm_setup
+            if args.remove_wezterm:
+                outcome, path = wezterm_setup.remove()
+                print({'removed': f'Removed the PageGuide handler from {path}.',
+                       'absent': f'No PageGuide handler found in {path}.'}[outcome])
+            else:
+                outcome, path, saved = wezterm_setup.install()
+                print({'created': f'Created {path} with the PageGuide handler.',
+                       'added': f'Added the PageGuide handler to {path} (backup: {saved}).',
+                       'present': f'The PageGuide handler is already in {path}; nothing changed.'}[outcome])
+                if outcome != 'present':
+                    print('WezTerm reloads it by itself. Shift-click a citation to open it.')
+            return 0
         if args.macos_handler or args.remove_macos_handler or args.link_scheme:
             from macos_handler import build_app, remove_app, set_link_scheme
             if args.remove_macos_handler:
