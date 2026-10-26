@@ -1,24 +1,46 @@
 name: Tests
-on: [push, pull_request, workflow_dispatch]
+
+# Kept cheap on purpose: macOS minutes cost ten times Linux ones, and a branch used to run
+# twice (push and pull_request). Pull requests run the Linux jobs; the macOS job runs when
+# something lands on main (or when started by hand).
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['README.md', 'docs/**']
+  pull_request:
+    paths-ignore: ['README.md', 'docs/**']
+  workflow_dispatch:
+
+# A newer push to the same branch replaces the run still going for the old one.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
+
 jobs:
   python:
+    runs-on: ubuntu-latest
     strategy:
       matrix:
-        include:
-          - os: ubuntu-latest
-            python: "3.9"
-          - os: ubuntu-latest
-            python: "3.13"
-          - os: macos-latest
-            python: "3.13"
-    runs-on: ${{ matrix.os }}
+        python: ["3.9", "3.13"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
+      - run: python -m unittest discover -s tests -p 'test_*.py' -v
+      - run: sh -n install.sh
+  python-macos:
+    # Not on pull requests: see the note at the top.
+    if: github.event_name != 'pull_request'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
       - run: python -m unittest discover -s tests -p 'test_*.py' -v
       - run: sh -n install.sh
   browser:
