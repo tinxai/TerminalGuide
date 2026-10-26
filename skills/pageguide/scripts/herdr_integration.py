@@ -23,14 +23,27 @@ MAX_SNAPSHOT_BYTES = 80 * 1024 * 1024
 
 
 def link_prefix():
-    """Evidence links use https by default; `pageguide` makes them open the macOS link handler."""
+    """Choose the evidence link type for the terminal this runs in.
+
+    https links are what Herdr's Ctrl-click and a WezTerm handler recognise. iTerm2 cannot run
+    code on a click, so there pageguide:// links open the macOS helper app, if it is installed.
+    PAGEGUIDE_LINK_SCHEME or ~/.config/pageguide/link-scheme (pageguide, https) overrides this.
+    """
+    https, custom = 'https://pageguide.invalid/evidence', 'pageguide://evidence'
     choice = os.environ.get('PAGEGUIDE_LINK_SCHEME')
     if choice is None:
         try:
             choice = (Path.home() / '.config/pageguide/link-scheme').read_text(encoding='utf-8')
         except OSError:
             choice = ''
-    return 'pageguide://evidence' if choice.strip().lower() == 'pageguide' else 'https://pageguide.invalid/evidence'
+    choice = choice.strip().lower()
+    if choice in ('pageguide', 'https'):
+        return custom if choice == 'pageguide' else https
+    if os.environ.get('HERDR_ENV') == '1':
+        return https
+    in_iterm = os.environ.get('TERM_PROGRAM') == 'iTerm.app' or os.environ.get('LC_TERMINAL') == 'iTerm2'
+    helper = Path.home() / 'Applications' / 'PageGuide Link Handler.app'
+    return custom if sys.platform == 'darwin' and in_iterm and helper.is_dir() else https
 
 
 def storage_dir():

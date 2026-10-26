@@ -165,7 +165,7 @@ can't be reached"). Set up your terminal once so a click opens the evidence inst
 |---|---|---|
 | [Herdr](#herdr) | Ctrl-click | `pg setup --herdr` |
 | [WezTerm](#wezterm) | Shift-click | a short handler in `~/.wezterm.lua` |
-| [iTerm2](#iterm2-macos) (macOS) | Cmd-click | `pg setup --macos-handler --link-scheme pageguide` |
+| [iTerm2](#iterm2-macos) (macOS) | Cmd-click | `pg setup --macos-handler` |
 | [tmux and others](#tmux-and-other-terminals) | copy the link, run `pg open` | none |
 
 `pg` is the command added by `setup --launcher` in the quick start. Restart your agent
@@ -178,7 +178,6 @@ Needs [Herdr](https://herdr.dev) 0.9.3 or newer, both the program and the runnin
 
 ```sh
 pg setup --herdr
-pg setup --link-scheme https    # only if you switched to pageguide:// links for iTerm2
 ```
 
 Hold **Ctrl** and click a citation (Ctrl also on macOS). It opens in a pane over the
@@ -223,16 +222,18 @@ in a new tab, and `q` closes it. Other links still open in your browser.
 ### iTerm2 (macOS)
 
 ```sh
-pg setup --macos-handler --link-scheme pageguide
+pg setup --macos-handler
 ```
 
-This builds a small helper app, `~/Applications/PageGuide Link Handler.app`, and makes new
-citations use `pageguide://` links. **Cmd-click** a citation: macOS passes it to the helper,
-which opens a new iTerm2 window showing the evidence (Terminal.app if iTerm2 isn't
-installed). macOS asks once to let the helper control iTerm2; allow it. `q` closes the window.
+This builds a small helper app, `~/Applications/PageGuide Link Handler.app`. iTerm2 can't run
+code when you click a link, so in iTerm2 only, citations use `pageguide://` links that macOS
+passes to the helper. **Cmd-click** a citation and the helper opens a new iTerm2 window
+showing the evidence (Terminal.app if iTerm2 isn't installed). macOS asks once to let the
+helper control iTerm2; allow it. `q` closes the window. Restart your agent after setup.
 
-Herdr's Ctrl-click recognises only the `https` links, so use one setup or the other. Undo
-with `pg setup --link-scheme https`, and remove the app with
+Herdr and WezTerm keep their normal `https` links, so the same machine can use all three.
+The link type is chosen per terminal; force one with `pg setup --link-scheme https` or
+`pageguide`, and go back with `--link-scheme auto`. Remove the app with
 `pg setup --remove-macos-handler`.
 
 ### tmux and other terminals

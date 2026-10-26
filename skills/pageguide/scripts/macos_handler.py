@@ -33,10 +33,9 @@ def applescript_source(python, script):
 		end if
 	end if
 	if choice is "iterm" then
-		tell application "iTerm"
-			activate
-			create window with default profile command theCommand
-		end tell
+		-- Run as text so this compiles on a Mac without iTerm2 installed.
+		set itermScript to "on run argv" & linefeed & "tell application \\"iTerm\\"" & linefeed & "activate" & linefeed & "create window with default profile command (item 1 of argv)" & linefeed & "end tell" & linefeed & "end run"
+		run script itermScript with parameters {{theCommand}}
 	else
 		tell application "Terminal"
 			activate
@@ -101,10 +100,10 @@ def remove_app(app=APP):
 
 
 def set_link_scheme(scheme):
-    """pageguide makes citations use pageguide:// links; https restores the default."""
+    """pageguide or https forces that link type; auto (the default) picks one per terminal."""
     path = Path.home() / '.config/pageguide/link-scheme'
-    if scheme == 'pageguide':
+    if scheme in ('pageguide', 'https'):
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text('pageguide\n', encoding='utf-8')
+        path.write_text(scheme + '\n', encoding='utf-8')
     elif path.exists():
         path.unlink()

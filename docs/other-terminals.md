@@ -85,17 +85,18 @@ iTerm2 has no setting that runs a command when you click a link, so Cmd-click se
 can instead give citations their own link type that opens a small helper app:
 
 ```sh
-python3 SKILL_DIR/scripts/pageguide.py setup --macos-handler --link-scheme pageguide
+python3 SKILL_DIR/scripts/pageguide.py setup --macos-handler
 ```
 
 This builds `~/Applications/PageGuide Link Handler.app`, registers it for `pageguide://`
-links, and makes new citations use that link type. Clicking one opens a new iTerm2 window
+links. In iTerm2 only (and only with the app installed), new citations use that link type;
+Herdr, WezTerm and other terminals keep `https` links. Clicking one opens a new iTerm2 window
 (or Terminal if iTerm2 isn't installed) running `pg open` for that citation. `q` closes it.
 The first time, macOS asks whether the app may control iTerm2; allow it. To use another
 terminal, put `terminal` (or `iterm`) in `~/.config/pageguide/terminal`.
 
-Herdr's Ctrl-click recognises only the `https` links, so if you also use Herdr, switch back
-with `setup --link-scheme https`. Remove the app with `setup --remove-macos-handler`.
+Force a link type with `setup --link-scheme https|pageguide` and return to the per-terminal
+default with `--link-scheme auto`. Remove the app with `setup --remove-macos-handler`.
 
 Whether your terminal turns a `pageguide://` link into something clickable depends on the
 terminal and agent. Pasting one into a shell and running `open 'pageguide://evidence/...'`
