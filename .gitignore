@@ -8,3 +8,6 @@ pageguide-output/
 pageguide_output/
 tests/test_palindromes.py
 tests/test_temperature.py
+
+# Claude Code local worktrees / agent state
+.claude/

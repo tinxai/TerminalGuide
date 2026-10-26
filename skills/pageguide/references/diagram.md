@@ -143,14 +143,16 @@ order.
 The normal evidence workspace remains the entry point. Press **G** to open the
 truecolor viewer. It consumes the full live terminal width and redistributes
 columns whenever the terminal is resized. `group` values become numbered stages connected in an
-always-visible stage strip and bounded stage lanes. Every component gets a distinct identity color while
-its icon preserves semantic kind. Adjacent connectors reserve a label lane so the
+always-visible stage strip and bounded stage lanes. Every component uses the same
+citation color as the evidence pane while its icon preserves semantic kind.
+Adjacent connectors reserve a label lane so the
 relationship verb appears between the parts. Every cross-stage edge is also
 routed from its actual source card to its target card through the nearest of the
 reserved left/right corridors; the handoff ledger remains a textual summary rather than a substitute
-for the connection. Every card receives a stable stage-local address (`01a`,
-`01b`, …), and route labels use exact endpoint pairs such as `[03d→04a]` instead
-of naming only the two stages. The legend explains component/stage colors, kinds, handoffs,
+for the connection. Cards, in-card chips, route labels and the ledger all use the
+global evidence citation number and color, with exact endpoint pairs such as
+`[15]→[14]`; stage-local addresses remain internal layout metadata. The legend
+explains component/stage colors, kinds, handoffs,
 returns and self-links. Every connector uses the same regular dashed line and
 hollow arrowhead; line style has no semantic meaning. All outgoing relationships
 from one card share a single bottom stem before branching. Click a stage to isolate it, click a

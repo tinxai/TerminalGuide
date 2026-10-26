@@ -41,7 +41,7 @@ def plain(ansi):
 narrow, nmeta = render(doc, width=60, root_dir=doc["root"])
 wide, wmeta = render(doc, width=151, root_dir=doc["root"])
 
-# responsive: a single column when narrow, a serpentine grid when wide
+# responsive: one column when narrow, Archify's four-card swimlanes when wide
 assert nmeta["columns"] == 1, nmeta["columns"]
 assert wmeta["columns"] >= 4, wmeta["columns"]
 
@@ -52,31 +52,35 @@ assert "\x1b[0;38;2;" in wide, "expected 24-bit foreground colour"
 assert wide.count("\x1b]8;;file://") >= len(doc["flow"]), "each component should link to source"
 # Tier 1 — kind legend + explicit stage headers/navigation
 text = plain(wide)
-assert "STAGE 01 / INGESTION AND STORAGE" in text and "STAGE 03 / ONLINE RAG" in text
+assert "01 · INGESTION AND STORAGE" in text and "03 · ONLINE RAG" in text
 assert "STAGES · click to zoom" in text and "STAGE HANDOFFS" in text
-assert "[01d→02a] feeds quality ▷" in text, "handoff must identify exact stage parts"
-cross_stage = sum(
-    1 for edge in doc["edges"]
-    if next(step for step in doc["flow"] if step["id"] == edge["from"])["group"]
-    != next(step for step in doc["flow"] if step["id"] == edge["to"])["group"])
-assert wmeta["stage_routes"] == cross_stage
+assert "[4]→[5] feeds quality" in text, "handoff must use evidence citation numbers"
+stage_order = {group: i for i, group in enumerate(wmeta["stages"])}
+adjacent_cross = 0
+for edge in doc["edges"]:
+    source = next(step for step in doc["flow"] if step["id"] == edge["from"])
+    target = next(step for step in doc["flow"] if step["id"] == edge["to"])
+    if (source["group"] != target["group"] and
+            stage_order[target["group"]] == stage_order[source["group"]] + 1):
+        adjacent_cross += 1
+assert wmeta["stage_routes"] == adjacent_cross, (wmeta["stage_routes"], adjacent_cross)
 assert "LEGEND" in text and "database" in text, "component legend"
-assert "┄┄ relationship ▷" in text and "color-safe crossing" in text, "relationship legend"
-assert wmeta['crossing_policy'] == 'horizontal-overpass'
+assert "▣ semantic type" in text and "citation number + color" in text, "citation legend"
+assert wmeta['crossing_policy'] == 'orthogonal-lanes'
 assert wmeta['labeled_route_edges'] == wmeta['routed_edge_ids'], "every route needs text"
 first_label = next(label for label in wmeta['relationship_labels'] if label['index'] == 0)
 assert any(hit['index'] == 0 and hit['y'] == first_label['y'] + 1
            for hit in wmeta['edge_cell_hits']), "adjacent line must underline its label"
-assert "writes raw ▷" in text, "relationship text should sit on its connection lane"
+assert "writes" in text, "short Archify edge label must be on the spine"
 
-# Tier 2 — consistent cell-aligned dashed connectors and hollow arrowheads
-assert "┄" in text and "┊" in text, "expected consistent dashed connectors"
-assert "▵" in text and "▿" in text, "expected hollow relationship arrowheads"
+# Tier 2 — orthogonal bridges, retained source ports and a complete ledger
+assert "┄" in text and "┊" in text, "expected orthogonal dashed connectors"
+assert "▿" in text, "expected a hollow handoff arrowhead"
 assert len({port['index'] for port in wmeta['source_ports']}) == len(wmeta['source_ports'])
-assert any(port['address'] == '03c' for port in wmeta['source_ports']), "one shared source port per node"
-# Tier 2 — back/cross edges folded into in-card reference chips (not long rails)
-assert "⋯" in text and "↩" in text, "expected reference chips for back/cross edges"
-assert "↻" in text, "expected self-loop badge (telemetry retains its own events)"
+assert any(port['address'] == '01d' for port in wmeta['source_ports']), "processed store source port"
+assert "[15]→[14] Retriever · searches chunks · Vector index" in text
+assert "[14]→[15] Vector index · returns matches · Retriever" in text
+assert "retains history" not in text  # self-loop is metadata-only in Archify theme
 # Tier 2 — real immutable source evidence + click-driven semantic zoom
 assert "SOURCE EVIDENCE" in text, "expected source-evidence panel"
 assert "serving.py  L18-21" in text, "expected selected component source range"
@@ -98,8 +102,8 @@ assert parent_focus(doc, dmeta) == "Online RAG"
 
 print(f"    Files:       {len(doc['files'])}")
 print(f"    Components:  {len(doc['flow'])}  (each links to source via OSC 8)")
-print(f"    Connections: {len(doc['edges'])}  (spine drawn in braille, back/cross as chips)")
-print(f"    Layouts:     {nmeta['columns']} narrow / {wmeta['columns']} serpentine columns")
+print(f"    Connections: {len(doc['edges'])}  (spine arrows, orthogonal handoffs, ledger)")
+print(f"    Layouts:     {nmeta['columns']} narrow / {wmeta['columns']} Archify columns")
 PY
 
 echo "==> Saving immutable PageGuide workspace evidence"
@@ -133,6 +137,6 @@ print(ansi)
 PY
 
 echo
-echo "Tier 1 + Tier 2 proof of concept completed successfully."
-echo "Stages connect through labeled handoffs · click stage/card to zoom · Enter opens source."
+echo "Archify terminal render completed successfully."
+echo "Compact cards in swimlanes · click stage/card to zoom · Enter opens source."
 echo "Compare with the shipping renderer: ./test-diagram-connection.sh"

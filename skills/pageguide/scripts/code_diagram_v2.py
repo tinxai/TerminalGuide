@@ -29,6 +29,7 @@ import os
 import textwrap
 
 from workspace_model import resolve_step
+from code_style import evidence_rgb
 
 # --- geometry ---------------------------------------------------------------
 CARD_W = 30
@@ -47,25 +48,17 @@ CARD_TEXT = (248, 249, 252)
 CARD_MUTED = (202, 207, 220)
 
 KIND = {
-    'input':    dict(icon='▶', name='INPUT',    accent=(45, 212, 191)),
-    'service':  dict(icon='⚙', name='SERVICE',  accent=(96, 165, 250)),
-    'database': dict(icon='⛁', name='DATABASE', accent=(245, 158, 11)),
-    'tool':     dict(icon='◆', name='TOOL',     accent=(192, 132, 252)),
-    'process':  dict(icon='◇', name='PROCESS',  accent=(129, 140, 248)),
-    'output':   dict(icon='■', name='OUTPUT',   accent=(244, 114, 182)),
+    'input':    dict(icon='◉', name='INPUT',    accent=(165, 180, 199)),
+    'service':  dict(icon='⚙', name='SERVICE',  accent=(52, 211, 153)),
+    'database': dict(icon='⛁', name='DATABASE', accent=(167, 139, 250)),
+    'tool':     dict(icon='◆', name='TOOL',     accent=(251, 191, 36)),
+    'process':  dict(icon='◇', name='PROCESS',  accent=(96, 165, 250)),
+    'output':   dict(icon='■', name='OUTPUT',   accent=(251, 113, 133)),
 }
 
-GROUP_HUES = [(45, 212, 191), (96, 165, 250), (192, 132, 252), (244, 114, 182),
-              (245, 158, 11), (129, 140, 248)]
-# Component identity colors intentionally differ card-by-card. Shape/icon still
-# carries the semantic kind, while the stage dot carries subsystem membership.
-COMPONENT_HUES = [
-    (45, 212, 191), (56, 189, 248), (96, 165, 250), (129, 140, 248),
-    (167, 139, 250), (192, 132, 252), (232, 121, 249), (244, 114, 182),
-    (251, 113, 133), (251, 146, 60), (245, 158, 11), (234, 179, 8),
-    (163, 190, 56), (74, 222, 128), (52, 211, 153), (34, 211, 238),
-]
-
+# Archify's cool stage accents, used for the clickable stage strip.
+GROUP_HUES = [(34, 211, 238), (52, 211, 153), (167, 139, 250), (251, 191, 36),
+              (96, 165, 250), (251, 113, 133)]
 # Braille dot bit per (dx, dy) inside a 2-wide x 4-tall cell.
 KEEP = object()
 
@@ -105,6 +98,19 @@ def run(grid, x, y, text, **style):
 
 def short(text, width):
     return text if len(text) <= width else text[:max(0, width - 1)] + '…'
+
+
+def draw_parts(grid, x, y, parts, width, bg=BASE):
+    """Draw colored text segments, clipping the tail to ``width`` cells."""
+    remaining = max(0, width)
+    offset = 0
+    for text, color, bold, dim in parts:
+        if remaining <= 0:
+            break
+        chunk = text if len(text) <= remaining else short(text, remaining)
+        run(grid, x + offset, y, chunk, fg=color, bg=bg, bold=bold, dim=dim)
+        offset += len(chunk)
+        remaining -= len(chunk)
 
 
 def compact_relation(text):
@@ -150,7 +156,10 @@ def draw_card(grid, node):
     for col in range(x, x + w):
         put(grid, col, y, ' ', bg=accent)
     run(grid, inner, y, f"{pal['icon']}  {pal['name']}", fg=INK, bg=accent, bold=True)
-    badge = f"[{node['address']}]"
+    # The card badge and every visible relationship reference use the same
+    # global citation number and evidence color. Stage-local addresses remain
+    # layout metadata rather than reader-facing identifiers.
+    badge = f"[{node['citation']}]"
     run(grid, x + w - 2 - len(badge), y, badge, fg=INK, bg=accent, bold=True)
     if node['group_color']:
         put(grid, x + w - 2, y, '●', fg=INK, bg=accent)
@@ -169,12 +178,18 @@ def draw_card(grid, node):
     # edge summary / self-loop badge, with compact chips for back/cross edges
     lead = '↻ ' if node['self_loop'] else '→ '
     chips = node.get('chips') or []
-    chip_str = ('  ⋯' + ' '.join(chips)) if chips else ''
+    chip_texts = [chip['text'] for chip in chips]
+    chip_str = ('  ⋯' + ' '.join(chip_texts)) if chip_texts else ''
     summary = short(lead + node['summary'], max(4, body_w - len(chip_str)))
     run(grid, inner, y + 4, summary, fg=CARD_MUTED, bg=fill)
-    if chip_str:
-        run(grid, inner + body_w - len(chip_str), y + 4, chip_str,
-            fg=blend(accent, (255, 255, 255), 0.3), bg=fill, dim=True)
+    if chips:
+        parts = [('  ⋯', CARD_MUTED, False, True)]
+        for chip_index, chip in enumerate(chips):
+            if chip_index:
+                parts.append((' ', CARD_MUTED, False, True))
+            parts.append((chip['text'], chip['color'], True, False))
+        draw_parts(grid, inner + max(0, body_w - len(chip_str)), y + 4,
+                   parts, min(body_w, len(chip_str)), bg=fill)
 
     # group color dot, bottom-right
     if node['group_color']:
@@ -182,7 +197,7 @@ def draw_card(grid, node):
 
 
 # --- main render ------------------------------------------------------------
-def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
+def render_staged(doc, width=None, root_dir=None, fmt='ansi', focus=None):
     """Render the overview or a semantic zoom of one stage/component.
 
     ``focus`` accepts a group name or flow-node id. The viewer uses the returned
@@ -213,8 +228,13 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
             stages.append(group)
 
     indices = {step['id']: i for i, step in enumerate(doc['flow'])}
+    citation_numbers = {(a['file'], a['id']): i + 1
+                        for i, a in enumerate(doc['annotations'])}
+    citation_by_step = [citation_numbers[(step['file'], step['annotation'])]
+                        for step in doc['flow']]
     # A component address combines its stage and position inside that stage:
-    # 03a, 03b, … . Handoffs use these addresses so their endpoints are exact.
+    # 03a, 03b, … . Keep it as layout metadata; reader-facing references use
+    # the global citation number and its evidence color.
     part_addresses = {}
     stage_offsets = {}
     for index, step in enumerate(doc['flow']):
@@ -320,12 +340,13 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
                    (outgoing[index][0][1] if outgoing[index] else 'endpoint'))
         group = step.get('group') or 'Ungrouped'
         highlighted = focus_edge is None or index in selected_nodes
-        component_color = COMPONENT_HUES[index % len(COMPONENT_HUES)]
+        citation = citation_by_step[index]
+        component_color = evidence_rgb(citation)
         if not highlighted:
             component_color = blend(BASE, component_color, 0.28)
         nodes.append(dict(
             index=index, local_index=local_index, id=step['id'], highlighted=highlighted,
-            address=part_addresses[index],
+            address=part_addresses[index], citation=citation, citation_index=citation - 1,
             kind=step.get('kind', 'process'),
             label=step.get('short_label') or step['label'], full_label=step['label'],
             file=rel, start=note['start_line'], end=note['end_line'],
@@ -339,6 +360,18 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
             y=diagram_top + row * row_stride + 3,
             row=row, col=col))
     node_by_index = {node['index']: node for node in nodes}
+
+    def step_color(index):
+        node = node_by_index.get(index)
+        return node['color'] if node is not None else evidence_rgb(citation_by_step[index])
+
+    def citation_pair_parts(source, target, suffix):
+        return [
+            (f"[{citation_by_step[source]}]", step_color(source), True, False),
+            ('→', MUTED, False, True),
+            (f"[{citation_by_step[target]}]", step_color(target), True, False),
+            (suffix, MUTED, False, True),
+        ]
 
     def edge_class(src, dst):
         if (dst['local_index'] == src['local_index'] + 1 and dst['row'] == src['row']
@@ -358,7 +391,9 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
                 continue
             dst = node_by_index.get(target)
             if dst is None or edge_class(node, dst) == 'chip':
-                chips.append(('↩' if target < node['index'] else '→') + part_addresses[target])
+                icon = '↩' if target < node['index'] else '→'
+                chips.append(dict(text=f"{icon}[{citation_by_step[target]}]",
+                                  color=step_color(target)))
         node['chips'] = chips
 
     row_count = layout_row_count
@@ -394,13 +429,30 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
 
     # title block + interactive stage map
     run(grid, MARGIN, 0, short(doc['title'], usable), fg=(245, 245, 250), bold=True)
-    scope = (f"CONNECTION HIGHLIGHT · {part_addresses[indices[doc['edges'][focus_edge]['from']]]} → "
-             f"{part_addresses[indices[doc['edges'][focus_edge]['to']]]}"
-             if focus_edge is not None else
-             f"NODE FOCUS · {doc['flow'][focus_node]['label']}" if focus_node is not None else
-             f"STAGE FOCUS · {focus_group}" if focus_group else
-             f"SYSTEM MAP · {len(doc['flow'])} components · {len(doc['edges'])} connections")
-    run(grid, MARGIN, 1, short(scope, usable), fg=MUTED, dim=True)
+    clear_hint = ' · press 0 to clear highlight'
+    if focus_edge is not None:
+        edge = doc['edges'][focus_edge]
+        source_index, target_index = indices[edge['from']], indices[edge['to']]
+        scope_parts = [
+            ('CONNECTION HIGHLIGHT · ', MUTED, False, True),
+            (f"[{citation_by_step[source_index]}]", step_color(source_index), True, False),
+            (' → ', MUTED, False, True),
+            (f"[{citation_by_step[target_index]}]", step_color(target_index), True, False),
+            (clear_hint, MUTED, False, True),
+        ]
+    elif focus_node is not None:
+        scope_parts = [
+            ('COMPONENT HIGHLIGHT · ', MUTED, False, True),
+            (f"[{citation_by_step[focus_node]}]", step_color(focus_node), True, False),
+            (f" {doc['flow'][focus_node]['label']}{clear_hint}", MUTED, False, True),
+        ]
+    elif focus_group:
+        scope_parts = [(f"STAGE FOCUS · {focus_group} · press 0 to return to system map",
+                        MUTED, False, True)]
+    else:
+        scope_parts = [(f"SYSTEM MAP · {len(doc['flow'])} components · "
+                        f"{len(doc['edges'])} connections", MUTED, False, True)]
+    draw_parts(grid, MARGIN, 1, scope_parts, usable)
     run(grid, MARGIN, 3, 'STAGES · click to zoom', fg=MUTED, dim=True)
     for hit in stage_hits:
         color = group_color[hit['group']]
@@ -523,17 +575,16 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
                     left = min(source_x, target_x) // 2
                     right = max(source_x, target_x) // 2
                     arrow_mark = '▷' if edge_style == 'dashed' else '▶'
-                    full_relation = short(
-                        f"[{node['address']}→{dst['address']}] {label} {arrow_mark}", 44)
+                    relation_parts = citation_pair_parts(
+                        node['index'], target, f" {label} {arrow_mark}")
+                    relation = ''.join(part[0] for part in relation_parts)
                     label_room = right - left - 2
                     label_y = route_y // 4
-                    if label_room >= len(full_relation):
-                        relation = full_relation
+                    if label_room >= len(relation):
                         label_x = left + max(1, (right - left - len(relation)) // 2)
                     else:
                         # Vertically aligned endpoints get a label beside their
                         # route rather than a detached caption at the far left.
-                        relation = full_relation
                         label_x = source_x // 2 + 2
                 else:
                     # Only stage-skipping relationships use the reserved side
@@ -555,8 +606,9 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
                               (channel_px, source_lane), (channel_px, target_lane),
                               (target_x, target_lane), (target_x, target_y)]
                     arrow_mark = '▷' if edge_style == 'dashed' else '▶'
-                    relation = short(
-                        f"[{node['address']}→{dst['address']}] {label} {arrow_mark}", 44)
+                    relation_parts = citation_pair_parts(
+                        node['index'], target, f" {label} {arrow_mark}")
+                    relation = ''.join(part[0] for part in relation_parts)
                     horizontal_segments = [
                         (source_cell, channel_x, source_lane // 4),
                         (channel_x, target_cell, target_lane // 4),
@@ -571,7 +623,7 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
                 if edge_style == 'dashed':
                     arrow = (*arrow[:2], {'▾': '▿', '▴': '▵'}.get(arrow[2], arrow[2]), arrow[3])
                 arrows.append(arrow)
-                handoff_labels.append((label_x, label_y, relation, accent, edge_index))
+                handoff_labels.append((label_x, label_y, relation_parts, edge_index))
                 for (x0, y0), (x1, y1) in zip(char_points, char_points[1:]):
                     edge_hits.append(dict(edge=f"edge:{edge_index}", index=edge_index,
                                           x=min(x0, x1), y=min(y0, y1),
@@ -596,7 +648,7 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
                 # Keep the caption immediately above its actual route. The line
                 # now reads as an underline instead of a detached top caption.
                 edge_labels.append((midpoint - len(relation) // 2, route_y - 1,
-                                    relation, accent, edge_index))
+                                    [(relation, accent, True, False)], edge_index))
                 for (x0, y0), (x1, y1) in zip(char_points, char_points[1:]):
                     edge_hits.append(dict(edge=f"edge:{edge_index}", index=edge_index,
                                           x=min(x0, x1), y=min(y0, y1),
@@ -617,7 +669,8 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
                 span_left, span_right = sorted((source_x, target_x))
                 label_x = (span_left + max(1, (span_right - span_left - len(relation)) // 2)
                            if span_right > span_left else source_x + 2)
-                edge_labels.append((label_x, route_y, relation, accent, edge_index))
+                edge_labels.append((label_x, route_y,
+                                    [(relation, accent, True, False)], edge_index))
                 for (x0, y0), (x1, y1) in zip(char_points, char_points[1:]):
                     edge_hits.append(dict(edge=f"edge:{edge_index}", index=edge_index,
                                           x=min(x0, x1), y=min(y0, y1),
@@ -667,7 +720,7 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
             # pauses for one cell, making the crossing clearly non-connecting.
             route_crossings.append(dict(
                 x=route_x, y=route_y,
-                sources=[part_addresses[index] for index, _ in contributions]))
+                sources=[f"[{citation_by_step[index]}]" for index, _ in contributions]))
             highlighted_routes = [item for item in contributions if item[1][4]]
             straight_horizontal = [item for item in contributions
                                    if item[1][0] == LEFT | RIGHT]
@@ -693,18 +746,21 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
     # Every rendered route owns a visible one/two-word description. Keep the
     # IDs in metadata so coverage is testable rather than merely aspirational.
     routed_edge_ids = sorted({path[3] for path in stage_paths})
-    labeled_route_edges = sorted({item[4] for item in edge_labels + handoff_labels})
-    # Relationship text gets its own lane between each adjacent pair.
+    labeled_route_edges = sorted({item[3] for item in edge_labels + handoff_labels})
+    # Relationship text gets its own lane between each adjacent pair. Citation
+    # references keep their own color so number and color travel together.
     relationship_labels = []
-    for label_x, label_y, label, color, edge_index in edge_labels + handoff_labels:
+    for label_x, label_y, parts, edge_index in edge_labels + handoff_labels:
+        label = ''.join(part[0] for part in parts)
         label_x = max(graph_left + 1, min(graph_right - len(label) - 1, label_x))
         for offset in range(len(label)):
             put(grid, label_x + offset, label_y, ' ', bg=BASE)
-        run(grid, label_x, label_y, label, fg=blend(color, (255, 255, 255), 0.52),
-            bg=BASE, bold=True)
+        draw_parts(grid, label_x, label_y, parts, len(label), bg=BASE)
         label_hit = dict(edge=f"edge:{edge_index}", index=edge_index,
                          text=label, x=label_x, y=label_y,
-                         width=len(label), height=1)
+                         width=len(label), height=1,
+                         parts=[dict(text=text, color=color, bold=bold, dim=dim)
+                                for text, color, bold, dim in parts])
         relationship_labels.append(label_hit)
         edge_hits.append(label_hit)
 
@@ -722,13 +778,13 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
                     'DIRECT CONNECTIONS' if focus_node is not None else 'STAGE HANDOFFS')
     run(grid, MARGIN, handoff_top, ledger_title, fg=MUTED, dim=True)
     for row, (source, target, label, edge_style, _) in enumerate(ledger, 1):
-        route = f"{part_addresses[source]}→{part_addresses[target]}"
         line_style = '┄┄'
         source_name = doc['flow'][source].get('short_label') or doc['flow'][source]['label']
         target_name = doc['flow'][target].get('short_label') or doc['flow'][target]['label']
-        text = f"[{route}] {source_name} · {label} · {target_name}  {line_style}"
-        run(grid, MARGIN, handoff_top + row, short(text, usable),
-            fg=group_color[doc['flow'][source].get('group') or 'Ungrouped'], dim=True)
+        parts = citation_pair_parts(
+            source, target,
+            f" {source_name} · {label} · {target_name}  {line_style}")
+        draw_parts(grid, MARGIN, handoff_top + row, parts, usable)
 
     # --- real source evidence panel -----------------------------------------
     if focus_node is not None:
@@ -738,10 +794,11 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
     else:
         sample = nodes[13] if len(nodes) > 13 else nodes[-1]
     px, py = MARGIN, panel_top
-    frame = blend(MUTED, BASE, 0.4)
+    accent = sample['color']
+    frame = blend(accent, BASE, 0.4)
     run(grid, px, py, '┌─ ', fg=frame)
     panel_title = ' SOURCE EVIDENCE '
-    run(grid, px + 3, py, panel_title, fg=CARD_TEXT, bold=True)
+    run(grid, px + 3, py, panel_title, fg=blend(accent, CARD_TEXT, 0.7), bold=True)
     title_end = px + 3 + len(panel_title)
     run(grid, title_end, py, '─' * max(0, px + panel_w - title_end - 1) + '┐', fg=frame)
     for row in range(py + 1, py + panel_h):
@@ -749,14 +806,18 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
         put(grid, px + panel_w - 1, row, '│', fg=frame)
     run(grid, px, py + panel_h, '└' + '─' * (panel_w - 2) + '┘', fg=frame)
 
-    accent = sample['color']
     source_w = min(72, max(28, panel_w // 2))
     sx = px + 2
-    source_heading = short(f"{sample['file']}  L{sample['start']}-{sample['end']}  ↗", source_w)
-    run(grid, sx, py + 1, source_heading, fg=blend(accent, CARD_TEXT, 0.7),
-        bold=True, link=sample['link'])
-    source_hits = [dict(index=sample['index'], x=sx, y=py + 1,
-                        width=len(source_heading), height=1)]
+    citation_ref = f"[{sample['citation']}]"
+    heading_rest = short(
+        f" {sample['file']}  L{sample['start']}-{sample['end']}  ↗",
+        source_w - len(citation_ref))
+    source_heading = citation_ref + heading_rest
+    run(grid, sx, py + 1, citation_ref, fg=accent, bold=True, link=sample['link'])
+    run(grid, sx + len(citation_ref), py + 1, heading_rest,
+        fg=blend(accent, CARD_TEXT, 0.7), bold=True, link=sample['link'])
+    source_hits = [dict(index=sample['citation_index'], flow_index=sample['index'],
+                        x=sx, y=py + 1, width=len(source_heading), height=1)]
     source_lines = sample['source_lines'] or [sample['quote']]
     shown = source_lines[:9]
     for offset, source in enumerate(shown):
@@ -785,7 +846,7 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
     # kind and relationship notation.
     legend_y = py + panel_h + 1
     run(grid, MARGIN, legend_y, 'LEGEND', fg=(245, 245, 250), bold=True)
-    run(grid, MARGIN, legend_y + 1, '■ unique component color   ● stage color',
+    run(grid, MARGIN, legend_y + 1, '■ citation number + evidence color   ● stage color',
         fg=MUTED, dim=True)
     lx = MARGIN
     for key, pal in KIND.items():
@@ -797,7 +858,8 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
         fg=MUTED, dim=True)
 
     out = serialize_html(grid) if fmt == 'html' else serialize(grid)
-    node_hits = [dict(index=node['index'], id=node['id'], address=node['address'], group=node['group'],
+    node_hits = [dict(index=node['index'], id=node['id'], address=node['address'],
+                      citation=node['citation'], citation_index=node['citation_index'], group=node['group'],
                       x=node['x'], y=node['y'], width=CARD_W, height=CARD_H)
                  for node in nodes]
     return out, dict(nodes=nodes, node_hits=node_hits, stage_hits=stage_hits,
@@ -814,6 +876,13 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
                      focus_edge=focus_edge, columns=columns, width=width,
                      height=total_h, connectors=len(doc['edges']),
                      stage_routes=stage_route_count)
+
+
+# --- Archify terminal render -------------------------------------------------
+def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
+    """Archify-themed terminal render: compact cards, swimlanes and orthogonals."""
+    from code_diagram_archify import render as render_archify
+    return render_archify(doc, width=width, root_dir=root_dir, fmt=fmt, focus=focus)
 
 
 # --- ANSI serialization -----------------------------------------------------

@@ -16,9 +16,24 @@ import os
 import sys
 
 from code_diagram_v2 import render
+from workspace_model import resolve_step
 
 FOOTER = (' Q quit · click stage/card to zoom · click line to highlight · click ↗ for source · Esc back · '
           '0 map · ↑/↓ or wheel scroll · G workspace ')
+HIGHLIGHT_FOOTER = (' HIGHLIGHT ACTIVE · 0 clear highlight · click focused card/↗ for evidence · '
+                    '↑/↓ or wheel scroll · G workspace ')
+
+
+def footer_text(focus):
+    """Keep the reset shortcut visible whenever a component or edge is highlighted."""
+    return HIGHLIGHT_FOOTER if focus is not None else FOOTER
+
+
+def citation_index_for_step(doc, step_index):
+    """Map diagram flow order back to the global evidence citation index."""
+    file_index, local_index = resolve_step(doc, step_index)
+    return next(i for i, note in enumerate(doc['annotations'])
+                if note['file_index'] == file_index and note['local_index'] == local_index)
 
 
 def hit_target(meta, x, y):
@@ -98,6 +113,7 @@ def view_diagram(doc, index=0, force=False):
     out = sys.stdout
     saved = termios.tcgetattr(fd)
     handoff = False
+    handoff_highlight = False
     selected = index
     focus = None
     top = 0
@@ -120,7 +136,7 @@ def view_diagram(doc, index=0, force=False):
             frame = ['\x1b[2J\x1b[H']             # clear + home
             frame.append('\r\n'.join(rows[top:top + body]))
             frame.append(f'\x1b[0m\x1b[{lines};1H\x1b[7m')
-            frame.append(FOOTER[:cols].ljust(cols))
+            frame.append(footer_text(focus)[:cols].ljust(cols))
             frame.append('\x1b[0m')
             out.write(''.join(frame))
             out.flush()
@@ -150,15 +166,16 @@ def view_diagram(doc, index=0, force=False):
                                 kind, value = target
                                 if kind == 'source':
                                     selected = value
-                                    handoff = True
+                                    handoff = handoff_highlight = True
                                     break
                                 if kind in ('stage', 'edge'):
                                     focus, top = focus_position(kind, value, top)
                                 else:
-                                    selected = next(i for i, step in enumerate(doc['flow'])
-                                                    if step['id'] == value)
+                                    step_index = next(i for i, step in enumerate(doc['flow'])
+                                                      if step['id'] == value)
+                                    selected = citation_index_for_step(doc, step_index)
                                     if focus == value:
-                                        handoff = True
+                                        handoff = handoff_highlight = True
                                         break
                                     focus, top = value, 0
                 elif code == 'A':
@@ -179,8 +196,8 @@ def view_diagram(doc, index=0, force=False):
                     focus, top = parent, 0
             elif ch in ('\r', '\n'):
                 if meta.get('focus_node') is not None:
-                    selected = meta['focus_node']
-                    handoff = True
+                    selected = citation_index_for_step(doc, meta['focus_node'])
+                    handoff = handoff_highlight = True
                     break
             elif ch == 'k':
                 top -= 1
@@ -204,7 +221,7 @@ def view_diagram(doc, index=0, force=False):
     if handoff:                                    # classic viewer after cleanup
         from terminal_ui import run_terminal
         from workspace_evidence import run_workspace, WorkspaceState
-        state = WorkspaceState(doc, selected)
+        state = WorkspaceState(doc, selected, highlight=handoff_highlight)
         run_terminal(lambda screen: run_workspace(screen, doc, state))
         if state.open_v2:
             return view_diagram(doc, selected, force=True)

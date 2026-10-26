@@ -83,6 +83,7 @@ def diagram(doc, width, compact=False, sidebar=False, trace=None, all_edges=Fals
     lane_mode = columns > 1
     indices = {step['id']: i for i, step in enumerate(doc['flow'])}
     numbers = {(a['file'], a['id']): i+1 for i, a in enumerate(doc['annotations'])}
+    citation_by_step = [numbers[(step['file'], step['annotation'])] for step in doc['flow']]
     outgoing = [[] for _ in doc['flow']]
     for edge in doc['edges']:
         outgoing[indices[edge['from']]].append((indices[edge['to']], edge['label']))
@@ -101,21 +102,21 @@ def diagram(doc, width, compact=False, sidebar=False, trace=None, all_edges=Fals
         kind = step.get('kind', 'process')
         if compact:
             location = short(f"{step['file']}:L{note['start_line']}-{note['end_line']}", inner)
-            body = [f"{icon_badge(kind)} {kind.upper()} [{index+1}]", *title[:2], location]
+            body = [f"{icon_badge(kind)} {kind.upper()} [{number}]", *title[:2], location]
             port_offsets = []
             for target,label in outgoing[index]:
                 icon = '↻' if target == index else '↩' if target < index else '→'
                 port_offsets.append((len(body)+1,target,label))
-                body.append(short(f'{icon}{target+1} {label}',inner))
+                body.append(short(f'{icon}{citation_by_step[target]} {label}',inner))
         else:
-            body = [f"{icon_badge(kind)}  {kind.upper()}  [{index+1}]",
+            body = [f"{icon_badge(kind)}  {kind.upper()}  [{number}]",
                     *title[:2], short(step['file'], inner),
                     f"L{note['start_line']}-{note['end_line']}  • citation [{number}]"]
             port_offsets = []
             for target, label in outgoing[index]:
                 port_offsets.append((len(body)+1, target, label))
                 icon = '↻' if target == index else '↩' if target < index else '→'
-                body.append(short(f'{icon} [{target+1}] {label}', inner))
+                body.append(short(f'{icon} [{citation_by_step[target]}] {label}', inner))
         nodes.append(dict(index=index, number=number, x=0, y=0,
                           width=box_width, height=len(body)+2, body=body,
                           database=step.get('kind') == 'database',
@@ -244,7 +245,7 @@ def diagram(doc, width, compact=False, sidebar=False, trace=None, all_edges=Fals
             if tx != sx:
                 write(bus_y,sx,corner(1 if tx>sx else -1,-1))
                 write(bus_y,tx,corner(1 if sx>tx else -1,1))
-            label_edge(bus_y,sx,tx,f"[{source['index']+1}→{target['index']+1}] {link['label']}")
+            label_edge(bus_y,sx,tx,f"[{source['number']}→{target['number']}] {link['label']}")
             connectors.append(('down',sy,sx,ty,tx))
             continue
         lane = row_lanes[source['row']]
@@ -320,7 +321,8 @@ def diagram(doc, width, compact=False, sidebar=False, trace=None, all_edges=Fals
         write(0,left+2,' PIPELINE STEPS ')
         for row,(node,step) in enumerate(zip(nodes,doc['flow']),1):
             if row>=step_bottom: break
-            symbol = CIRCLED[node['index']] if node['index']<len(CIRCLED) else str(node['index']+1)
+            citation = node['number']
+            symbol = CIRCLED[citation-1] if citation<=len(CIRCLED) else str(citation)
             write(row,left+2,symbol+' '+short(step['label'],sidebar_width-6))
             sidebar_marks.append(dict(row=row,x=left+2,index=node['index'],symbol=symbol))
             hits.append(dict(x=left+1,y=row,width=sidebar_width-2,height=1,target=node['index']))

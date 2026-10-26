@@ -55,8 +55,8 @@ assert '┄┄ relationship ▷' in overview_text and 'color-safe crossing' in o
 assert overview_meta['crossing_policy'] == 'horizontal-overpass'
 assert overview_meta['labeled_route_edges'] == overview_meta['routed_edge_ids']
 assert 'writes raw ▷' in overview_text
-assert '[03d→04a] Retriever · searches chunks · Vector index' in overview_text
-assert '[03d→04a] searches chunks ▷' in overview_text
+assert '[15]→[14] Retriever · searches chunks · Vector index' in overview_text
+assert '[15]→[14] searches chunks ▷' in overview_text
 assert overview_meta['stage_routes'] > 0
 assert overview_meta['width'] == 151
 edge_hit = [hit for hit in overview_meta['edge_hits'] if hit['index'] == 10][-1]
@@ -69,7 +69,7 @@ edge_view, edge_meta = render(doc, width=220, root_dir=doc['root'], focus='edge:
 assert edge_meta['focus_edge'] == 10
 assert len(edge_meta['nodes']) == len(doc['flow'])
 assert sum(node['highlighted'] for node in edge_meta['nodes']) == 2
-assert 'CONNECTION HIGHLIGHT · 03d → 04a' in plain(edge_view)
+assert 'CONNECTION HIGHLIGHT · [15] → [14]' in plain(edge_view)
 assert edge_meta['corridor_counts']['left'] > 0
 assert edge_meta['corridor_counts']['right'] > 0
 assert edge_meta['width'] == 220
@@ -97,9 +97,11 @@ component_view, component_meta = render(
 component_text = plain(component_view)
 assert component_meta['focus_node'] == 9
 assert len(component_meta['nodes']) == 1
-assert 'NODE FOCUS · API gateway' in component_text
+assert 'COMPONENT HIGHLIGHT · [10] API gateway' in component_text
+assert 'press 0 to clear highlight' in component_text
 assert 'DIRECT CONNECTIONS' in component_text
 assert 'SOURCE EVIDENCE' in component_text
+assert '[10] serving.py' in component_text
 assert 'result = orchestrator(request["question"])' in component_text
 assert 'Question · submits request · API' in component_text
 assert 'API · dispatches question · Orchestrator' in component_text
