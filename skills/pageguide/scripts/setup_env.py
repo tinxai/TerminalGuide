@@ -8,7 +8,7 @@ import sys
 
 SKILL = Path(__file__).resolve().parent.parent
 VENV = Path.home() / '.local/share/pageguide-pdf-venv'
-PACKAGES = ['PyMuPDF>=1.24', 'Pillow>=10', 'playwright']
+PACKAGES = ['PyMuPDF>=1.24', 'Pillow>=10', 'playwright', 'python-pptx']
 MODULES = {'pdf': 'pymupdf', 'web': 'playwright'}
 SIGNATURE = '# PageGuide managed launcher\n'
 GUARD = 'PAGEGUIDE_VENV_REEXEC'

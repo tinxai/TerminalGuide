@@ -171,6 +171,14 @@ the full-slide default for each item. **C** switches to the optional passage
 crop; **V** restores the full highlighted slide; **O** compares the original.
 Group citations from several slides with the existing collection command.
 
+To let a click open the original deck, add `--pptx DECK.pptx` (needs `--slides`). With
+`~/.config/pageguide/open-pdf-in` set to `powerpoint` on macOS, a click makes a marked
+copy of the deck (a red outline over the cited words, scaled from the PDF word boxes),
+opens it in PowerPoint and jumps to the slide. `pageguide.py pdf pptx CITATION -o
+NEW.pptx [--open]` does the same by hand. The original deck is never modified; the deck
+must match the PDF's page count and be unchanged since citing. Without `--pptx`, or with
+another viewer setting, slide citations open in the pane as before.
+
 Web captures keep their existing initial views. Slides mode is
 explicit; wide paper pages are not automatically classified as presentations.
 Existing citations are immutable: generate new slide citations with `--slides`

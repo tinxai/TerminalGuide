@@ -262,7 +262,8 @@ def pdf_viewer():
 
 def open_pdf_in_skim(url):
     """Open a clicked PDF citation in Skim; return False for any other citation."""
-    if sys.platform != 'darwin' or pdf_viewer() != 'skim':
+    viewer = pdf_viewer()
+    if sys.platform != 'darwin' or viewer not in ('skim', 'powerpoint'):
         return False
     doc, index = load_snapshot(url, verify_crop=False)
     if doc.get('kind') == 'collection':
@@ -272,6 +273,13 @@ def open_pdf_in_skim(url):
         source = doc
     if not isinstance(source.get('pdf_evidence'), dict):
         return False
+    if viewer == 'powerpoint':
+        # Only slide citations cited with --pptx; others open the pane.
+        if not source['pdf_evidence'].get('pptx'):
+            return False
+        from pptx_evidence import PowerPointBridge
+        PowerPointBridge().open(doc, index)
+        return True
     from skim_evidence import SkimBridge
     SkimBridge().open(doc, index)
     return True
