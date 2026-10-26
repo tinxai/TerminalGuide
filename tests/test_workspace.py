@@ -3,6 +3,7 @@ import copy
 import json
 import os
 from pathlib import Path
+import re
 import struct
 import subprocess
 import sys
@@ -16,6 +17,16 @@ import workspace_model as model
 import workspace_evidence as ui
 import herdr_integration as integration
 from code_diagram import diagram, hit_node, move_node
+from code_diagram_v2 import render as render_v2
+from diagram_viewer_v2 import (focus_position as v2_focus_position,
+                               hit_target as hit_v2_target,
+                               parent_focus as parent_v2_focus)
+
+ANSI_RE = re.compile(r'\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-?]*[ -/]*[@-~]|\x1b[@-_]')
+
+
+def plain(text):
+    return ANSI_RE.sub('', text)
 
 
 class WorkspaceTests(unittest.TestCase):
@@ -87,6 +98,7 @@ class WorkspaceTests(unittest.TestCase):
         bad = copy.deepcopy(self.plan);bad['flow'].append(bad['flow'][0]);variants.append(bad)
         bad = copy.deepcopy(self.plan);bad['edges'][0]['to']='absent';variants.append(bad)
         bad = copy.deepcopy(self.plan);bad['edges'][0]['to']=[];variants.append(bad)
+        bad = copy.deepcopy(self.plan);bad['edges'][0]['style']='dotted';variants.append(bad)
         for value in variants:
             self.manifest.write_text(json.dumps(value))
             with self.subTest(plan=value),self.assertRaises(ValueError):self.document()
@@ -174,12 +186,14 @@ class WorkspaceTests(unittest.TestCase):
         with patch.object(curses,'getmouse',return_value=(0,x+node['x']+2,y+2+node['y']+2,0,curses.BUTTON1_CLICKED)):
             state,_ = self.run_screen([ord('g'),curses.KEY_MOUSE,ord('q')],state)
         self.assertEqual((state.active,state.global_index(),state.mode),(1,1,'code'))
+        self.assertTrue(state.highlight)
         # The first card's link opens its target, not the enclosing card.
         port = next(hit for hit in canvas['hits'] if hit['height']==1)
         state = ui.WorkspaceState(doc,0)
         with patch.object(curses,'getmouse',return_value=(0,x+2,y+2+port['y'],0,curses.BUTTON1_CLICKED)):
             state,_ = self.run_screen([ord('g'),curses.KEY_MOUSE,ord('g'),ord('q')],state)
         self.assertEqual((state.active,state.flow_index,state.mode),(1,1,'flow'))
+        self.assertTrue(state.highlight)
 
     def test_blank_diagram_click_does_not_open_a_node(self):
         import curses
@@ -195,7 +209,9 @@ class WorkspaceTests(unittest.TestCase):
         doc,links=self.saved()
         loaded,index=integration.load_snapshot(links[1]['url'])
         state=ui.WorkspaceState(loaded,index)
-        self.assertEqual((state.mode,state.flow_index),('flow',1))
+        self.assertEqual((state.mode,state.flow_index),('code',1))
+        state,_ = self.run_screen([ord('g')],state)
+        self.assertTrue(state.open_v2)
         self.assertEqual(loaded['flow'][1]['kind'],'database')
         self.assertEqual(loaded['flow'][1]['group'],'Storage layer')
         self.assertEqual(model.resolve_step(loaded,state.flow_index),(1,0))
@@ -220,7 +236,7 @@ class WorkspaceTests(unittest.TestCase):
             self.assertEqual(len(canvas['nodes']),3)
             rendered='\n'.join(canvas['rows'])
             self.assertIn('↩ [1] return',rendered)
-            self.assertIn('↻ [3] retry',rendered)
+            self.assertIn('↻ [2] retry',rendered)
             ports=[h for h in canvas['hits'] if h['height']==1]
             self.assertEqual([p['target'] for p in ports],[1,2,0,2])
             for port in ports:
@@ -253,6 +269,82 @@ class WorkspaceTests(unittest.TestCase):
         self.assertTrue(dashboard['sidebar'])
         self.assertIn('PIPELINE STEPS',rendered)
         self.assertIn('① Start request',rendered)
+
+    def test_v2_diagram_stage_and_component_semantic_zoom(self):
+        doc = self.document()
+        doc['flow'][0]['group'] = 'Intake'
+        doc['flow'][1]['group'] = 'Execution'
+        doc['flow'][0]['short_label'] = 'Start'
+        doc['edges'][0]['style'] = 'solid'  # visual style has no semantic effect
+        doc['edges'][0]['label'] = 'calls worker with input'
+        overview, meta = render_v2(doc, width=100, root_dir=doc['root'])
+        overview_text = plain(overview)
+        self.assertIn('STAGES · click to zoom', overview_text)
+        self.assertIn('STAGE HANDOFFS', overview_text)
+        self.assertIn('[1]→[2] calls worker', overview_text)
+        self.assertNotIn('calls worker with input', overview_text)
+        self.assertNotIn('01a→02a', overview_text)
+        self.assertIn('Start', overview_text)
+        label = next(label for label in meta['relationship_labels'] if label['index'] == 0)
+        refs = [part for part in label['parts'] if part['text'] in ('[1]', '[2]')]
+        from code_style import EVIDENCE_RGB, evidence_slot
+        self.assertEqual([part['text'] for part in refs], ['[1]', '[2]'])
+        self.assertEqual(refs[0]['color'], EVIDENCE_RGB[evidence_slot(1)])
+        self.assertEqual(refs[1]['color'], EVIDENCE_RGB[evidence_slot(2)])
+        self.assertEqual([node['address'] for node in meta['nodes']], ['01a', '02a'])
+        self.assertEqual(meta['stage_routes'], 1)
+        self.assertEqual(meta['source_ports'][0]['index'], 0)
+        self.assertEqual(meta['source_ports'][0]['address'], '01a')
+        self.assertEqual(meta['crossing_policy'], 'orthogonal-lanes')
+        self.assertEqual(meta['labeled_route_edges'], meta['routed_edge_ids'])
+        edge_hit = meta['edge_hits'][-1]
+        self.assertEqual(hit_v2_target(meta, edge_hit['x'], edge_hit['y']),
+                         ('edge', 'edge:0'))
+        edge_detail, edge_meta = render_v2(doc, width=100, root_dir=doc['root'],
+                                           focus='edge:0')
+        self.assertIn('CONNECTION HIGHLIGHT · [1] → [2]', plain(edge_detail))
+        self.assertEqual(sum(node['highlighted'] for node in edge_meta['nodes']), 2)
+        self.assertIn('CONNECTION DETAIL', edge_detail)
+        self.assertEqual(edge_meta['focus_edge'], 0)
+        self.assertIsNone(parent_v2_focus(doc, edge_meta))
+        self.assertEqual(v2_focus_position('edge', 'edge:0', 37), ('edge:0', 37))
+        self.assertEqual(v2_focus_position('stage', 'Execution', 37), ('Execution', 0))
+        wide_detail, wide_meta = render_v2(doc, width=280, root_dir=doc['root'])
+        self.assertEqual(wide_meta['width'], 280)
+        self.assertIn('Start', wide_detail)
+        stage = meta['stage_hits'][1]
+        self.assertEqual(hit_v2_target(meta, stage['x'], stage['y']),
+                         ('stage', 'Execution'))
+
+        _, focused = render_v2(doc, width=100, root_dir=doc['root'], focus='Execution')
+        self.assertEqual((focused['focus_group'], len(focused['nodes'])), ('Execution', 1))
+        node = focused['node_hits'][0]
+        self.assertEqual(hit_v2_target(focused, node['x'], node['y']),
+                         ('node', 'worker'))
+
+        detail, detailed = render_v2(doc, width=100, root_dir=doc['root'], focus='worker')
+        self.assertIn('SOURCE EVIDENCE', detail)
+        self.assertIn('return "done"', detail)
+        self.assertNotIn('browser screenshot', detail)
+        self.assertIn('DIRECT CONNECTIONS', detail)
+        self.assertIn('calls', detail)
+        self.assertEqual(detailed['focus_node'], 1)
+        source = detailed['source_hits'][0]
+        self.assertEqual(hit_v2_target(detailed, source['x'], source['y']),
+                         ('source', 1))
+        self.assertEqual(parent_v2_focus(doc, detailed), 'Execution')
+        self.assertIsNone(parent_v2_focus(doc, focused))
+
+    def test_evidence_and_diagram_share_citation_numbers_and_colors(self):
+        from code_style import EVIDENCE_RGB, evidence_slot
+        doc = self.document()
+        _,meta = render_v2(doc, width=100, root_dir=doc['root'])
+        nodes = [row[0] for row in ui.flow_rows(doc) if row[2]=='node']
+        self.assertEqual(len(nodes), len(meta['nodes']))
+        for node,row in zip(meta['nodes'],nodes):
+            self.assertIn(f"[{node['citation']}]",row)
+            self.assertEqual(node['citation_index'],node['citation']-1)
+            self.assertEqual(node['color'],EVIDENCE_RGB[evidence_slot(node['citation'])])
 
     def test_diagram_selection_note_opens_selected_nodes_annotation(self):
         import curses
@@ -353,6 +445,31 @@ class WorkspaceTests(unittest.TestCase):
             self.assertEqual(state.copied,1)
             self.assertTrue(any('[ COPIED ]' in c.args[2] for c in screen.addnstr.call_args_list))
 
+    def test_card_click_activates_highlight_and_zero_clears_it(self):
+        import curses
+        doc,_ = self.saved()
+        state = ui.WorkspaceState(doc,1)
+        with patch.object(curses,'getmouse',return_value=(0,110,7,0,curses.BUTTON1_CLICKED)):
+            state,_ = self.run_screen([curses.KEY_MOUSE,ord('q')],state)
+        self.assertTrue(state.highlight)
+        _,screen = self.run_screen([ord('q')],state)
+        rendered='\n'.join(str(c.args[2]) for c in screen.addnstr.call_args_list)
+        self.assertIn('HIGHLIGHT ACTIVE',rendered)
+        self.assertIn('press 0 to clear highlight',rendered)
+        self.assertIn('0 clear highlight',rendered)
+        state,screen = self.run_screen([ord('0'),ord('q')],state)
+        self.assertFalse(state.highlight)
+        self.assertIn('Highlight cleared.',
+                      '\n'.join(str(c.args[2]) for c in screen.addnstr.call_args_list))
+
+    def test_diagram_handoff_starts_with_evidence_highlight(self):
+        doc,_ = self.saved()
+        state = ui.WorkspaceState(doc,0,highlight=True)
+        _,screen = self.run_screen([ord('q')],state)
+        rendered='\n'.join(str(c.args[2]) for c in screen.addnstr.call_args_list)
+        self.assertIn('HIGHLIGHT ACTIVE · [1] Call runner',rendered)
+        self.assertIn('0 clear highlight',rendered)
+
     def test_offscreen_annotation_card_does_not_point_to_unrelated_source(self):
         doc,_ = self.saved()
         file = doc['files'][0]
@@ -422,6 +539,10 @@ class WorkspaceTests(unittest.TestCase):
             else:self.assertIsNotNone(boxes['tree'])
         state.tree_overlay=True
         self.assertIsNone(ui.layout(24,60,state)['content'])
+
+    def test_ctrl_enter_requests_truecolor_diagram(self):
+        state, _ = self.run_screen(list(map(ord, '\x1b[13;5u')))
+        self.assertTrue(state.open_v2)
 
     def test_fragmented_paste_does_not_switch_files_or_quit(self):
         state,_ = self.run_screen(list(map(ord,'\x1b[200~x'))+[-1]+list(map(ord,'q]\x1b[201~rq')))

@@ -8,8 +8,11 @@ import textwrap
 from terminal_ui import run_terminal
 from workspace_model import resolve_step, tree_rows
 from annotation_card import draw_annotation_card, card_height, CHROME_ROWS
-from code_style import init_code_palette
+from code_style import evidence_slot, init_code_palette
 from code_diagram import diagram, hit_node, move_node
+
+
+CTRL_ENTER = 0x110001
 
 
 @dataclass
@@ -22,7 +25,7 @@ class FileView:
 
 
 class WorkspaceState:
-    def __init__(self, doc, index):
+    def __init__(self, doc, index, highlight=False):
         self.doc = doc
         self.files = [FileView(top=max(0, f['annotations'][0]['start_line']-3) if f['annotations'] else 0)
                       for f in doc['files']]
@@ -44,10 +47,11 @@ class WorkspaceState:
         self.flow_trace = False
         self.flow_all_edges = False
         self.status = ''
+        self.highlight = highlight
         self.marks = ['unread'] * len(doc['annotations'])
         self.copied = None
+        self.open_v2 = False
         self.select_global(index)
-        if doc.get('view')=='diagram': self.mode = 'flow'
 
     @property
     def file(self):
@@ -68,7 +72,9 @@ class WorkspaceState:
         self.mode, self.focus = 'code', 'code'
         self.flow_index = self.flow_anchors.get((self.active,self.view.annotation),self.flow_index)
 
-    def select_global(self, index):
+    def select_global(self, index, highlight=None):
+        if highlight is not None:
+            self.highlight = highlight
         note = self.doc['annotations'][index % len(self.doc['annotations'])]
         self.select_file(note['file_index'])
         self.view.annotation = note['local_index']
@@ -79,7 +85,9 @@ class WorkspaceState:
         index = self.global_index()
         self.select_global((index if index is not None else (-1 if delta>0 else 0))+delta)
 
-    def jump_step(self, index):
+    def jump_step(self, index, highlight=None):
+        if highlight is not None:
+            self.highlight = highlight
         fi, ai = resolve_step(self.doc,index)
         self.select_file(fi)
         self.view.annotation = ai
@@ -129,15 +137,17 @@ def file_tabs(doc, active, width):
 def flow_rows(doc):
     rows = []
     indices = {step['id']: i for i,step in enumerate(doc['flow'])}
+    citations = {(a['file'],a['id']): i+1 for i,a in enumerate(doc['annotations'])}
+    citation_by_step = [citations[(step['file'],step['annotation'])] for step in doc['flow']]
     for index,step in enumerate(doc['flow']):
         fi,ai = resolve_step(doc,index)
         note = doc['files'][fi]['annotations'][ai]
-        rows.append((f"[{index+1}] {step['label']}",index,'node'))
+        rows.append((f"[{citation_by_step[index]}] {step['label']}",index,'node'))
         rows.append((f"    {step['file']}:L{note['start_line']}-{note['end_line']}",index,'source'))
         for edge in doc['edges']:
             if edge['from'] == step['id']:
                 target = indices[edge['to']]
-                rows.append((f"    +-- {edge['label']} --> [{target+1}] {doc['flow'][target]['label']}",target,'edge'))
+                rows.append((f"    +-- {edge['label']} --> [{citation_by_step[target]}] {doc['flow'][target]['label']}",target,'edge'))
         rows.append(('',None,'gap'))
     return rows
 
@@ -229,10 +239,13 @@ class WorkspaceInput:
                     self.pasting = True
                     self.drain()
                     return 'ignore',None
-                if sequence.endswith(('M','m')): break
+                if sequence.endswith(('M','m','u','~')): break
         finally:
             self.screen.timeout(-1)
         if not sequence: return 'key',27
+        # Kitty CSI-u and xterm modifyOtherKeys encodings for Ctrl+Enter.
+        if sequence in ('[13;5u', '[27;5;13~'):
+            return 'key',CTRL_ENTER
         match = re.fullmatch(r'\[<(\d+);(\d+);(\d+)([Mm])',sequence)
         if not match: return 'ignore',None
         button,x,y = (int(match.group(i)) for i in (1,2,3))
@@ -248,7 +261,9 @@ HELP = [
     'Highlighted files have source annotations. Context files are dimmed.',
     'Tab / Shift+Tab (N/P) follows annotations across all files.',
     'Rounded cards point to cited lines; click a card to select it or COPY for its explanation and source.',
-    'G toggles the responsive component diagram. Directional arrows select the nearest card; Enter or a click opens its exact code.',
+    'Click a card to highlight it in the source; 0 clears the highlight without moving the selection.',
+    'G opens the staged diagram when authored; otherwise it toggles the classic component diagram.',
+    'Directional arrows select the nearest card; Enter or a click opens its exact code.',
     'Click a node card to open its source, or an outgoing link to open its target. G returns to the diagram.',
     '+ expands diagram cards; - fits a compact overview. F traces one component; A toggles every authored connector.',
     'L switches diagram / text outline. Wheel and Page Up/Down scroll large diagrams.',
@@ -261,17 +276,23 @@ HELP = [
 
 
 def view_workspace(doc,index):
-    # A component diagram opens in the truecolor Tier 1 + Tier 2 viewer (material
-    # cards, braille connectors, clickable OSC 8 source links). Any failure or a
-    # non-colour terminal falls back to the classic curses workspace below.
-    if doc.get('view') == 'diagram':
-        try:
-            from diagram_viewer_v2 import view_diagram
-            if view_diagram(doc,index):
-                return
-        except Exception:
-            pass
-    run_terminal(lambda screen: run_workspace(screen,doc,WorkspaceState(doc,index)))
+    # Start in the normal source workspace. G (or Ctrl+Enter) promotes an
+    # authored diagram to the richer staged viewer; unsupported terminals fall
+    # back to the classic in-pane diagram instead of losing the workflow.
+    state = WorkspaceState(doc,index)
+    run_terminal(lambda screen: run_workspace(screen,doc,state))
+    if not state.open_v2:
+        return
+    selected = state.global_index()
+    try:
+        from diagram_viewer_v2 import view_diagram
+        if view_diagram(doc,index if selected is None else selected,force=True):
+            return
+    except Exception:
+        pass
+    state.open_v2 = False
+    state.mode = 'flow'
+    run_terminal(lambda screen: run_workspace(screen,doc,state))
 
 
 def run_workspace(screen,doc,state):
@@ -290,6 +311,8 @@ def run_workspace(screen,doc,state):
     graph = flow_rows(doc)
     graph_cache = {}
     citation_numbers = {(a['file'],a['local_index']): i+1 for i,a in enumerate(doc['annotations'])}
+    step_numbers = [citation_numbers[(doc['files'][fi]['path'], ai)]
+                    for fi, ai in (resolve_step(doc, i) for i in range(len(doc['flow'])))]
     def put(y,x,value,width=None,attr=0):
         h,w = screen.getmaxyx()
         limit = min(w-x-1,width if width is not None else w)
@@ -393,7 +416,7 @@ def run_workspace(screen,doc,state):
                         if not state.flow_manual and (start<state.flow_top or start>=state.flow_top+rows-2): state.flow_top = start
                         state.flow_top = max(0,min(state.flow_top,max(0,len(graph)-(rows-2))))
                         for row,(line,node,kind) in enumerate(graph[state.flow_top:state.flow_top+rows-2],y+2):
-                            attr = colors.get((node or 0)%6+1,0)
+                            attr = colors.get(evidence_slot(step_numbers[node or 0])+1,0)
                             if node==state.flow_index and kind=='node': attr |= curses.A_REVERSE
                             put(row,x,line,cols,attr)
                             if node is not None: graph_hits[row] = node
@@ -423,7 +446,7 @@ def run_workspace(screen,doc,state):
                                 if edge['from']==selected_id or edge['to']==selected_id:
                                     traced.update((ids[edge['from']],ids[edge['to']]))
                         for node in canvas['nodes']:
-                            color = colors.get((node['number']-1)%6+1,0)
+                            color = colors.get(evidence_slot(node['number'])+1,0)
                             for offset in range(node['height']):
                                 row = node['y']+offset-state.flow_top
                                 if 0<=row<visible:
@@ -434,7 +457,7 @@ def run_workspace(screen,doc,state):
                         for mark in canvas.get('sidebar_marks',[]):
                             row = mark['row']-state.flow_top
                             if 0<=row<visible:
-                                attr = colors.get((canvas['nodes'][mark['index']]['number']-1)%6+1,0)|curses.A_BOLD
+                                attr = colors.get(evidence_slot(canvas['nodes'][mark['index']]['number'])+1,0)|curses.A_BOLD
                                 if mark['index']==state.flow_index: attr |= curses.A_REVERSE
                                 put(y+2+row,x+mark['x'],mark['symbol'],len(mark['symbol']),attr)
                 elif state.mode in ('note','help'):
@@ -452,15 +475,18 @@ def run_workspace(screen,doc,state):
                         number_id = citation_numbers[(file['path'],owner)] if owner is not None else None
                         marker = str(number_id) if owner is not None else ' '
                         prefix = f'{marker:>2} {number+1:>5} | '
-                        annotation_color = colors.get((number_id-1)%6+1,0) if number_id else curses.A_DIM
-                        put(row,x,prefix,source_width,annotation_color|curses.A_BOLD if owner is not None else curses.A_DIM)
+                        annotation_color = colors.get(evidence_slot(number_id)+1,0) if number_id else curses.A_DIM
+                        prefix_attr = annotation_color|curses.A_BOLD if owner is not None else curses.A_DIM
+                        if state.highlight and owner == view.annotation:
+                            prefix_attr |= curses.A_REVERSE
+                        put(row,x,prefix,source_width,prefix_attr)
                         if owner is not None:
                             item = file['annotations'][owner]
                             edge = '╭' if number+1==item['start_line'] else '╰' if number+1==item['end_line'] else '│'
                             put(row,x+len(prefix)-2,edge,1,annotation_color)
                         source = file['lines'][number].expandtabs(4)[view.left:]
                         col = x+len(prefix)
-                        region = (number_id-1)%6 if number_id else None
+                        region = evidence_slot(number_id) if number_id else None
                         tinted = region is not None and (region,'default') in tint
                         if tinted:
                             # Fill through the source edge, including blank cited
@@ -482,7 +508,9 @@ def run_workspace(screen,doc,state):
                             ai = card['annotation']
                             note = file['annotations'][ai]
                             number = citation_numbers[(file['path'],ai)]
-                            color = colors.get((number-1)%6+1,0)|curses.A_BOLD
+                            color = colors.get(evidence_slot(number)+1,0)|curses.A_BOLD
+                            card_color = color | (curses.A_REVERSE
+                                                  if state.highlight and ai==view.annotation else 0)
                             if note['end_line']>=view.top+1 and note['start_line']<=view.top+rows:
                                 target = y+max(note['start_line']-1,view.top)-view.top
                                 source_edge,lane,anchor = nx-7,nx-2-position%4,card['y']+1
@@ -496,14 +524,25 @@ def run_workspace(screen,doc,state):
                                 else:
                                     put(anchor,lane,'─'*(nx-lane),nx-lane,color)
                             hit = draw_annotation_card(put,card['y'],nx,note_width,number,
-                                                       note['label'],card['lines'],color,
+                                                       note['label'],card['lines'],card_color,
                                                        body_attr=curses.A_BOLD,button_attr=curses.A_REVERSE,
                                                        copied=state.copied==number-1)
                             card_hits.append(dict(hit,index=number-1))
-            put(h-2,0,state.status or ('Flow arrows are authored explanations; source quotes are checked.' if state.mode=='flow' else 'Click tabs / tree / flow steps to navigate the same saved workspace.'),attr=curses.A_DIM)
-            footer = ('Q close | arrows navigate | Enter source | +/- zoom | F trace | A all | L outline'
+            if state.status:
+                status_text = state.status
+            elif state.mode=='flow':
+                status_text = 'Flow arrows are authored explanations; source quotes are checked.'
+            elif state.highlight and current is not None:
+                number = citation_numbers[(file['path'],view.annotation)]
+                status_text = (f'HIGHLIGHT ACTIVE · [{number}] {current["label"]} · '
+                               'press 0 to clear highlight')
+            else:
+                status_text = 'Click tabs / tree / flow steps to navigate the same saved workspace.'
+            put(h-2,0,status_text,attr=curses.A_DIM)
+            reset_hint = '0 clear highlight | ' if state.highlight else ''
+            footer = (reset_hint + 'Q close | Ctrl+Enter visual | arrows navigate | Enter source | +/- zoom | F trace'
                       if state.mode=='flow' else
-                      'Q close | G diagram | T tree | V note | [/] files | Tab evidence | / search')
+                      reset_hint + 'Q close | G staged diagram | Ctrl+Enter alternate | T tree | V note | [/] files')
             put(h-1,0,footer,attr=curses.A_REVERSE)
             screen.refresh()
             kind,value = reader.read()
@@ -530,14 +569,14 @@ def run_workspace(screen,doc,state):
                     target = None
                     if cx<=mx<cx+cc and cy+2<=my<cy+cr:
                         target = hit_node(canvas,mx-cx,my-cy-2+state.flow_top) if canvas else graph_hits.get(my)
-                    if target is not None: state.jump_step(target)
+                    if target is not None: state.jump_step(target, highlight=True)
                     continue
                 else:
                     hit = next((card for card in card_hits if card['x']<=mx<card['x']+card['width']
                                 and card['y']<=my<card['y']+card['height']),None)
                     if hit:
+                        state.select_global(hit['index'], highlight=True)
                         if my==hit['copy_row']: copy_annotation(hit['index'])
-                        else: state.select_global(hit['index'])
                         continue
                     state.focus = 'code'
                     continue
@@ -545,10 +584,21 @@ def run_workspace(screen,doc,state):
             elif kind=='key':
                 key = value
                 if key in (ord('q'),ord('Q'),27): return
+                if key == ord('0') and state.highlight:
+                    state.highlight = False
+                    state.status = 'Highlight cleared.'
+                if key == CTRL_ENTER:
+                    if doc['flow']:
+                        state.open_v2 = True
+                        return
+                    state.status = 'No authored diagram is available for this workspace.'
                 if key in (9,ord('n')): state.next_annotation(1)
                 elif key in (getattr(curses,'KEY_BTAB',-999),ord('p')): state.next_annotation(-1)
                 elif key in (ord('['),ord(']')): state.select_file(state.active+(1 if key==ord(']') else -1))
                 elif key in (ord('g'),ord('G')):
+                    if doc.get('view') == 'diagram' and state.mode != 'flow':
+                        state.open_v2 = True
+                        return
                     state.mode = 'code' if state.mode=='flow' else 'flow';state.focus = 'code';state.tree_overlay = False
                     state.flow_manual = False
                 elif key in (ord('l'),ord('L')) and state.mode=='flow':

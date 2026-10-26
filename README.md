@@ -16,7 +16,6 @@ It brings the idea of the [PageGuide paper](https://pageguide.github.io/) to the
 | **A website** | Screenshots with arrows pointing to the evidence, from a real browser run. |
 | **A codebase, log or CSV file** | Numbered callouts on the exact lines or rows, and a clickable diagram across files. |
 | **A database** | The exact rows of a read-only query highlighted, from SQLite or a local or cloud Postgres such as Neon or Supabase. See [database results](#database-results). |
-| **Your Git changes** | A live, evidence-linked explanation of the current diff (`pg diff --watch`). |
 | **Several agents at once** | Every citation tagged with the agent that made it, a live inbox and full-screen dashboard, and a warning when two agents changed the same lines. See [running several agents](#running-several-agents-at-once). |
 | **Jargon** | A plain-language explanation next to the original text. |
 
@@ -155,8 +154,6 @@ each dashboard change, so follow the current provider docs if a menu differs.
    the citation to see the row highlighted.
 
 When you are done, delete the test project or reset its password.
-
-For Git changes, run `pg diff --watch` in a terminal.
 
 ## Checking one answer across apps
 

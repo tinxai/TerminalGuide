@@ -1,6 +1,22 @@
 """Shared evidence colors, syntax colors and source-region overlays."""
 
 
+# One stable palette identifies global evidence citations everywhere: source
+# overlays, annotation cards, classic diagrams, and the truecolor staged map.
+EVIDENCE_RGB = ((0xb6, 0x9a, 0xff), (0x76, 0xba, 0xff), (0x70, 0xe4, 0xa0),
+                (0xf3, 0xd8, 0x70), (0xf4, 0x9b, 0xcf), (0xff, 0xb8, 0x6b))
+
+
+def evidence_slot(number):
+    """Zero-based palette slot for a one-based global citation number."""
+    return (number - 1) % len(EVIDENCE_RGB)
+
+
+def evidence_rgb(number):
+    """Truecolor used for the same global citation number everywhere."""
+    return EVIDENCE_RGB[evidence_slot(number)]
+
+
 def init_code_palette(curses):
     colors, panels, syntax, tint = {}, {}, {}, {}
     if curses.has_colors():
@@ -10,8 +26,7 @@ def init_code_palette(curses):
             # Match the web viewer's evidence palette. Use true 24-bit color
             # where the terminal allows it, fall back to the nearest xterm
             # 256-color indices, then to the eight base colors.
-            web = ((0xb6, 0x9a, 0xff), (0x76, 0xba, 0xff), (0x70, 0xe4, 0xa0),
-                   (0xf3, 0xd8, 0x70), (0xf4, 0x9b, 0xcf), (0xff, 0xb8, 0x6b))
+            web = EVIDENCE_RGB
             palette = None
             if getattr(curses, 'COLORS', 0) >= 256 and curses.can_change_color():
                 try:

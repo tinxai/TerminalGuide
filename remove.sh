@@ -8,7 +8,6 @@ CLAUDE_SKILL_DIR=${PAGEGUIDE_CLAUDE_SKILL_DIR:-"$HOME/.claude/skills/pageguide"}
 BIN_DIR=${PAGEGUIDE_BIN_DIR:-"$HOME/.local/bin"}
 XDG_CONFIG_ROOT=${XDG_CONFIG_HOME:-"$HOME/.config"}
 XDG_STATE_ROOT=${XDG_STATE_HOME:-"$HOME/.local/state"}
-OPENCODE_AGENT="$XDG_CONFIG_ROOT/opencode/agents/pageguide-diff.md"
 REMOVE_EVIDENCE=1
 REMOVE_HERDR_STATE=1
 REMOVE_SHELL_PATH=1
@@ -73,9 +72,6 @@ fi
 
 rm -rf "$AGENT_SKILL_DIR" "$CLAUDE_SKILL_DIR"
 rm -f "$LAUNCHER"
-if [ -e "$OPENCODE_AGENT" ] && grep -Fq '# PageGuide managed OpenCode agent' "$OPENCODE_AGENT"; then
-    rm -f "$OPENCODE_AGENT"
-fi
 echo "Removed installed skills and CLI launcher."
 
 if [ "$REMOVE_SHELL_PATH" -eq 1 ]; then
