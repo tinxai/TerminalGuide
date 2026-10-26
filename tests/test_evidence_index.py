@@ -49,6 +49,17 @@ class AgentDetectionTests(unittest.TestCase):
         self.assertEqual(self.name(both, near='codex'), 'codex')
         self.assertEqual(self.name(both, near=None), 'codex')       # unsure: the more specific one
 
+    def test_command_lines_are_matched_to_agents(self):
+        for command, name in [('claude --resume', 'claude'), ('/Users/x/.local/bin/pi ', 'pi'),
+                              ('node /usr/lib/codex/bin/codex exec foo', 'codex'), ('/bin/sh ./pi', 'pi'),
+                              ('/usr/bin/python3 pageguide.py', None), ('vim pi.txt', None), ('', None)]:
+            self.assertEqual(index.command_agent(command), name, command)
+
+    def test_the_agent_process_id_is_recorded_when_it_matches(self):
+        with patch.object(index, 'ancestor_agent_process', return_value=('codex', 4321)):
+            self.assertEqual(index.origin(env={'PAGEGUIDE_AGENT': 'codex'}).get('agent_pid'), 4321)
+            self.assertNotIn('agent_pid', index.origin(env={'PAGEGUIDE_AGENT': 'pi'}))  # another agent's pid
+
     def test_ancestor_walk_finds_the_agent_process(self):
         chain = {'100': '90 /usr/bin/python3 pageguide.py', '90': '80 /bin/zsh -c x', '80': '70 codex exec foo',
                  '70': '1 -zsh'}

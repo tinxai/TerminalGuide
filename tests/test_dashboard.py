@@ -104,6 +104,81 @@ class RiskTests(unittest.TestCase):
             self.assertEqual(dashboard.conflict_risks({str(root / 'missing'), ''}), {})
 
 
+def agent_entry(identifier, pid, agent='pi', labels=('One', 'Two', 'Three')):
+    item = entry(identifier, agent, 'demo', labels=labels)
+    item['origin']['agent_pid'] = pid
+    return item
+
+
+class AnswerListTests(unittest.TestCase):
+    def test_each_answer_is_one_line_and_expands_to_its_citations(self):
+        row = dashboard.build_rows([agent_entry('a', 10), agent_entry('b', 11, labels=('Solo',))], set())[0]
+        collapsed = dashboard.items_for(row)
+        self.assertEqual([k for k, *_ in collapsed], ['entry', 'entry'])
+        self.assertEqual(len(dashboard.items_for(row, expanded='a')), 5)  # 2 answers + 3 citations
+        self.assertIn('One  (+2 more)', dashboard.entry_text(row['entries'][0], row, None))
+        self.assertNotIn('more', dashboard.entry_text(row['entries'][1], row, None))
+
+    def test_rendered_frame_shows_main_evidence_only_until_expanded(self):
+        rows = dashboard.build_rows([agent_entry('a', 10)], set())
+        text = '\n'.join(t for t, _ in dashboard.render(rows, 0, 'rows', 0, {}, 100, 24))
+        self.assertIn('One  (+2 more)', text)
+        self.assertNotIn('[2] Two', text)
+        text = '\n'.join(t for t, _ in dashboard.render(rows, 0, 'cites', 0, {}, 100, 24, expanded='a'))
+        self.assertIn('[2] Two', text)
+
+    def test_long_lines_are_clipped_to_the_screen(self):
+        rows = dashboard.build_rows([agent_entry('a', 10)], set())
+        rows[0]['worktree'] = '/very/long/' + 'x' * 200
+        lines = dashboard.render(rows, 0, 'rows', 0, {}, 60, 20, live={rows[0]['key']: 123}, notice='n' * 200)
+        self.assertTrue(all(len(t) <= 60 for t, _ in lines))
+
+
+class StopAgentTests(unittest.TestCase):
+    def test_live_pid_needs_a_running_matching_process(self):
+        row = dashboard.build_rows([agent_entry('b', 22), agent_entry('a', 11)], set())[0]
+        self.assertEqual(dashboard.live_pid(row, matches=lambda pid, agent: pid == 11), 11)
+        self.assertIsNone(dashboard.live_pid(row, matches=lambda pid, agent: False))
+        old = dashboard.build_rows([entry('x', 'pi')], set())[0]  # made before pids were recorded
+        self.assertIsNone(dashboard.live_pid(old, matches=lambda *a: True))
+
+    def test_stop_sends_sigterm_then_reports_the_result(self):
+        import signal
+        sent, alive = [], iter([True, True, False])
+        result = dashboard.stop_agent(5, 'pi', matches=lambda p, a: next(alive), kill=lambda p, sig: sent.append(sig),
+                                      sleep=lambda s: None)
+        self.assertEqual((result, sent), ('stopped', [signal.SIGTERM]))
+
+    def test_force_uses_sigkill_and_a_stubborn_process_is_reported(self):
+        import signal
+        sent = []
+        result = dashboard.stop_agent(5, 'pi', force=True, matches=lambda p, a: True,
+                                      kill=lambda p, sig: sent.append(sig), sleep=lambda s: None)
+        self.assertEqual((result, sent), ('still-running', [signal.SIGKILL]))
+
+    def test_a_reused_pid_is_never_signalled(self):
+        sent = []
+        self.assertEqual(dashboard.stop_agent(5, 'pi', matches=lambda p, a: False, kill=lambda *a: sent.append(a)), 'gone')
+        self.assertEqual(sent, [])
+
+    def test_permission_errors_and_races_are_handled(self):
+        def deny(pid, sig):
+            raise PermissionError
+        def vanish(pid, sig):
+            raise ProcessLookupError
+        self.assertEqual(dashboard.stop_agent(5, 'pi', matches=lambda p, a: True, kill=deny), 'refused')
+        self.assertEqual(dashboard.stop_agent(5, 'pi', matches=lambda p, a: True, kill=vanish), 'gone')
+
+    def test_pid_matches_checks_the_real_process_command(self):
+        from types import SimpleNamespace
+        with patch('subprocess.run', return_value=SimpleNamespace(stdout='/bin/sh ./pi\n')):
+            self.assertTrue(dashboard.pid_matches(5, 'pi'))
+            self.assertFalse(dashboard.pid_matches(5, 'codex'))
+        with patch('subprocess.run', return_value=SimpleNamespace(stdout='')):
+            self.assertFalse(dashboard.pid_matches(5, 'pi'))
+        self.assertFalse(dashboard.pid_matches('x', 'pi'))
+
+
 class OnceTests(unittest.TestCase):
     def test_once_prints_a_plain_frame(self):
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, XDG_STATE_HOME=temp), \

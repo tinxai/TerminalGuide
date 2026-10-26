@@ -3,13 +3,14 @@ import argparse
 import json
 import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
 import time
 
 SCRIPT = Path(__file__).resolve().with_name('pageguide.py')
 RISK_REFRESH = 15  # seconds between overlap checks (they run git in each worktree)
-KEYS = '↑↓ agent   → evidence   Enter open   r mark seen   u mark new   c recheck overlaps   q quit'
+KEYS = '↑↓ agent  → answers  Enter open  r seen  u new  x stop  X force  c overlaps  q quit'
 
 
 def state_path():
@@ -97,8 +98,66 @@ def ago(when):
     return fmt(when)
 
 
-def render(rows, selected, focus, cite_selected, risks, width, height, now_text=''):
+def pid_matches(pid, agent):
+    """Is pid still this agent's own process? Guards against a reused process id."""
+    from evidence_index import command_agent
+    try:
+        out = subprocess.run(['ps', '-o', 'command=', '-p', str(int(pid))], capture_output=True, text=True,
+                             timeout=3).stdout
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return False
+    return bool(out.strip()) and command_agent(out) == agent
+
+
+def live_pid(row, matches=pid_matches):
+    """The newest recorded process of this row's agent that is still running, else None."""
+    for entry in row['entries']:
+        pid = (entry.get('origin') or {}).get('agent_pid')
+        if isinstance(pid, int) and pid > 1 and matches(pid, row['agent']):
+            return pid
+    return None
+
+
+def stop_agent(pid, agent, force=False, matches=pid_matches, kill=os.kill, sleep=time.sleep):
+    """Ask an agent to quit (SIGTERM), or force it (SIGKILL). 'refused' if pid is not that agent."""
+    if not matches(pid, agent):
+        return 'gone'
+    try:
+        kill(pid, signal.SIGKILL if force else signal.SIGTERM)
+    except ProcessLookupError:
+        return 'gone'
+    except PermissionError:
+        return 'refused'
+    for _ in range(10):
+        sleep(0.2)
+        if not matches(pid, agent):
+            return 'stopped'
+    return 'still-running'
+
+
+def items_for(row, expanded=None):
+    """One line per saved answer, newest first; the open answer lists each of its citations."""
+    items = []
+    for entry in row['entries']:
+        items.append(('entry', entry, None))
+        if entry['id'] == expanded:
+            items.extend(('cite', entry, c) for c in entry.get('citations') or [])
+    return items
+
+
+def entry_text(entry, row, expanded):
+    cites = entry.get('citations') or []
+    first = cites[0]['label'] if cites else entry.get('title', '')
+    more = f'  (+{len(cites) - 1} more)' if len(cites) > 1 else ''
+    mark = '●' if entry['id'] in row['unseen'] else ' '
+    arrow = '▾' if entry['id'] == expanded else '▸' if len(cites) > 1 else ' '
+    return f"{mark} {arrow} {first[:44]}{more}"
+
+
+def render(rows, selected, focus, item_selected, risks, width, height, now_text='', expanded=None,
+           live=None, notice=''):
     """Return [(text, style)] lines, padded to the screen. Styles: head, row, sel, new, warn, dim, plain."""
+    live = live or {}
     lines = []
     total_new = sum(r['new'] for r in rows)
     lines.append((f"PageGuide dashboard  ·  {len(rows)} agent{'s' if len(rows) != 1 else ''}  ·  "
@@ -112,7 +171,8 @@ def render(rows, selected, focus, cite_selected, risks, width, height, now_text=
         risk = risks.get(row['worktree']) or []
         status = f"{row['new']} new" if row['new'] else 'seen'
         warn = f"  ⚠ overlaps {', '.join(sorted({b for b, _ in risk}))}" if risk else ''
-        text = f"{'▸' if i == selected else ' '} {row_name(row)[:24]:<24} {status:>6}  {ago(row['time']):>9}  {row_where(row)[:28]:<28}{warn}"
+        name = row_name(row)[:22] + (' ▶' if live.get(row['key']) else '')
+        text = f"{'▸' if i == selected else ' '} {name:<24} {status:>6}  {ago(row['time']):>9}  {row_where(row)[:28]:<28}{warn}"
         style = 'sel' if i == selected and focus == 'rows' else 'warn' if risk else 'new' if row['new'] else 'row'
         lines.append((text[:width], style))
     if len(rows) > list_height:
@@ -120,22 +180,28 @@ def render(rows, selected, focus, cite_selected, risks, width, height, now_text=
     lines.append(('', 'plain'))
     if rows:
         row = rows[min(selected, len(rows) - 1)]
-        lines.append((f"Evidence from {row_name(row)}  ({row_where(row)})", 'head'))
+        pid = live.get(row['key'])
+        lines.append((f"Answers from {row_name(row)}  ({row_where(row)})"
+                      + (f"  ·  running, pid {pid}" if pid else ''), 'head'))
+        items = items_for(row, expanded)
         room = max(2, height - len(lines) - 6)
-        cites = row['citations']
-        first = max(0, min(cite_selected - room + 1, len(cites) - room)) if cite_selected >= room else 0
-        for j, (entry, cite) in enumerate(cites[first:first + room], first):
-            mark = '●' if entry['id'] in row['unseen'] else ' '
-            text = f"{'▸' if j == cite_selected and focus == 'cites' else ' '} {mark} [{cite['number']}] {cite['label'][:46]:<46}  {ago(entry['time']):>9}"
-            lines.append((text[:width], 'sel' if j == cite_selected and focus == 'cites' else 'row'))
-        if len(cites) > room:
-            lines.append((f"  … {len(cites) - room} more", 'dim'))
-        risk = risks.get(row['worktree']) or []
-        for other, files in risk[:3]:
+        first = max(0, min(item_selected - room + 1, len(items) - room)) if item_selected >= room else 0
+        for j, (kind, entry, cite) in enumerate(items[first:first + room], first):
+            chosen = j == item_selected and focus == 'cites'
+            if kind == 'entry':
+                text = f"{'▸' if chosen else ' '} {entry_text(entry, row, expanded)}"
+                text = f"{text:<66}  {ago(entry['time']):>9}"
+            else:
+                text = f"{'▸' if chosen else ' '}       [{cite['number']}] {cite['label'][:46]}"
+            lines.append((text[:width], 'sel' if chosen else 'row'))
+        if len(items) > room:
+            lines.append((f"  … {len(items) - room} more", 'dim'))
+        for other, files in (risks.get(row['worktree']) or [])[:3]:
             lines.append((f"⚠ Same lines as {other}: {', '.join(files[:4])}", 'warn'))
-    while len(lines) < height - 1:
+    while len(lines) < height - 2:
         lines.append(('', 'plain'))
-    lines = lines[:height - 1]
+    lines = [(text[:width], style) for text, style in lines[:height - 2]]
+    lines.append((notice[:width], 'warn' if notice else 'plain'))
     lines.append((KEYS[:width], 'dim'))
     return lines
 
@@ -176,51 +242,82 @@ def run(args):
         else:
             styles.update(new=curses.A_BOLD, warn=curses.A_BOLD)
         screen.timeout(1000)
-        selected = cite = 0
-        focus, risks, risk_time = 'rows', {}, 0
+        selected = item = 0
+        focus, risks, risk_time, expanded = 'rows', {}, 0, None
+        live, live_time, notice, confirm = {}, 0, '', None
         while True:
             seen = load_seen()
             rows = load()
             selected = max(0, min(selected, len(rows) - 1))
             if time.time() - risk_time > RISK_REFRESH and rows:
                 risks, risk_time = conflict_risks({r['worktree'] for r in rows}), time.time()
+            if time.time() - live_time > 3:
+                live, live_time = {r['key']: live_pid(r) for r in rows}, time.time()
             row = rows[selected] if rows else None
-            cite = max(0, min(cite, len(row['citations']) - 1)) if row else 0
+            items = items_for(row, expanded) if row else []
+            item = max(0, min(item, len(items) - 1)) if items else 0
             h, w = screen.getmaxyx()
             screen.erase()
-            for y, (text, style) in enumerate(render(rows, selected, focus, cite, risks, w - 1, h)):
+            shown = confirm['prompt'] if confirm else notice
+            for y, (text, style) in enumerate(render(rows, selected, focus, item, risks, w - 1, h,
+                                                     expanded=expanded, live=live, notice=shown)):
                 try:
                     screen.addstr(y, 0, text, styles.get(style, 0))
                 except curses.error:
                     pass
             screen.refresh()
             key = screen.getch()
+            if confirm:  # a pending stop: only y proceeds, any key cancels (the refresh tick does not)
+                if key == -1:
+                    continue
+                action, notice = confirm, ''
+                confirm = None
+                if key in (ord('y'), ord('Y')):
+                    result = stop_agent(action['pid'], action['agent'], force=action['force'])
+                    notice = {'stopped': f"Stopped {action['name']}.", 'gone': f"{action['name']} had already exited.",
+                              'refused': 'Not allowed to stop that process.',
+                              'still-running': f"{action['name']} is still running. Press X to force-kill it."}[result]
+                    live_time = 0
+                else:
+                    notice = 'Cancelled.'
+                continue
+            notice = ''
             if key in (ord('q'), 27):
                 return
             if not row:
                 continue
             if key in (curses.KEY_DOWN, ord('j')):
                 if focus == 'rows':
-                    selected, cite = min(selected + 1, len(rows) - 1), 0
+                    selected, item, expanded = min(selected + 1, len(rows) - 1), 0, None
                 else:
-                    cite = min(cite + 1, len(row['citations']) - 1)
+                    item = min(item + 1, len(items) - 1)
             elif key in (curses.KEY_UP, ord('k')):
                 if focus == 'rows':
-                    selected, cite = max(selected - 1, 0), 0
+                    selected, item, expanded = max(selected - 1, 0), 0, None
                 else:
-                    cite = max(cite - 1, 0)
+                    item = max(item - 1, 0)
             elif key in (curses.KEY_RIGHT, ord('l'), 9):
-                focus = 'cites' if row['citations'] else 'rows'
+                if focus == 'rows':
+                    focus = 'cites' if items else 'rows'
+                elif items and items[item][0] == 'entry' and len(items[item][1].get('citations') or []) > 1:
+                    expanded = None if expanded == items[item][1]['id'] else items[item][1]['id']
             elif key in (curses.KEY_LEFT, ord('h')):
-                focus = 'rows'
-            elif key in (10, 13, curses.KEY_ENTER) and row['citations']:
-                if focus == 'rows':  # newest evidence you have not opened, else the newest
-                    target = next(((e, c) for e, c in row['citations'] if e['id'] not in seen), row['citations'][0])
+                if focus == 'cites' and expanded:
+                    item = next((n for n, it in enumerate(items) if it[0] == 'entry' and it[1]['id'] == expanded), 0)
+                    expanded = None
                 else:
-                    target = row['citations'][cite]
-                seen.add(target[0]['id'])
-                save_seen(seen)
-                open_citation(target[1]['url'], screen, curses)
+                    focus = 'rows'
+            elif key in (10, 13, curses.KEY_ENTER) and items:
+                if focus == 'rows':  # newest answer you have not opened, else the newest
+                    target = next((e for e in row['entries'] if e['id'] not in seen), row['entries'][0])
+                    cite = (target.get('citations') or [None])[0]
+                else:
+                    _, target, cite = items[item]
+                    cite = cite or (target.get('citations') or [None])[0]
+                if cite:
+                    seen.add(target['id'])
+                    save_seen(seen)
+                    open_citation(cite['url'], screen, curses)
             elif key == ord('r'):
                 mark_row(row, seen, True)
                 save_seen(seen)
@@ -229,6 +326,15 @@ def run(args):
                 save_seen(seen)
             elif key == ord('c'):
                 risk_time = 0
+            elif key in (ord('x'), ord('X')):
+                pid = live.get(row['key']) or live_pid(row)
+                if not pid:
+                    notice = ("Can't stop this one: it isn't running, or its evidence was made before "
+                              "PageGuide recorded the agent's process.")
+                else:
+                    name = f"{row_name(row)} (pid {pid})"
+                    confirm = dict(pid=pid, agent=row['agent'], name=name, key=row['key'], force=key == ord('X'),
+                                   prompt=f"{'Force-kill' if key == ord('X') else 'Stop'} {name}? Press y to confirm, any other key cancels.")
 
     seen = load_seen()
     curses.wrapper(loop)
@@ -249,8 +355,9 @@ def main(argv=None):
         seen = load_seen()
         rows = build_rows(entries(args.agent, args.repo, args.branch, args.label), seen)
         risks = conflict_risks({r['worktree'] for r in rows}) if rows else {}
+        live = {r['key']: live_pid(r) for r in rows}
         width = os.get_terminal_size().columns if sys.stdout.isatty() else 100
-        for text, _ in render(rows, 0, 'rows', 0, risks, width, 24):
+        for text, _ in render(rows, 0, 'rows', 0, risks, width, 24, live=live):
             if text:
                 print(text)
         return 0

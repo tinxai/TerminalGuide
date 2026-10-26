@@ -36,25 +36,45 @@ def env_agents(env):
     return found
 
 
-def ancestor_agent(pid=None, depth=12):
-    """The nearest parent process that is a known agent, by command name; None if unsure."""
-    pid = pid or os.getpid()
+RUNNERS = ('node', 'python', 'python3', 'sh', 'bash', 'zsh', 'env', 'bun', 'deno')
+
+
+def command_agent(command):
+    """Which known agent a process command line is (claude, codex, pi, opencode), else None."""
+    words = (command or '').strip().split()
+    for word in words[:2]:
+        name = Path(word).name
+        if name in AGENT_COMMANDS:
+            return name
+        if name not in RUNNERS:
+            break
+    return None
+
+
+def ancestor_agent_process(pid=None, depth=12):
+    """(name, pid) of the nearest parent process that is a known agent; (None, None) if unsure."""
+    start = pid = pid or os.getpid()
     for _ in range(depth):
         try:
             out = subprocess.run(['ps', '-o', 'ppid=,command=', '-p', str(pid)], capture_output=True,
                                  text=True, timeout=3).stdout.strip()
         except (OSError, subprocess.TimeoutExpired):
-            return None
+            return None, None
         if not out:
-            return None
+            return None, None
         parent, _, command = out.partition(' ')
-        name = Path((command.strip().split() or [''])[0]).name
-        if name in AGENT_COMMANDS and pid != os.getpid():
-            return name
+        name = command_agent(command)
+        if name and pid != start:
+            return name, pid
         if not parent.strip().isdigit() or int(parent) <= 1:
-            return None
+            return None, None
         pid = int(parent)
-    return None
+    return None, None
+
+
+def ancestor_agent(pid=None, depth=12):
+    """The nearest parent process that is a known agent, by command name; None if unsure."""
+    return ancestor_agent_process(pid, depth)[0]
 
 
 def agent_name(env=None, ancestor=ancestor_agent):
@@ -104,7 +124,9 @@ def origin(cwd=None, env=None):
     env = os.environ if env is None else env
     cwd = cwd or os.getcwd()
     agent = agent_name(env)
-    data = dict(agent=agent, session=session_id(env, agent), label=(env.get('PAGEGUIDE_LABEL') or '').strip()[:60],
+    near, near_pid = ancestor_agent_process()
+    data = dict(agent=agent, agent_pid=near_pid if near == agent else None,
+                session=session_id(env, agent), label=(env.get('PAGEGUIDE_LABEL') or '').strip()[:60],
                 cwd=str(cwd), **git_info(cwd))
     return {k: v for k, v in data.items() if v}
 
