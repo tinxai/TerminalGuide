@@ -119,16 +119,6 @@ def _pixel(bits, colors, px, py, color):
     colors[key] = color
 
 
-def _line(bits, colors, p0, p1, color):
-    """Sample one straight segment into the braille subpixel layer."""
-    (x0, y0), (x1, y1) = p0, p1
-    steps = max(1, abs(x1 - x0), abs(y1 - y0))
-    for step in range(steps + 1):
-        t = step / steps
-        _pixel(bits, colors, round(x0 + (x1 - x0) * t),
-               round(y0 + (y1 - y0) * t), color)
-
-
 def _curve(bits, colors, p0, p1, color, orient='h'):
     """Sample a cubic bezier with horizontal (flow) or vertical (wrap) handles."""
     (x0, y0), (x1, y1) = p0, p1
@@ -401,6 +391,7 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
     row_groups = [next(node['group'] for node in nodes if node['row'] == row)
                   for row in range(row_count)]
     lane_bounds = {}
+    lane_headings = []
     graph_right = max(MARGIN + CARD_W, width - MARGIN - ROUTE_GUTTER - 1)
     lane_start = 0
     while lane_start < row_count:
@@ -423,15 +414,17 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
         lane_bounds[group] = (top_y, bottom_y)
         stage_number = stages.index(group) + 1
         heading = short(f" STAGE {stage_number:02d} / {group.upper()} ", usable - 4)
+        heading_color = blend(color, (255, 255, 255), 0.62)
         run(grid, MARGIN + 1, top_y, heading,
-            fg=blend(color, (255, 255, 255), 0.62), bg=BASE, bold=True)
+            fg=heading_color, bg=BASE, bold=True)
+        lane_headings.append((MARGIN + 1, top_y, heading, heading_color))
         lane_start = lane_end + 1
 
     # Braille connectors are drawn first. Cross-stage edges use reserved route
     # corridors outside the stage frames, so the handoff remains attached to its
     # real source and target cards instead of existing only in the ledger.
     bits, colors = {}, {}
-    arrows, edge_labels, handoff_labels = [], [], []
+    arrows, edge_labels, handoff_labels, stage_paths = [], [], [], []
     handoff_slots = {}
     stage_route_count = 0
     corridor_channels = max(1, ROUTE_GUTTER - 3)
@@ -445,14 +438,16 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
             color = blend(accent, BASE, 0.3)
             if node['group'] != dst['group']:
                 down = dst['row'] > node['row']
-                slot_key = (node['group'], 'down' if down else 'up')
+                source_stage = stages.index(node['group']) + 1
+                target_stage = stages.index(dst['group']) + 1
+                adjacent_stages = abs(target_stage - source_stage) == 1
+                slot_key = ((min(source_stage, target_stage), max(source_stage, target_stage)),
+                            'down' if down else 'up')
                 slot = handoff_slots.get(slot_key, 0) % 5
                 handoff_slots[slot_key] = handoff_slots.get(slot_key, 0) + 1
-                channel_x = graph_right + 2 + stage_route_count % corridor_channels
                 stage_route_count += 1
                 source_x = (node['x'] + CARD_W // 2) * 2
                 target_x = (dst['x'] + CARD_W // 2) * 2
-                channel_px = channel_x * 2
                 if down:
                     source_y = (node['y'] + CARD_H) * 4
                     source_lane = (lane_bounds[node['group']][1] + 1 + slot) * 4
@@ -465,16 +460,40 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
                     target_lane = (lane_bounds[dst['group']][1] + 1) * 4
                     target_y = (dst['y'] + CARD_H) * 4
                     arrow = (dst['x'] + CARD_W // 2, dst['y'] + CARD_H, '▴', accent)
-                points = [(source_x, source_y), (source_x, source_lane),
-                          (channel_px, source_lane), (channel_px, target_lane),
-                          (target_x, target_lane), (target_x, target_y)]
-                for start, end in zip(points, points[1:]):
-                    _line(bits, colors, start, end, color)
+                if adjacent_stages:
+                    # Adjacent stages share the gap between their frames. Route
+                    # directly between endpoint columns instead of taking every
+                    # handoff through the far-right trunk.
+                    route_y = source_lane
+                    points = [(source_x, source_y), (source_x, route_y),
+                              (target_x, route_y), (target_x, target_y)]
+                    left = min(source_x, target_x) // 2
+                    right = max(source_x, target_x) // 2
+                    full_relation = short(f"[{source_stage:02d}→{target_stage:02d}] {label} ▶", 44)
+                    label_room = right - left - 2
+                    if label_room >= len(full_relation):
+                        relation = full_relation
+                        label_x = left + max(1, (right - left - len(relation)) // 2)
+                    else:
+                        # Vertically aligned endpoints provide no horizontal
+                        # label span; place the full relationship at the start
+                        # of the otherwise empty inter-stage lane.
+                        relation = full_relation
+                        label_x = MARGIN + 2
+                else:
+                    # Only stage-skipping relationships use the reserved side
+                    # corridor; these are rare and need a clear bypass around
+                    # every intermediate lane.
+                    channel_x = graph_right + 2 + (stage_route_count - 1) % corridor_channels
+                    channel_px = channel_x * 2
+                    points = [(source_x, source_y), (source_x, source_lane),
+                              (channel_px, source_lane), (channel_px, target_lane),
+                              (target_x, target_lane), (target_x, target_y)]
+                    relation = short(f"[{source_stage:02d}→{target_stage:02d}] {label} ▶", 44)
+                    label_x = MARGIN + 2
+                stage_paths.append(([(x // 2, y // 4) for x, y in points], color))
                 arrows.append(arrow)
-                source_stage = stages.index(node['group']) + 1
-                target_stage = stages.index(dst['group']) + 1
-                relation = short(f"[{source_stage:02d}→{target_stage:02d}] {label} ▶", 44)
-                handoff_labels.append((MARGIN + 2, source_lane // 4, relation, accent))
+                handoff_labels.append((label_x, source_lane // 4, relation, accent))
             elif cls == 'adj':
                 rightward = dst['col'] > node['col']
                 sy = (node['y'] + CARD_H // 2) * 4
@@ -501,6 +520,41 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
     for (cx, cy), b in bits.items():
         if 0 <= cy < total_h and 0 <= cx < width and grid[cy][cx]['ch'] == ' ' and grid[cy][cx]['bg'] is None:
             put(grid, cx, cy, chr(0x2800 + b), fg=colors[(cx, cy)])
+
+    # Cross-stage paths use crisp cell-aligned box drawing. Connection masks
+    # produce real corners/intersections instead of dotted parallel braille rails.
+    route_cells = {}
+    LEFT, RIGHT, UP, DOWN = 1, 2, 4, 8
+    for points, route_color in stage_paths:
+        for (x0, y0), (x1, y1) in zip(points, points[1:]):
+            if y0 == y1:
+                lo, hi = sorted((x0, x1))
+                for x in range(lo, hi + 1):
+                    mask = (LEFT if x > lo else 0) | (RIGHT if x < hi else 0)
+                    old_mask, _ = route_cells.get((x, y0), (0, route_color))
+                    route_cells[(x, y0)] = (old_mask | mask, route_color)
+            else:
+                lo, hi = sorted((y0, y1))
+                for y in range(lo, hi + 1):
+                    mask = (UP if y > lo else 0) | (DOWN if y < hi else 0)
+                    old_mask, _ = route_cells.get((x0, y), (0, route_color))
+                    route_cells[(x0, y)] = (old_mask | mask, route_color)
+    route_glyph = {
+        LEFT | RIGHT: '─', UP | DOWN: '│', RIGHT | DOWN: '┌',
+        LEFT | DOWN: '┐', RIGHT | UP: '└', LEFT | UP: '┘',
+        LEFT | RIGHT | DOWN: '┬', LEFT | RIGHT | UP: '┴',
+        RIGHT | UP | DOWN: '├', LEFT | UP | DOWN: '┤',
+        LEFT | RIGHT | UP | DOWN: '┼',
+    }
+    for (route_x, route_y), (mask, route_color) in route_cells.items():
+        glyph = route_glyph.get(mask, '·')
+        if 0 <= route_y < total_h and 0 <= route_x < width:
+            put(grid, route_x, route_y, glyph, fg=route_color)
+    # A route may enter through the same columns used by a stage title. Restore
+    # title text after routing so no connector cuts a heading in half.
+    for heading_x, heading_y, heading, heading_color in lane_headings:
+        run(grid, heading_x, heading_y, heading,
+            fg=heading_color, bg=BASE, bold=True)
 
     # Relationship text gets its own lane between each adjacent pair. Paint a
     # quiet backing strip so braille never reduces the label's legibility.
