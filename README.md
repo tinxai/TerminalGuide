@@ -83,6 +83,23 @@ In Codex use `$pg ...`; in Pi use `/skill:pg ...`.
 CSV and other text files are cited by row. PageGuide doesn't parse columns, so it
 can't mark a whole column.
 
+### Database results
+
+PageGuide doesn't connect to a database. It saves the output of a read-only query
+with `pg capture`, then cites the rows like any text file:
+
+```text
+/pageguide run "select id, email, total from orders order by total desc limit 5" read-only on my database with psql, save the result, and cite the row of the top spender
+```
+
+The agent runs the equivalent of
+`pg capture -o orders.txt -- psql --csv -c "select ..."`. The database can be remote or
+private, as long as your own `psql` can reach it (VPN or tunnel included). Keep
+passwords out of the command by using `PGPASSWORD` or `~/.pgpass`, and add `limit`.
+
+The result is a snapshot saved in plain text on your machine and read by the agent, so
+use a read-only user and avoid sensitive columns. Highlights mark whole rows, not cells.
+
 For Git changes, run `pg diff --watch` in a terminal.
 
 ## Opening the evidence
