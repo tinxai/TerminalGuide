@@ -328,35 +328,18 @@ current one.
 
 ### WezTerm
 
-Add this to `~/.wezterm.lua`, before `return config`. It needs `local act = wezterm.action`
-near the top, as in WezTerm's own examples, and `pg` at `~/.local/bin/pg`.
+PageGuide ships the handler as a file, `wezterm/pageguide.lua`, in the installed skill. Copy
+its contents into your `~/.wezterm.lua`, above the line `return config`:
 
-<details>
-<summary>The handler</summary>
-
-```lua
-wezterm.on('open-uri', function(window, pane, uri)
-  if not uri:find('^https://pageguide%.invalid/evidence/') then
-    return
-  end
-  -- One click can raise this event more than once; open a single tab.
-  local last = wezterm.GLOBAL.pageguide_last or {}
-  local now = os.time()
-  if last.uri == uri and now - last.time < 3 then
-    return false
-  end
-  wezterm.GLOBAL.pageguide_last = { uri = uri, time = now }
-  window:perform_action(
-    act.SpawnCommandInNewTab {
-      args = { '/bin/zsh', '-lc', 'exec "$HOME/.local/bin/pg" open "$1"', 'pg', uri },
-    },
-    pane
-  )
-  return false
-end)
+```sh
+pbcopy < ~/.claude/skills/pg/wezterm/pageguide.lua      # macOS: copies it, then paste into the file
+# or, to read it first:
+cat ~/.claude/skills/pg/wezterm/pageguide.lua
 ```
 
-</details>
+(If your agent installed the skill elsewhere, such as `~/.agents/skills/pg`, use that folder.)
+The file is self-contained, so it does not matter what else your config defines. It needs `pg`
+at `~/.local/bin/pg`; create it with `pg setup --launcher`.
 
 WezTerm reloads the file by itself. **Hold Shift and click** a citation: agents such as
 Claude Code capture the mouse, and Shift hands the click back to WezTerm. The evidence opens
