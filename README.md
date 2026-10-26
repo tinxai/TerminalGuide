@@ -194,6 +194,7 @@ pg inbox                       # newest evidence from every agent
 pg inbox --agent codex         # one agent
 pg inbox --repo app --since 2h # one repository, recent only
 pg open --latest               # open the newest citation
+pg inbox --watch               # leave it open in a pane; new evidence appears live
 ```
 
 ```text
@@ -208,6 +209,37 @@ header. To name an agent's task, start it with `PAGEGUIDE_LABEL=auth-refactor` (
 `PAGEGUIDE_AGENT=...` if its name isn't detected). Ask each agent to cite its completion
 claims, such as the diff and the test output, and you can check them without reading five
 transcripts.
+
+### Spot conflicts between agents
+
+Agents in separate `git worktree`s can edit the same lines without knowing it. From the main
+repository:
+
+```sh
+pg conflicts                 # compares every worktree against main (or --base BRANCH)
+```
+
+```text
+Base main · 3 worktrees
+
+CONFLICT RISK  claude · auth-refactor  ×  codex · retry-fix
+  both edited api.py  (lines 10-11 vs 11-12)
+  git cannot merge the committed branches: api.py
+
+no overlap     claude · auth-refactor  ×  tests-fix
+
+Evidence for the overlapping lines (both sides stacked):
+  [1] auth-refactor: lines 10-11  https://pageguide.invalid/evidence/a694.../1
+  [2] retry-fix: lines 11-12      https://pageguide.invalid/evidence/a694.../2
+```
+
+It looks at each worktree's changes since it branched, **including uncommitted edits and new
+files**, and reports a pair as a conflict risk only when both changed the same lines of the
+base. Two agents touching different parts of one file show as "same file". Where branches are
+committed, git itself is asked whether it can merge them (Git 2.38+). Each overlap is cited
+with both sides stacked in one pane, so you can see the two edits next to each other.
+`--json` prints the same for scripts, and `--no-cite` skips saving evidence. It compares line
+positions, not meaning: two agents can still break each other's logic in different places.
 
 Citations made before this feature have no owner and don't appear in the inbox. Evidence
 from other machines isn't shared; the inbox lists this machine's.

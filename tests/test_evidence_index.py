@@ -100,6 +100,27 @@ class IndexTests(unittest.TestCase):
             index.main(['--json', '--agent', 'claude'])
         self.assertEqual(json.loads(out.getvalue())[0]['origin']['agent'], 'claude')
 
+    def test_watch_marks_new_entries_and_stops_on_interrupt(self):
+        import argparse
+        self.save(PAGEGUIDE_AGENT='claude')
+        args = argparse.Namespace(agent=None, repo=None, branch=None, label=None, limit=20, watch=2.0)
+        rounds = []
+
+        def sleep(_):
+            if not rounds:
+                self.save(PAGEGUIDE_AGENT='codex')  # lands between refreshes
+            rounds.append(1)
+            if len(rounds) == 2:
+                raise KeyboardInterrupt
+
+        from io import StringIO
+        with patch('sys.stdout', new=StringIO()) as out:
+            self.assertEqual(index.watch(args, None, sleep=sleep), 0)
+        text = out.getvalue()
+        self.assertIn('1 new', text)
+        self.assertIn('* codex', text)
+        self.assertNotIn('* claude', text)
+
     def test_open_latest_picks_the_newest_matching_link(self):
         self.save(PAGEGUIDE_AGENT='claude')
         newest = self.save(PAGEGUIDE_AGENT='codex')

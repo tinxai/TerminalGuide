@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 
 MAX_LINE = 20000
 LISTED = 50  # citations kept per entry
@@ -149,19 +150,28 @@ def main(argv=None):
     parser.add_argument('--since', help='Only newer than this, such as 30m, 2h or 1d')
     parser.add_argument('-n', '--limit', type=int, default=20)
     parser.add_argument('--json', action='store_true')
+    parser.add_argument('--watch', nargs='?', type=float, const=2.0, metavar='SECONDS',
+                        help='Keep refreshing (default every 2s) until Ctrl-C')
     args = parser.parse_args(argv)
     try:
         since = parse_since(args.since) if args.since else None
     except ValueError as exc:
         print('pageguide: ' + str(exc), file=sys.stderr)
         return 2
+    if args.watch and not args.json:
+        return watch(args, since)
     found = entries(args.agent, args.repo, args.branch, args.label, since)[:max(1, args.limit)]
     if args.json:
         print(json.dumps(found, ensure_ascii=True))
         return 0
+    show(found)
+    return 0
+
+
+def show(found):
     if not found:
         print('No evidence yet. New citations are listed here with the agent that made them.')
-        return 0
+        return
     for item in found:
         o, cites = item.get('origin') or {}, item.get('citations') or []
         print(f"{ago(item['time']):>9}  {describe(o) or 'unknown'}  ({len(cites)} citation{'s' if len(cites) != 1 else ''})")
@@ -169,4 +179,28 @@ def main(argv=None):
             print(f"           [{c['number']}] {c['label']}  {c['url']}")
         if len(cites) > 3:
             print(f"           ... {len(cites) - 3} more in the first link's pane")
+
+
+def watch(args, since, sleep=time.sleep, rounds=None):
+    """Redraw the inbox until interrupted; new entries are marked with *."""
+    seen, first, count = set(), True, 0
+    try:
+        while rounds is None or count < rounds:
+            found = entries(args.agent, args.repo, args.branch, args.label, since)[:max(1, args.limit)]
+            fresh = {item['id'] for item in found} - seen
+            if sys.stdout.isatty():
+                print('\033[2J\033[H', end='')
+            print(f"PageGuide inbox  ·  refreshing every {args.watch:g}s  ·  Ctrl-C to stop"
+                  + ('' if first else f"  ·  {len(fresh)} new" if fresh else ''))
+            for item in found:
+                if item['id'] in fresh and not first:
+                    item = dict(item, origin=dict(item.get('origin') or {}, agent='* ' + str((item.get('origin') or {}).get('agent', ''))))
+                show([item])
+            if not found:
+                show(found)
+            seen |= {item['id'] for item in found}
+            first, count = False, count + 1
+            sleep(args.watch)
+    except KeyboardInterrupt:
+        pass
     return 0
