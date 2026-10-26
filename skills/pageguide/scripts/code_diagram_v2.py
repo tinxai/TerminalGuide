@@ -281,7 +281,7 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
                                x=nav_x, y=nav_y, width=chip_w, height=1))
         nav_x += chip_w + 3
     diagram_top = nav_y + 3
-    row_stride = CARD_H + VGAP + 6  # stage title + cross-stage route lanes
+    row_stride = CARD_H + VGAP + 8  # stage title + relationship underline + route lanes
 
     # Never mix stages in one visual row. Each contiguous authored group starts
     # on a fresh row, then wraps internally when it has more members than columns.
@@ -432,7 +432,7 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
         while lane_end + 1 < row_count and row_groups[lane_end + 1] == group:
             lane_end += 1
         top_y = diagram_top + lane_start * row_stride
-        bottom_y = diagram_top + lane_end * row_stride + CARD_H + 4
+        bottom_y = diagram_top + lane_end * row_stride + CARD_H + 6
         left, right = graph_left, graph_right
         color = group_color[group]
         frame = blend(color, BASE, 0.45)
@@ -593,7 +593,9 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
                 arrows.append((target_x, target_y, '▵', accent))
                 relation = short(label + ' ▷', CARD_W + 2)
                 midpoint = (source_x + target_x) // 2
-                edge_labels.append((midpoint - len(relation) // 2, node['y'] - 1,
+                # Keep the caption immediately above its actual route. The line
+                # now reads as an underline instead of a detached top caption.
+                edge_labels.append((midpoint - len(relation) // 2, route_y - 1,
                                     relation, accent, edge_index))
                 for (x0, y0), (x1, y1) in zip(char_points, char_points[1:]):
                     edge_hits.append(dict(edge=f"edge:{edge_index}", index=edge_index,
@@ -693,14 +695,18 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
     routed_edge_ids = sorted({path[3] for path in stage_paths})
     labeled_route_edges = sorted({item[4] for item in edge_labels + handoff_labels})
     # Relationship text gets its own lane between each adjacent pair.
+    relationship_labels = []
     for label_x, label_y, label, color, edge_index in edge_labels + handoff_labels:
         label_x = max(graph_left + 1, min(graph_right - len(label) - 1, label_x))
         for offset in range(len(label)):
             put(grid, label_x + offset, label_y, ' ', bg=BASE)
         run(grid, label_x, label_y, label, fg=blend(color, (255, 255, 255), 0.52),
             bg=BASE, bold=True)
-        edge_hits.append(dict(edge=f"edge:{edge_index}", index=edge_index,
-                              x=label_x, y=label_y, width=len(label), height=1))
+        label_hit = dict(edge=f"edge:{edge_index}", index=edge_index,
+                         text=label, x=label_x, y=label_y,
+                         width=len(label), height=1)
+        relationship_labels.append(label_hit)
+        edge_hits.append(label_hit)
 
     # cards on top
     for node in nodes:
@@ -798,6 +804,7 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
                      edge_hits=edge_hits, edge_cell_hits=edge_cell_hits,
                      routed_edge_ids=routed_edge_ids,
                      labeled_route_edges=labeled_route_edges,
+                     relationship_labels=relationship_labels,
                      source_ports=list(source_ports.values()),
                      route_crossings=route_crossings,
                      crossing_policy='horizontal-overpass',

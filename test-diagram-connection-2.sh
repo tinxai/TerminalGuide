@@ -64,6 +64,9 @@ assert "LEGEND" in text and "database" in text, "component legend"
 assert "┄┄ relationship ▷" in text and "color-safe crossing" in text, "relationship legend"
 assert wmeta['crossing_policy'] == 'horizontal-overpass'
 assert wmeta['labeled_route_edges'] == wmeta['routed_edge_ids'], "every route needs text"
+first_label = next(label for label in wmeta['relationship_labels'] if label['index'] == 0)
+assert any(hit['index'] == 0 and hit['y'] == first_label['y'] + 1
+           for hit in wmeta['edge_cell_hits']), "adjacent line must underline its label"
 assert "writes raw ▷" in text, "relationship text should sit on its connection lane"
 
 # Tier 2 — consistent cell-aligned dashed connectors and hollow arrowheads

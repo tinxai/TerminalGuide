@@ -112,9 +112,10 @@ Cross-region, return, branch and self edges are still retained.
 Every edge must have a meaningful one-word or two-word label, such as `writes
 records`, `loads model`, or `returns response`. The renderer defensively displays
 at most the first two words so connection lanes remain scannable. Every rendered
-route—including row wraps and side-corridor routes—must place that description on
-its own longest horizontal segment; never leave a visible relationship unlabeled
-or put its caption on a detached part of the canvas.
+route—including row wraps and side-corridor routes—must keep that description
+attached to the route. For adjacent cards, place the caption immediately above
+the horizontal line so the route visually underlines its text. Never leave a
+visible relationship unlabeled or put its caption on a detached canvas row.
 The renderer provides three redundant representations:
 
 - a complete labeled connector in a dedicated lane above consecutive cards, with a visible `▶` (this applies to grouped and ungrouped multi-column diagrams);
