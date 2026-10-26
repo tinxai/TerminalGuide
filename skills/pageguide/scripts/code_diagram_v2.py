@@ -35,7 +35,7 @@ CARD_W = 30
 CARD_H = 6
 GAP = 6           # horizontal room between cards; labels use their own lane
 VGAP = 6          # vertical room between rows for connectors + group header
-ROUTE_GUTTER = 8  # right-side corridor reserved for cross-stage handoffs
+ROUTE_GUTTER = 8  # symmetric side corridors for cross-stage handoffs
 MARGIN = 2
 
 # --- palette ----------------------------------------------------------------
@@ -196,10 +196,11 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
             width = 150
     # Use the complete terminal width. Wide panes spread cards apart instead of
     # preserving a fixed desktop-sized canvas with unused space on the right.
-    width = max(CARD_W + MARGIN * 2, width)
+    width = max(CARD_W + MARGIN * 2 + ROUTE_GUTTER * 2, width)
     root_dir = root_dir or doc.get('root', '.')
     usable = width - MARGIN * 2
-    layout_usable = max(CARD_W, usable - ROUTE_GUTTER)
+    layout_left = MARGIN + ROUTE_GUTTER
+    layout_usable = max(CARD_W, usable - ROUTE_GUTTER * 2)
 
     # Groups are reader-facing stages. Preserve first appearance so the stage
     # strip and the authored flow always agree.
@@ -240,8 +241,10 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
             pass
     if focus_edge is not None:
         selected = doc['edges'][focus_edge]
-        visible_indices = list(dict.fromkeys(
-            (indices[selected['from']], indices[selected['to']])))
+        selected_nodes = {indices[selected['from']], indices[selected['to']]}
+        # Keep the system map in place. Edge selection is a highlight state,
+        # not another isolated panel with a different spatial arrangement.
+        visible_indices = list(range(len(doc['flow'])))
     elif focus_node is not None:
         visible_indices = [focus_node]
         focus_group = doc['flow'][focus_node].get('group') or 'Ungrouped'
@@ -261,8 +264,8 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
         max_stage_width = max(max_stage_width, contiguous)
         previous_group = group
     columns = max(1, min(count, max_stage_width,
-                         (layout_usable + GAP) // (CARD_W + GAP)))
-    column_gap = (max(GAP, (layout_usable - columns * CARD_W) // (columns - 1))
+                         (layout_usable + 1) // (CARD_W + 1)))
+    column_gap = (max(1, (layout_usable - columns * CARD_W) // (columns - 1))
                   if columns > 1 else GAP)
 
     # Lay out a clickable stage strip above the graph. Narrow panes wrap chips;
@@ -316,8 +319,12 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
         summary = (forward[0][1] if forward else
                    (outgoing[index][0][1] if outgoing[index] else 'endpoint'))
         group = step.get('group') or 'Ungrouped'
+        highlighted = focus_edge is None or index in selected_nodes
+        component_color = COMPONENT_HUES[index % len(COMPONENT_HUES)]
+        if not highlighted:
+            component_color = blend(BASE, component_color, 0.28)
         nodes.append(dict(
-            index=index, local_index=local_index, id=step['id'],
+            index=index, local_index=local_index, id=step['id'], highlighted=highlighted,
             address=part_addresses[index],
             kind=step.get('kind', 'process'),
             label=step.get('short_label') or step['label'], full_label=step['label'],
@@ -327,8 +334,8 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
             link=f"file://{abspath}:{note['start_line']}",
             summary=summary, self_loop=self_loop,
             group=group, group_color=group_color[group],
-            color=COMPONENT_HUES[index % len(COMPONENT_HUES)],
-            x=MARGIN + col * (CARD_W + column_gap),
+            color=component_color,
+            x=layout_left + col * (CARD_W + column_gap),
             y=diagram_top + row * row_stride + 3,
             row=row, col=col))
     node_by_index = {node['index']: node for node in nodes}
@@ -387,7 +394,8 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
 
     # title block + interactive stage map
     run(grid, MARGIN, 0, short(doc['title'], usable), fg=(245, 245, 250), bold=True)
-    scope = (f"CONNECTION FOCUS · {part_addresses[visible_indices[0]]} → {part_addresses[visible_indices[-1]]}"
+    scope = (f"CONNECTION HIGHLIGHT · {part_addresses[indices[doc['edges'][focus_edge]['from']]]} → "
+             f"{part_addresses[indices[doc['edges'][focus_edge]['to']]]}"
              if focus_edge is not None else
              f"NODE FOCUS · {doc['flow'][focus_node]['label']}" if focus_node is not None else
              f"STAGE FOCUS · {focus_group}" if focus_group else
@@ -415,7 +423,8 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
                   for row in range(row_count)]
     lane_bounds = {}
     lane_headings = []
-    graph_right = max(MARGIN + CARD_W, width - MARGIN - ROUTE_GUTTER - 1)
+    graph_left = max(0, layout_left - 1)
+    graph_right = max(graph_left + CARD_W, width - MARGIN - ROUTE_GUTTER - 1)
     lane_start = 0
     while lane_start < row_count:
         group = row_groups[lane_start]
@@ -424,7 +433,7 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
             lane_end += 1
         top_y = diagram_top + lane_start * row_stride
         bottom_y = diagram_top + lane_end * row_stride + CARD_H + 4
-        left, right = max(0, MARGIN - 1), graph_right
+        left, right = graph_left, graph_right
         color = group_color[group]
         frame = blend(color, BASE, 0.45)
         run(grid, left + 1, top_y, '─' * max(0, right - left - 1), fg=frame)
@@ -438,9 +447,9 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
         stage_number = stages.index(group) + 1
         heading = short(f" STAGE {stage_number:02d} / {group.upper()} ", usable - 4)
         heading_color = blend(color, (255, 255, 255), 0.62)
-        run(grid, MARGIN + 1, top_y, heading,
+        run(grid, graph_left + 2, top_y, heading,
             fg=heading_color, bg=BASE, bold=True)
-        lane_headings.append((MARGIN + 1, top_y, heading, heading_color))
+        lane_headings.append((graph_left + 2, top_y, heading, heading_color))
         lane_start = lane_end + 1
 
     # Relationships use one consistent cell-aligned dashed route language.
@@ -463,10 +472,9 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
     source_slots = {}
     stage_route_count = 0
     corridor_channels = max(1, ROUTE_GUTTER - 3)
+    corridor_counts = {'left': 0, 'right': 0}
     for node in nodes:
         for target, label, edge_style, edge_index in outgoing[node['index']]:
-            if focus_edge is not None and edge_index != focus_edge:
-                continue
             if target == node['index'] or target not in visible:
                 continue
             dst = node_by_index[target]
@@ -526,12 +534,22 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
                         # label span; place the full relationship at the start
                         # of the otherwise empty inter-stage lane.
                         relation = full_relation
-                        label_x = MARGIN + 2
+                        label_x = graph_left + 2
                 else:
                     # Only stage-skipping relationships use the reserved side
                     # corridor; these are rare and need a clear bypass around
                     # every intermediate lane.
-                    channel_x = graph_right + 2 + (stage_route_count - 1) % corridor_channels
+                    source_cell, target_cell = source_x // 2, target_x // 2
+                    # Exit through the side nearest the source. This distributes
+                    # long routes across both gutters instead of dragging every
+                    # relationship to the right edge.
+                    left_cost = abs(source_cell - graph_left)
+                    right_cost = abs(graph_right - source_cell)
+                    side = 'left' if left_cost <= right_cost else 'right'
+                    channel_slot = corridor_counts[side] % corridor_channels
+                    corridor_counts[side] += 1
+                    channel_x = (graph_left - 2 - channel_slot if side == 'left'
+                                 else graph_right + 2 + channel_slot)
                     channel_px = channel_x * 2
                     points = [(source_x, source_y), (source_x, source_lane),
                               (channel_px, source_lane), (channel_px, target_lane),
@@ -539,9 +557,10 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
                     arrow_mark = '▷' if edge_style == 'dashed' else '▶'
                     relation = short(
                         f"[{node['address']}→{dst['address']}] {label} {arrow_mark}", 44)
-                    label_x = MARGIN + 2
+                    label_x = graph_left + 2
                 char_points = [(x // 2, y // 4) for x, y in points]
-                stage_paths.append((char_points, color, edge_style, edge_index, node['index']))
+                stage_paths.append((char_points, color, edge_style, edge_index,
+                                    node['index'], edge_index == focus_edge))
                 if edge_style == 'dashed':
                     arrow = (*arrow[:2], {'▾': '▿', '▴': '▵'}.get(arrow[2], arrow[2]), arrow[3])
                 arrows.append(arrow)
@@ -562,7 +581,8 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
                 target_y = dst['y'] + CARD_H
                 char_points = [(source_x, source_y), (source_x, route_y),
                                (target_x, route_y), (target_x, target_y)]
-                stage_paths.append((char_points, color, 'dashed', edge_index, node['index']))
+                stage_paths.append((char_points, color, 'dashed', edge_index,
+                                    node['index'], edge_index == focus_edge))
                 arrows.append((target_x, target_y, '▵', accent))
                 relation = short(label + ' ▷', CARD_W + 2)
                 midpoint = (source_x + target_x) // 2
@@ -581,7 +601,8 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
                 target_y = dst['y']
                 char_points = [(source_x, source_y), (source_x, route_y),
                                (target_x, route_y), (target_x, target_y)]
-                stage_paths.append((char_points, color, 'dashed', edge_index, node['index']))
+                stage_paths.append((char_points, color, 'dashed', edge_index,
+                                    node['index'], edge_index == focus_edge))
                 arrows.append((target_x, target_y - 1, '▿', accent))
                 for (x0, y0), (x1, y1) in zip(char_points, char_points[1:]):
                     edge_hits.append(dict(edge=f"edge:{edge_index}", index=edge_index,
@@ -593,26 +614,28 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
     # produce real corners/intersections instead of dotted parallel braille rails.
     route_cells = {}
     LEFT, RIGHT, UP, DOWN = 1, 2, 4, 8
-    for path_order, (points, route_color, route_style, _, source_index) in enumerate(stage_paths):
+    for path_order, (points, route_color, route_style, edge_index, source_index, selected_path) in enumerate(stage_paths):
         for (x0, y0), (x1, y1) in zip(points, points[1:]):
             if y0 == y1:
                 lo, hi = sorted((x0, x1))
                 for x in range(lo, hi + 1):
                     mask = (LEFT if x > lo else 0) | (RIGHT if x < hi else 0)
                     sources = route_cells.setdefault((x, y0), {})
-                    old_mask, _, _, _ = sources.get(
-                        source_index, (0, route_color, route_style, path_order))
+                    old_mask, _, _, _, old_selected, edge_indices = sources.get(
+                        source_index, (0, route_color, route_style, path_order, False, set()))
                     sources[source_index] = (
-                        old_mask | mask, route_color, route_style, path_order)
+                        old_mask | mask, route_color, route_style, path_order,
+                        old_selected or selected_path, edge_indices | {edge_index})
             else:
                 lo, hi = sorted((y0, y1))
                 for y in range(lo, hi + 1):
                     mask = (UP if y > lo else 0) | (DOWN if y < hi else 0)
                     sources = route_cells.setdefault((x0, y), {})
-                    old_mask, _, _, _ = sources.get(
-                        source_index, (0, route_color, route_style, path_order))
+                    old_mask, _, _, _, old_selected, edge_indices = sources.get(
+                        source_index, (0, route_color, route_style, path_order, False, set()))
                     sources[source_index] = (
-                        old_mask | mask, route_color, route_style, path_order)
+                        old_mask | mask, route_color, route_style, path_order,
+                        old_selected or selected_path, edge_indices | {edge_index})
     route_glyph = {
         LEFT | RIGHT: '─', UP | DOWN: '│', RIGHT | DOWN: '┌',
         LEFT | DOWN: '┐', RIGHT | UP: '└', LEFT | UP: '┘',
@@ -621,6 +644,7 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
         LEFT | RIGHT | UP | DOWN: '┼',
     }
     route_crossings = []
+    edge_cell_hits = []
     for (route_x, route_y), source_routes in route_cells.items():
         contributions = list(source_routes.items())
         if len(contributions) > 1:
@@ -630,17 +654,22 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
             route_crossings.append(dict(
                 x=route_x, y=route_y,
                 sources=[part_addresses[index] for index, _ in contributions]))
+            highlighted_routes = [item for item in contributions if item[1][4]]
             straight_horizontal = [item for item in contributions
                                    if item[1][0] == LEFT | RIGHT]
-            source_index, selected = ((straight_horizontal or contributions)[-1])
+            source_index, selected = ((highlighted_routes or straight_horizontal or contributions)[-1])
         else:
             source_index, selected = contributions[0]
-        mask, route_color, route_style, _ = selected
+        mask, route_color, route_style, _, selected_path, edge_indices = selected
         glyph = route_glyph.get(mask, '·')
         if route_style == 'dashed':
             glyph = {LEFT | RIGHT: '┄', UP | DOWN: '┊'}.get(mask, glyph)
         if 0 <= route_y < total_h and 0 <= route_x < width:
             put(grid, route_x, route_y, glyph, fg=route_color)
+            if len(edge_indices) == 1:
+                visible_edge = next(iter(edge_indices))
+                edge_cell_hits.append(dict(edge=f"edge:{visible_edge}", index=visible_edge,
+                                           x=route_x, y=route_y, width=1, height=1))
     # A route may enter through the same columns used by a stage title. Restore
     # title text after routing so no connector cuts a heading in half.
     for heading_x, heading_y, heading, heading_color in lane_headings:
@@ -650,7 +679,7 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
     # Relationship text gets its own lane between each adjacent pair. Paint a
     # quiet backing strip so braille never reduces the label's legibility.
     for label_x, label_y, label, color, edge_index in edge_labels + handoff_labels:
-        label_x = max(MARGIN, min(graph_right - len(label) - 1, label_x))
+        label_x = max(graph_left + 1, min(graph_right - len(label) - 1, label_x))
         for offset in range(len(label)):
             put(grid, label_x + offset, label_y, ' ', bg=BASE)
         run(grid, label_x, label_y, label, fg=blend(color, (255, 255, 255), 0.52),
@@ -684,7 +713,7 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
     if focus_node is not None:
         sample = node_by_index[focus_node]
     elif focus_edge is not None:
-        sample = node_by_index[visible_indices[-1]]
+        sample = node_by_index[indices[doc['edges'][focus_edge]['to']]]
     else:
         sample = nodes[13] if len(nodes) > 13 else nodes[-1]
     px, py = MARGIN, panel_top
@@ -743,7 +772,7 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
         run(grid, lx + 2, legend_y + 2, f"{key}  ", fg=MUTED, dim=True)
         lx += 2 + len(key) + 2
     run(grid, MARGIN, legend_y + 3,
-        '┄┄ relationship ▷   exact handoff   shared output stem   color-safe crossing   click line to zoom',
+        '┄┄ relationship ▷   shared output stem   color-safe crossing   click line to highlight',
         fg=MUTED, dim=True)
 
     out = serialize_html(grid) if fmt == 'html' else serialize(grid)
@@ -751,9 +780,11 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
                       x=node['x'], y=node['y'], width=CARD_W, height=CARD_H)
                  for node in nodes]
     return out, dict(nodes=nodes, node_hits=node_hits, stage_hits=stage_hits,
-                     edge_hits=edge_hits, source_ports=list(source_ports.values()),
+                     edge_hits=edge_hits, edge_cell_hits=edge_cell_hits,
+                     source_ports=list(source_ports.values()),
                      route_crossings=route_crossings,
                      crossing_policy='horizontal-overpass',
+                     corridor_counts=corridor_counts,
                      source_hits=source_hits, stages=stages,
                      focus=focus, focus_group=focus_group, focus_node=focus_node,
                      focus_edge=focus_edge, columns=columns, width=width,

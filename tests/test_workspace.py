@@ -274,14 +274,15 @@ class WorkspaceTests(unittest.TestCase):
         self.assertIn('Start', overview)
         self.assertEqual([node['address'] for node in meta['nodes']], ['01a', '02a'])
         self.assertEqual(meta['stage_routes'], 1)
-        self.assertEqual(meta['source_ports'], [dict(index=0, address='01a', x=17, y=16)])
+        self.assertEqual(meta['source_ports'], [dict(index=0, address='01a', x=25, y=16)])
         self.assertEqual(meta['crossing_policy'], 'horizontal-overpass')
         edge_hit = meta['edge_hits'][-1]
         self.assertEqual(hit_v2_target(meta, edge_hit['x'], edge_hit['y']),
                          ('edge', 'edge:0'))
         edge_detail, edge_meta = render_v2(doc, width=100, root_dir=doc['root'],
                                            focus='edge:0')
-        self.assertIn('CONNECTION FOCUS · 01a → 02a', edge_detail)
+        self.assertIn('CONNECTION HIGHLIGHT · 01a → 02a', edge_detail)
+        self.assertEqual(sum(node['highlighted'] for node in edge_meta['nodes']), 2)
         self.assertIn('CONNECTION DETAIL', edge_detail)
         self.assertEqual(edge_meta['focus_edge'], 0)
         self.assertIsNone(parent_v2_focus(doc, edge_meta))

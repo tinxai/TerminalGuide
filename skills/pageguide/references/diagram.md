@@ -142,8 +142,8 @@ columns whenever the terminal is resized. `group` values become numbered stages 
 always-visible stage strip and bounded stage lanes. Every component gets a distinct identity color while
 its icon preserves semantic kind. Adjacent connectors reserve a label lane so the
 relationship verb appears between the parts. Every cross-stage edge is also
-routed from its actual source card to its target card through a reserved side
-corridor; the handoff ledger remains a textual summary rather than a substitute
+routed from its actual source card to its target card through the nearest of the
+reserved left/right corridors; the handoff ledger remains a textual summary rather than a substitute
 for the connection. Every card receives a stable stage-local address (`01a`,
 `01b`, …), and route labels use exact endpoint pairs such as `[03d→04a]` instead
 of naming only the two stages. The legend explains component/stage colors, kinds, handoffs,
@@ -151,7 +151,9 @@ returns and self-links. Every connector uses the same regular dashed line and
 hollow arrowhead; line style has no semantic meaning. All outgoing relationships
 from one card share a single bottom stem before branching. Click a stage to isolate it, click a
 component to zoom into its evidence, or click any visible connector/relationship
-label to isolate that exact source→target connection. The Source Evidence heading and
+label to highlight that route and both endpoint cards in place. The full map
+remains stable and unrelated nodes/routes are dimmed rather than replaced by a
+new panel. The Source Evidence heading and
 **↗** affordance open its exact cited source. Arrow keys, Page Up/Down and the
 mouse wheel scroll the canvas. Escape moves back one level, **0** restores the
 system map, and **G** returns to the normal workspace. Enter on a focused

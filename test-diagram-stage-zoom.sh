@@ -60,10 +60,17 @@ assert overview_meta['stage_routes'] > 0
 assert overview_meta['width'] == 151
 edge_hit = [hit for hit in overview_meta['edge_hits'] if hit['index'] == 10][-1]
 assert hit_target(overview_meta, edge_hit['x'], edge_hit['y']) == ('edge', 'edge:10')
+edge_cell = next(hit for hit in overview_meta['edge_cell_hits']
+                 if hit['index'] == 10 and
+                 hit_target(overview_meta, hit['x'], hit['y']) == ('edge', 'edge:10'))
+assert hit_target(overview_meta, edge_cell['x'], edge_cell['y']) == ('edge', 'edge:10')
 edge_view, edge_meta = render(doc, width=220, root_dir=doc['root'], focus='edge:10')
 assert edge_meta['focus_edge'] == 10
-assert len(edge_meta['nodes']) == 2
-assert 'CONNECTION FOCUS · 03d → 04a' in plain(edge_view)
+assert len(edge_meta['nodes']) == len(doc['flow'])
+assert sum(node['highlighted'] for node in edge_meta['nodes']) == 2
+assert 'CONNECTION HIGHLIGHT · 03d → 04a' in plain(edge_view)
+assert edge_meta['corridor_counts']['left'] > 0
+assert edge_meta['corridor_counts']['right'] > 0
 assert edge_meta['width'] == 220
 
 online_rag = next(hit for hit in overview_meta['stage_hits']

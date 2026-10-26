@@ -126,8 +126,10 @@ different-colored routes use separate target ports and non-joining overpasses.
 The viewer consumes the live terminal width and supplies the
 responsive layout, 4×4 dashboard, numbered stages, distinct component colors,
 labeled between-card and cross-stage handoffs, a visual legend, click-to-zoom
-semantic focus for stages, cards and connection lines, cross-region arrows,
-pipeline sidebar and interactions. Inspect
+semantic focus for stages and cards, plus in-place connection highlighting that
+keeps the full map visible and emphasizes both endpoints. Cross-stage routes use
+both left and right corridors according to proximity. The viewer also supplies
+cross-region arrows, pipeline sidebar and interactions. Inspect
 the relevant source, verify quotes, and write the manifest before running
 `pageguide.py workspace MANIFEST.json --json`; validate it and return those
 citations beside your explanation. Do not write drawing coordinates or invent

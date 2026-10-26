@@ -17,7 +17,7 @@ import sys
 
 from code_diagram_v2 import render
 
-FOOTER = (' Q quit · click stage/card/line to zoom · click ↗ for source · Esc back · '
+FOOTER = (' Q quit · click stage/card to zoom · click line to highlight · click ↗ for source · Esc back · '
           '0 map · ↑/↓ or wheel scroll · G workspace ')
 
 
@@ -32,6 +32,9 @@ def hit_target(meta, x, y):
     for hit in meta.get('node_hits', []):
         if hit['x'] <= x < hit['x'] + hit['width'] and hit['y'] <= y < hit['y'] + hit['height']:
             return 'node', hit['id']
+    for hit in reversed(meta.get('edge_cell_hits', [])):
+        if hit['x'] == x and hit['y'] == y:
+            return 'edge', hit['edge']
     for hit in reversed(meta.get('edge_hits', [])):
         if hit['x'] <= x < hit['x'] + hit['width'] and hit['y'] <= y < hit['y'] + hit['height']:
             return 'edge', hit['edge']

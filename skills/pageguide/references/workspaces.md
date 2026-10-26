@@ -61,7 +61,7 @@ Cross-region handoffs carry endpoint text such as `[4→5]`. In the truecolor
 viewer, groups also form a numbered, connected stage strip. Components have
 separate identity colors and relationship text occupies a lane between adjacent
 cards. Cross-stage edges leave their actual source cards, travel through reserved
-side corridors and enter their actual targets. Cards use stable stage-local
+left/right corridors selected by proximity and enter their actual targets. Cards use stable stage-local
 addresses (`01a`, `01b`, …), so handoff routes and the ledger identify exact
 endpoints such as `[03d→04a]`; the ledger also preserves every label as a compact summary. The legend explains colors, kinds
 and route notation. Every node has one output stem; multiple outgoing
@@ -69,8 +69,9 @@ relationships branch only after sharing that stem. Different-colored routes
 enter separate target ports and use non-joining overpasses wherever they cross.
 Clicking a stage isolates its components;
 clicking a component zooms to its source evidence and direct relationships;
-clicking a connector or relationship label isolates that exact edge and its two
-endpoints without changing graph identity. Component headers use larger multi-cell badges such
+clicking a connector or relationship label keeps the full map in place while
+highlighting that exact edge and its two endpoints; unrelated content is dimmed.
+Component headers use larger multi-cell badges such
 as `⟦ ⛁ ⟧`; this is more predictable in terminal layouts than a double-width
 emoji such as `🗃`. The bordered sidebar uses circled step numbers and matching
 citation colors for direct pipeline navigation. Labels may be shortened
