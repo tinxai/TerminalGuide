@@ -1,6 +1,8 @@
 """Explicit multi-file source snapshots and source-linked explanation graphs."""
+from datetime import datetime, timezone
 import hashlib
 import json
+import os
 from pathlib import Path, PurePosixPath
 import re
 
@@ -138,6 +140,79 @@ def validate_workspace(value):
     return dict(kind='workspace', title=title, root=root, path=root, files=normalized, view=view,
                 flow=steps, edges=links,
                 annotations=annotations)
+
+
+def code_document_workspace(doc):
+    """Adapt a saved single/stacked code snapshot to the workspace UI.
+
+    Older evidence remains immutable on disk; this creates only the normalized
+    in-memory view needed by the one code renderer.
+    """
+    metadata = doc.get('files') or []
+    line_map = doc.get('line_map') or []
+    if metadata and line_map:
+        file_lines = [[] for _ in metadata]
+        for line, mapped in zip(doc['lines'], line_map):
+            file_lines[mapped[0]].append(line)
+        raw_paths = [item['path'] for item in metadata]
+    else:
+        file_lines = [list(doc['lines'])]
+        raw_paths = [doc.get('path') or 'stdin']
+
+    disk_paths = [Path(path).resolve() for path in raw_paths if path not in ('-', 'stdin')]
+    if disk_paths:
+        root = Path(os.path.commonpath([str(path.parent) for path in disk_paths]))
+    else:
+        root = Path.cwd().resolve()
+
+    relative_paths, seen = [], set()
+    for number, raw in enumerate(raw_paths, 1):
+        if raw in ('-', 'stdin'):
+            relative = 'stdin' if len(raw_paths) == 1 else f'stdin-{number}'
+        else:
+            path = Path(raw).resolve()
+            try:
+                relative = path.relative_to(root).as_posix()
+            except ValueError:
+                relative = path.name
+        candidate = relative
+        suffix = 2
+        while candidate in seen:
+            path = PurePosixPath(relative)
+            candidate = f'{path.stem}-{suffix}{path.suffix}'
+            suffix += 1
+        seen.add(candidate)
+        relative_paths.append(candidate)
+
+    notes_by_file = [[] for _ in raw_paths]
+    for global_index, note in enumerate(doc['annotations']):
+        if metadata and line_map:
+            file_index, start = line_map[note['start_line'] - 1]
+            end_file, end = line_map[note['end_line'] - 1]
+            if end_file != file_index:
+                raise ValueError('A code annotation cannot span multiple files.')
+        else:
+            file_index, start, end = 0, note['start_line'], note['end_line']
+        local = dict(note, id=f'a{global_index + 1}', start_line=start, end_line=end)
+        local.pop('file', None)
+        if not local.get('quote'):
+            local['quote'] = '\n'.join(file_lines[file_index][start - 1:end])
+        notes_by_file[file_index].append(local)
+
+    files = []
+    annotations = []
+    for file_index, (path, lines, notes) in enumerate(zip(relative_paths, file_lines, notes_by_file)):
+        source = '\n'.join(lines)
+        file = dict(path=path, source=source, lines=lines,
+                    sha256=hashlib.sha256(source.encode()).hexdigest(),
+                    title=PurePosixPath(path).name, annotations=notes)
+        files.append(file)
+        for local_index, note in enumerate(notes):
+            annotations.append(dict(note, file_index=file_index, local_index=local_index, file=path))
+
+    return dict(kind='workspace', title=doc.get('title') or 'Code evidence', root=str(root),
+                path=str(root), files=files, view='code', flow=[], edges=[], annotations=annotations,
+                captured_at=doc.get('captured_at') or datetime.now(timezone.utc).isoformat())
 
 
 def build_workspace(manifest_path):

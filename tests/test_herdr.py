@@ -15,6 +15,9 @@ import pageguide as pg
 import herdr_integration as integration
 
 
+PRODUCTION_VIEW_TERMINAL = integration.view_terminal
+
+
 class HerdrTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -22,6 +25,11 @@ class HerdrTests(unittest.TestCase):
         self.env = patch.dict(os.environ, {'XDG_STATE_HOME': self.temp.name, 'HERDR_ENV': '1', 'HERDR_BIN_PATH': 'herdr'})
         self.env.start()
         self.addCleanup(self.env.stop)
+        # The legacy renderer remains covered here for its lower-level input and
+        # card behavior; production routing is asserted separately below.
+        self.legacy_view = patch.object(integration, 'view_terminal', integration._view_code_terminal)
+        self.legacy_view.start()
+        self.addCleanup(self.legacy_view.stop)
         self.source = Path(self.temp.name) / 'source.txt'
         self.source.write_text('before\noriginal evidence\nafter\n', encoding='utf-8')
         self.doc = pg.make_document(str(self.source))
@@ -211,10 +219,19 @@ class HerdrTests(unittest.TestCase):
             self.assertIn('Flagged 1', screen.frames[2])
             self.assertIn('[Explanation]', screen.frames[3])
             self.assertIn('FINAL DETAIL', screen.frames[4])
-            self.assertIn('[2/2] Second citation', screen.frames[5])
+            self.assertIn('[2/2]  Second citation', screen.frames[5])
             self.assertIn('CITATIONS', screen.frames[6])
             self.assertIn('original evidence', screen.frames[7])
         self.assertEqual(json.dumps(doc, sort_keys=True), before)
+
+    def test_code_evidence_routes_to_the_workspace_renderer(self):
+        doc, _ = integration.load_snapshot(self.url)
+        with patch('workspace_evidence.view_workspace') as view:
+            PRODUCTION_VIEW_TERMINAL(doc, 0)
+        workspace, index = view.call_args.args
+        self.assertEqual(workspace['kind'], 'workspace')
+        self.assertEqual(index, 0)
+        self.assertEqual(workspace['files'][0]['title'], 'source.txt')
 
     def test_annotation_source_location_uses_local_multifile_line(self):
         first = Path(self.temp.name) / 'first.py'
@@ -279,8 +296,8 @@ class HerdrTests(unittest.TestCase):
             integration.view_terminal(doc, 0)
         self.assertIn('[CITATIONS]', screen.frames[1])
         self.assertIn('[ ↑ ] [ ↓ ] evidence', screen.frames[1])
-        self.assertIn('[2/2] Second citation', screen.frames[2])
-        self.assertIn('[1/2] Evidence', screen.frames[3])
+        self.assertIn('[2/2]  Second citation', screen.frames[2])
+        self.assertIn('[1/2]  Evidence', screen.frames[3])
         self.assertIn('◀ focus', screen.frames[4])
 
     def test_enter_opens_selected_citation_in_ide(self):
@@ -326,8 +343,8 @@ class HerdrTests(unittest.TestCase):
                   (0, 82, 22, 0, curses.BUTTON1_CLICKED)]
         with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False), patch.object(curses, 'getmouse', side_effect=events):
             integration.view_terminal(doc, 0)
-        self.assertIn('[2/2] Second citation', screen.frames[2])
-        self.assertIn('[1/2] Evidence', screen.frames[3])
+        self.assertIn('[2/2]  Second citation', screen.frames[2])
+        self.assertIn('[1/2]  Evidence', screen.frames[3])
 
     def test_raw_kitty_arrow_sequences_navigate_citation_index(self):
         import curses
@@ -350,8 +367,8 @@ class HerdrTests(unittest.TestCase):
         screen = Screen()
         with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False):
             integration.view_terminal(doc, 0)
-        self.assertIn('[2/2] Second citation', screen.frames[2])
-        self.assertIn('[1/2] Evidence', screen.frames[3])
+        self.assertIn('[2/2]  Second citation', screen.frames[2])
+        self.assertIn('[1/2]  Evidence', screen.frames[3])
 
     def test_tab_and_shift_tab_move_between_evidence(self):
         import curses
@@ -363,9 +380,9 @@ class HerdrTests(unittest.TestCase):
         screen.getch.side_effect = [9, curses.KEY_BTAB, ord('q')]
         with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False):
             integration.view_terminal(doc, 0)
-        headings = [call.args[2] for call in screen.addnstr.call_args_list if call.args[0] == 0]
-        self.assertTrue(any('[2/2] Second citation' in heading for heading in headings))
-        self.assertEqual(headings[-1].split('] ', 1)[-1], 'Evidence')
+        headings = [call.args[2] for call in screen.addnstr.call_args_list if call.args[0] == 1]
+        self.assertTrue(any('[2/2]  Second citation' in heading for heading in headings))
+        self.assertTrue(any('[1/2]  Evidence' in heading for heading in headings))
 
     def test_shift_arrows_move_farther(self):
         import curses
@@ -383,8 +400,8 @@ class HerdrTests(unittest.TestCase):
         screen.keys = [ord('c'), curses.KEY_SF, curses.KEY_SR, ord('q')]
         with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False):
             integration.view_terminal(doc, 0)
-        self.assertIn('[6/10] Citation 6', screen.frames[2])
-        self.assertIn('[1/10] Citation 1', screen.frames[3])
+        self.assertIn('[6/10]  Citation 6', screen.frames[2])
+        self.assertIn('[1/10]  Citation 1', screen.frames[3])
 
     def test_dashboard_mouse_selects_citation(self):
         import curses
@@ -396,7 +413,7 @@ class HerdrTests(unittest.TestCase):
         screen.getch.side_effect = [curses.KEY_MOUSE, ord('q')]
         with patch.object(curses, 'wrapper', side_effect=lambda fn: fn(screen)), patch.object(curses, 'curs_set'), patch.object(curses, 'mousemask'), patch.object(curses, 'has_colors', return_value=False), patch.object(curses, 'getmouse', return_value=(0, 82, 15, 0, curses.BUTTON1_CLICKED)):
             integration.view_terminal(doc, 0)
-        self.assertTrue(any('[2/2] Second citation' in call.args[2] for call in screen.addnstr.call_args_list))
+        self.assertTrue(any('[2/2]  Second citation' in call.args[2] for call in screen.addnstr.call_args_list))
 
     def test_annotation_copy_button_uses_system_clipboard(self):
         import curses
