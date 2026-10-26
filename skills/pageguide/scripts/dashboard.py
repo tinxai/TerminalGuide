@@ -10,7 +10,7 @@ import time
 
 SCRIPT = Path(__file__).resolve().with_name('pageguide.py')
 RISK_REFRESH = 15  # seconds between overlap checks (they run git in each worktree)
-KEYS = '↑↓ agent  → answers  Enter open  r seen  u new  x stop  X force  c overlaps  q quit'
+KEYS = '↑↓ agent  → answers  Enter open  p plan  r seen  u new  x stop  c overlaps  q quit'
 
 
 def state_path():
@@ -498,6 +498,8 @@ def run(args):
                 save_seen(seen)
             elif key == ord('c'):
                 risk_time = 0
+            elif key in (ord('d'), ord('D')):
+                notice = 'd marks a task done in the plan view: press p first.'
             elif key in (ord('x'), ord('X')):
                 pid = live.get(row['key']) or live_pid(row)
                 if not pid:
