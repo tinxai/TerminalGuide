@@ -1,0 +1,172 @@
+"""Who made each citation: a small index beside the snapshots, and the inbox that lists it."""
+import argparse
+from datetime import datetime, timedelta, timezone
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+MAX_LINE = 20000
+LISTED = 50  # citations kept per entry
+
+
+def index_path():
+    from herdr_integration import storage_dir
+    return storage_dir() / 'index.jsonl'
+
+
+def agent_name(env=None):
+    """Which coding agent is running this command. PAGEGUIDE_AGENT wins."""
+    env = os.environ if env is None else env
+    if env.get('PAGEGUIDE_AGENT'):
+        return env['PAGEGUIDE_AGENT'].strip()[:40]
+    if env.get('CLAUDECODE') or any(k.startswith('CLAUDE_CODE_') for k in env):
+        return 'claude'
+    if any(k.startswith('CODEX_') for k in env):
+        return 'codex'
+    if any(k.startswith('OPENCODE') for k in env):
+        return 'opencode'
+    return (env.get('AI_AGENT') or 'unknown').split('/')[0].strip()[:40] or 'unknown'
+
+
+def session_id(env=None):
+    env = os.environ if env is None else env
+    for key in ('PAGEGUIDE_SESSION', 'CLAUDE_CODE_SESSION_ID', 'CODEX_THREAD_ID', 'CODEX_SESSION_ID'):
+        if env.get(key):
+            return env[key].strip()[:8]
+    return ''
+
+
+def git_info(cwd):
+    """Repository name, branch and worktree folder for cwd; empty outside Git."""
+    try:
+        out = subprocess.run(['git', '-C', str(cwd), 'rev-parse', '--show-toplevel', '--git-common-dir',
+                              '--abbrev-ref', 'HEAD'], capture_output=True, text=True, timeout=3)
+    except (OSError, subprocess.TimeoutExpired):
+        return {}
+    lines = out.stdout.split('\n')
+    if out.returncode or len(lines) < 3:
+        return {}
+    top, common, branch = lines[0], Path(lines[1]), lines[2]
+    common = common if common.is_absolute() else Path(cwd) / common
+    return dict(repo=common.resolve().parent.name, branch=branch, worktree=top)
+
+
+def origin(cwd=None, env=None):
+    env = os.environ if env is None else env
+    cwd = cwd or os.getcwd()
+    data = dict(agent=agent_name(env), session=session_id(env), label=(env.get('PAGEGUIDE_LABEL') or '').strip()[:60],
+                cwd=str(cwd), **git_info(cwd))
+    return {k: v for k, v in data.items() if v}
+
+
+def record(identifier, doc, citations, cwd=None):
+    """Append one line; failing to index must never stop a citation being saved."""
+    try:
+        entry = dict(id=identifier, time=datetime.now(timezone.utc).isoformat(),
+                     kind=doc.get('kind') or 'source', title=str(doc.get('title') or doc.get('path') or '')[:200],
+                     origin=origin(cwd),
+                     citations=[dict(number=c['number'], label=str(c['label'])[:120], url=c['url'])
+                                for c in citations[:LISTED]])
+        line = json.dumps(entry, ensure_ascii=True)
+        if len(line) > MAX_LINE:
+            entry['citations'] = entry['citations'][:5]
+            line = json.dumps(entry, ensure_ascii=True)
+        path = index_path()
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        with os.fdopen(fd, 'a', encoding='utf-8') as stream:
+            stream.write(line + '\n')
+    except Exception:
+        pass
+
+
+def entries(agent=None, repo=None, branch=None, label=None, since=None):
+    """Newest first. repo matches the repository name or the worktree path."""
+    try:
+        lines = index_path().read_text(encoding='utf-8').splitlines()
+    except OSError:
+        return []
+    found = []
+    for line in reversed(lines):
+        try:
+            item = json.loads(line)
+            when = datetime.fromisoformat(item['time'])
+        except (ValueError, KeyError):
+            continue
+        o = item.get('origin') or {}
+        if since and when < since:
+            break
+        if agent and o.get('agent') != agent:
+            continue
+        if repo and repo not in (o.get('repo'), o.get('worktree')):
+            continue
+        if branch and o.get('branch') != branch:
+            continue
+        if label and o.get('label') != label:
+            continue
+        found.append(item)
+    return found
+
+
+def lookup(identifier):
+    for item in entries():
+        if item.get('id') == identifier:
+            return item.get('origin') or {}
+    return {}
+
+
+def describe(o):
+    """One short line: claude · auth-refactor · repo@branch."""
+    where = f"{o['repo']}@{o['branch']}" if o.get('repo') and o.get('branch') else o.get('repo', '')
+    return ' · '.join(x for x in (o.get('agent'), o.get('label'), where) if x)
+
+
+def parse_since(text):
+    match = re.fullmatch(r'(\d+)\s*([smhd])', text.strip())
+    if not match:
+        raise ValueError('Use --since like 30m, 2h or 1d.')
+    seconds = {'s': 1, 'm': 60, 'h': 3600, 'd': 86400}[match.group(2)]
+    return datetime.now(timezone.utc) - timedelta(seconds=int(match.group(1)) * seconds)
+
+
+def ago(when, now=None):
+    seconds = int(((now or datetime.now(timezone.utc)) - datetime.fromisoformat(when)).total_seconds())
+    for size, unit in ((86400, 'd'), (3600, 'h'), (60, 'm')):
+        if seconds >= size:
+            return f'{seconds // size}{unit} ago'
+    return 'just now'
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog='pageguide.py inbox',
+                                     description='List recent evidence from every agent on this machine, newest first')
+    parser.add_argument('--agent', help='Only this agent (claude, codex, ...)')
+    parser.add_argument('--repo', help='Only this repository name or worktree path')
+    parser.add_argument('--branch')
+    parser.add_argument('--label', help='Only this PAGEGUIDE_LABEL')
+    parser.add_argument('--since', help='Only newer than this, such as 30m, 2h or 1d')
+    parser.add_argument('-n', '--limit', type=int, default=20)
+    parser.add_argument('--json', action='store_true')
+    args = parser.parse_args(argv)
+    try:
+        since = parse_since(args.since) if args.since else None
+    except ValueError as exc:
+        print('pageguide: ' + str(exc), file=sys.stderr)
+        return 2
+    found = entries(args.agent, args.repo, args.branch, args.label, since)[:max(1, args.limit)]
+    if args.json:
+        print(json.dumps(found, ensure_ascii=True))
+        return 0
+    if not found:
+        print('No evidence yet. New citations are listed here with the agent that made them.')
+        return 0
+    for item in found:
+        o, cites = item.get('origin') or {}, item.get('citations') or []
+        print(f"{ago(item['time']):>9}  {describe(o) or 'unknown'}  ({len(cites)} citation{'s' if len(cites) != 1 else ''})")
+        for c in cites[:3]:
+            print(f"           [{c['number']}] {c['label']}  {c['url']}")
+        if len(cites) > 3:
+            print(f"           ... {len(cites) - 3} more in the first link's pane")
+    return 0
