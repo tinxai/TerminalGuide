@@ -12,6 +12,9 @@ from png_viewport import PNGViewport
 MAX_IMAGE_BYTES = 16 * 1024 * 1024
 MAX_IMAGE_PIXELS = 32 * 1024 * 1024
 SIGNATURE = b'\x89PNG\r\n\x1a\n'
+MAX_FRAMES = 120
+MIN_DELAY_MS = 20
+MAX_DELAY_MS = 10000
 
 
 def terminal_cell_size(stream):
@@ -91,6 +94,188 @@ def validate_screenshot(value):
     return data
 
 
+def read_frames(paths):
+    """Read an ordered list of PNG frames that share a single size."""
+    frames = [read_screenshot(path) for path in paths]
+    if not frames:
+        raise ValueError('Animated evidence needs at least one frame.')
+    if len(frames) > MAX_FRAMES:
+        raise ValueError(f'Animated evidence is limited to {MAX_FRAMES} frames.')
+    size = (frames[0]['width'], frames[0]['height'])
+    for frame in frames:
+        if (frame['width'], frame['height']) != size:
+            raise ValueError('All animation frames must share one size.')
+    return frames
+
+
+def validate_frames(value, screenshot=None):
+    """Re-validate stored frames on load: valid PNGs, one shared size."""
+    if not isinstance(value, list) or not value:
+        raise ValueError('Invalid animation frames.')
+    if len(value) > MAX_FRAMES:
+        raise ValueError(f'Animated evidence is limited to {MAX_FRAMES} frames.')
+    size = None
+    for frame in value:
+        validate_screenshot(frame)
+        current = (frame['width'], frame['height'])
+        if size is None:
+            size = current
+        elif current != size:
+            raise ValueError('Animation frames must share one size.')
+    if screenshot is not None and size != (screenshot['width'], screenshot['height']):
+        raise ValueError('Animation frames must match the still screenshot size.')
+    return value
+
+
+def validate_frame_delay(value):
+    if isinstance(value, bool) or not isinstance(value, int) or not (MIN_DELAY_MS <= value <= MAX_DELAY_MS):
+        raise ValueError(f'Frame delay must be an integer between {MIN_DELAY_MS} and {MAX_DELAY_MS} ms.')
+    return value
+
+
+def write_gif(frame_paths, path, delay_ms=600):
+    """Assemble an animated GIF89a from PNG frames. Pillow if present, else pure Python."""
+    delay_ms = validate_frame_delay(int(delay_ms))
+    frames = []
+    for frame_path in frame_paths:
+        with Path(frame_path).open('rb') as stream:
+            data = stream.read(MAX_IMAGE_BYTES + 1)
+        png_size(data)
+        frames.append(data)
+    if not frames:
+        raise ValueError('A GIF needs at least one frame.')
+    if len(frames) > MAX_FRAMES:
+        raise ValueError(f'A GIF is limited to {MAX_FRAMES} frames.')
+    try:
+        _write_gif_pillow(frames, path, delay_ms)
+    except ImportError:
+        _write_gif_pure(frames, path, delay_ms)
+    return str(path)
+
+
+def _write_gif_pillow(frames, path, delay_ms):
+    from io import BytesIO
+    from PIL import Image  # Optional: present in the demo venv, not required by the skill.
+    images = [Image.open(BytesIO(data)).convert('RGB') for data in frames]
+    images[0].save(str(path), save_all=True, append_images=images[1:],
+                   duration=max(MIN_DELAY_MS, delay_ms), loop=0, disposal=2, optimize=False)
+
+
+def _web_palette():
+    """A deterministic 6x6x6 web-safe palette padded to 256 colors."""
+    levels = (0, 51, 102, 153, 204, 255)
+    palette = bytearray()
+    for r in levels:
+        for g in levels:
+            for b in levels:
+                palette += bytes((r, g, b))
+    palette += bytes(3 * (256 - 216))
+    return bytes(palette)
+
+
+def _rgb_pixels(data):
+    viewport = PNGViewport(data)
+    viewport.decode()
+    channels, width, height = viewport.channels, viewport.width, viewport.height
+    stride = width * channels
+    pixels = viewport.pixels
+    rgb = bytearray(width * height * 3)
+    out = 0
+    for y in range(height):
+        base = y * stride
+        for x in range(width):
+            i = base + x * channels
+            if channels >= 3:
+                rgb[out], rgb[out + 1], rgb[out + 2] = pixels[i], pixels[i + 1], pixels[i + 2]
+            else:
+                rgb[out] = rgb[out + 1] = rgb[out + 2] = pixels[i]
+            out += 3
+    return width, height, rgb
+
+
+# Map a 0..255 channel value to its nearest web-safe level index (0..5).
+_LEVEL = bytes(min(5, (value + 25) // 51) for value in range(256))
+
+
+def _quantize(rgb, count):
+    indices = bytearray(count)
+    level = _LEVEL
+    for p in range(count):
+        indices[p] = level[rgb[3 * p]] * 36 + level[rgb[3 * p + 1]] * 6 + level[rgb[3 * p + 2]]
+    return indices
+
+
+def _lzw(indices):
+    """GIF LZW with an 8-bit minimum code size and full-table resets."""
+    minimum = 8
+    clear, end = 1 << minimum, (1 << minimum) + 1
+    out = bytearray()
+    bitbuf = bitcount = 0
+    code_size = minimum + 1
+
+    def emit(code):
+        nonlocal bitbuf, bitcount
+        bitbuf |= code << bitcount
+        bitcount += code_size
+        while bitcount >= 8:
+            out.append(bitbuf & 0xFF)
+            bitbuf >>= 8
+            bitcount -= 8
+
+    table = {bytes([i]): i for i in range(clear)}
+    next_code = end + 1
+    emit(clear)
+    current = bytes([indices[0]])
+    for value in indices[1:]:
+        candidate = current + bytes([value])
+        if candidate in table:
+            current = candidate
+            continue
+        emit(table[current])
+        table[candidate] = next_code
+        next_code += 1
+        if next_code == 4096:
+            emit(clear)
+            table = {bytes([i]): i for i in range(clear)}
+            next_code, code_size = end + 1, minimum + 1
+        elif next_code == (1 << code_size) and code_size < 12:
+            code_size += 1
+        current = bytes([value])
+    emit(table[current])
+    emit(end)
+    if bitcount:
+        out.append(bitbuf & 0xFF)
+    return bytes(out)
+
+
+def _write_gif_pure(frames, path, delay_ms):
+    import struct as _struct
+    palette = _web_palette()
+    delay_cs = max(2, round(delay_ms / 10))
+    buffer = bytearray(b'GIF89a')
+    width = height = None
+    frame_blocks = []
+    for data in frames:
+        frame_width, frame_height, rgb = _rgb_pixels(data)
+        if width is None:
+            width, height = frame_width, frame_height
+        elif (frame_width, frame_height) != (width, height):
+            raise ValueError('All GIF frames must share one size.')
+        frame_blocks.append(_lzw(_quantize(rgb, frame_width * frame_height)))
+    buffer += _struct.pack('<HH', width, height) + bytes((0xF7, 0, 0)) + palette
+    buffer += b'\x21\xff\x0bNETSCAPE2.0\x03\x01\x00\x00\x00'
+    for block in frame_blocks:
+        buffer += b'\x21\xf9\x04\x00' + _struct.pack('<H', delay_cs) + b'\x00\x00'
+        buffer += b'\x2c' + _struct.pack('<HHHH', 0, 0, width, height) + b'\x00' + bytes((8,))
+        for start in range(0, len(block), 255):
+            chunk = block[start:start + 255]
+            buffer.append(len(chunk))
+            buffer += chunk
+        buffer.append(0)
+    buffer += b'\x3b'
+    Path(path).write_bytes(bytes(buffer))
+
+
 def validate_detail_region(doc):
     """An evidence crop must contain the exact pixels of its declared source region."""
     if 'detail_screenshot' not in doc and 'evidence_region' not in doc:
@@ -101,7 +286,10 @@ def validate_detail_region(doc):
     values=[region.get(key) for key in ('x','y','width','height')]
     if any(type(value) is not int for value in values):
         raise ValueError('Crop coordinates must be integers.')
-    original=doc.get('original_screenshot') or doc['screenshot']
+    variant=region.get('source_variant','original')
+    if variant not in ('original','annotated'):
+        raise ValueError('Crop source variant must be original or annotated.')
+    original=doc['screenshot'] if variant=='annotated' else doc.get('original_screenshot') or doc['screenshot']
     source=validate_screenshot(original)
     if region.get('source_sha256')!=original['sha256']:
         raise ValueError('Crop refers to a different source image.')
@@ -132,40 +320,45 @@ class KittyImage:
             self.stream.flush()
             self.visible = False
 
-    def draw(self, row, col, rows, cols, zoom=1.0, pan_x=0.5, pan_y=0.5):
+    def draw(self, row, col, rows, cols, zoom=1.0, pan_x=0.5, pan_y=0.5, force_upload=False):
         if rows < 1 or cols < 1: return
         zoom = max(1.0, min(8.0, zoom))
         crop_w, crop_h = max(1, int(self.width / zoom)), max(1, int(self.height / zoom))
         crop_x = int((self.width - crop_w) * max(0, min(1, pan_x)))
         crop_y = int((self.height - crop_h) * max(0, min(1, pan_y)))
         key = (crop_x, crop_y, crop_w, crop_h)
-        old_identifier = None
-        if not self.uploaded or key != self.crop_key:
-            # Materialize zoom/pan pixels locally. Native source rectangles can
-            # disappear when relayed through a multiplexer and outer terminal.
-            data = self.data if zoom == 1 else self.viewport.crop(*key)
-            if self.uploaded:
-                old_identifier = self.identifier
-                self.identifier = int(uuid.uuid4().hex[:7], 16) or 1
-            encoded = base64.b64encode(data)
-            for start in range(0, len(encoded), 4096):
-                chunk = encoded[start:start + 4096]
-                controls = f'a=t,f=100,t=d,i={self.identifier},q=2,' if start == 0 else ''
-                self.command(controls + f'm={int(start + 4096 < len(encoded))}', chunk)
-            self.uploaded = True
-            self.crop_key = key
         fit_rows, fit_cols = fit_cells(crop_w, crop_h, rows, cols, terminal_cell_size(self.stream))
         row += (rows - fit_rows) // 2
         col += (cols - fit_cols) // 2
-        # Save/restore cursor around the placement so curses retains ownership.
-        self.stream.write(f'\x1b7\x1b[{row + 1};{col + 1}H'.encode('ascii'))
-        # Multiplexers cache placement IDs. Reusing an unchanged ID after a
-        # curses repaint can leave the outer terminal blank: the multiplexer
-        # thinks that placement is still displayed and suppresses its replay.
-        # Replace our placement with a fresh ID while retaining the PNG data.
+        needs_upload = force_upload or not self.uploaded or key != self.crop_key
+        if needs_upload:
+            # Prepare pixels before changing placement state. An unsupported
+            # zoom must leave the currently displayed placement untouched.
+            data = self.data if zoom == 1 else self.viewport.crop(*key)
+            encoded = base64.b64encode(data)
+        old_identifier = None
         previous_placement = self.placement
         self.placement += 1
-        self.command(f'a=p,i={self.identifier},p={self.placement},q=2,C=1,c={fit_cols},r={fit_rows}')
+        placement = f'i={self.identifier},p={self.placement},q=2,C=1,c={fit_cols},r={fit_rows}'
+        # Position before transmitting: a=T binds pixels and placement in the
+        # same transaction, including when upload chunks span relay frames.
+        self.stream.write(f'\x1b7\x1b[{row + 1};{col + 1}H'.encode('ascii'))
+        if needs_upload:
+            # Materialize zoom/pan pixels locally. Native source rectangles can
+            # disappear when relayed through a multiplexer and outer terminal.
+            if self.uploaded:
+                old_identifier = self.identifier
+                self.identifier = int(uuid.uuid4().hex[:7], 16) or 1
+            placement = f'i={self.identifier},p={self.placement},q=2,C=1,c={fit_cols},r={fit_rows}'
+            for start in range(0, len(encoded), 4096):
+                chunk = encoded[start:start + 4096]
+                controls = f'a=T,f=100,t=d,{placement},' if start == 0 else ''
+                self.command(controls + f'm={int(start + 4096 < len(encoded))}', chunk)
+            self.uploaded = True
+            self.crop_key = key
+        else:
+            # Ordinary repaints reuse uploaded pixels and a fresh placement ID.
+            self.command('a=p,'+placement)
         # Place first, then retire the previous placement/image. Never leave a
         # zero-placement gap that can evict the displayed image from a cache.
         if old_identifier is not None:

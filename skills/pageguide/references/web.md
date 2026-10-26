@@ -2,7 +2,9 @@
 
 Use the Python interpreter where Playwright is installed. The helper is
 `SKILL_DIR/scripts/pageguide.py web`. Terminal-only commands need no Playwright.
-Setup is documented in the repository README. Do not silently substitute static
+If Playwright is missing, run `python3 SKILL_DIR/scripts/pageguide.py setup` (it also
+downloads Chromium), then retry; the web command reruns itself in that environment.
+Setup is also documented in the repository README. Do not silently substitute static
 HTTP text for an interactive browser task.
 
 ## FIND
@@ -110,6 +112,9 @@ findings; include the real website link too. Each web citation now embeds its
 screenshot with the captured text. Ctrl-click opens both inside the evidence
 pane. Screenshots remain available as PNG artifacts too, but the pane does not
 need the original files or a running browser. No second image link is required.
+For an answer supported by several captures or source annotations, group the
+answer and relevant evidence using [collections.md](collections.md), and return
+those collection URLs so the user can verify everything in one pane.
 
 For task completion, inspect the final page and its screenshot, then cite the
 specific result: for example, the cart row with the item name and quantity 2.

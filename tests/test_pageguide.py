@@ -128,6 +128,26 @@ class PageGuideTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "10 MiB"):
                 pg.read_source(str(source))
 
+    def test_installer_keeps_fast_image_runtime_on_upgrade(self):
+        import importlib.util
+        from unittest.mock import patch
+        spec=importlib.util.spec_from_file_location('pageguide_install',ROOT/'install.py')
+        installer=importlib.util.module_from_spec(spec);spec.loader.exec_module(installer)
+        with tempfile.TemporaryDirectory(prefix='pageguide image runtime ') as tmp:
+            skill,bin_dir=Path(tmp)/'skill',Path(tmp)/'bin'
+            runtime=Path(tmp)/'image python'
+            with patch.object(installer.subprocess,'run',return_value=subprocess.CompletedProcess([],0)):
+                installer.install(skill,bin_dir,runtime)
+                installer.install(skill,bin_dir)
+            commands=[json.loads(line.split('=',1)[1]) for line in (skill/'herdr-plugin.toml').read_text().splitlines()
+                      if line.startswith('command = [')]
+            self.assertEqual(len(commands),2)
+            self.assertTrue(all(command[0]==str(runtime) for command in commands))
+            before=(skill/'herdr-plugin.toml').read_bytes()
+            with patch.object(installer.subprocess,'run',return_value=subprocess.CompletedProcess([],1)):
+                with self.assertRaisesRegex(ValueError,'Pillow'):installer.install(skill,bin_dir,runtime)
+            self.assertEqual((skill/'herdr-plugin.toml').read_bytes(),before)
+
 
 if __name__ == "__main__":
     unittest.main()

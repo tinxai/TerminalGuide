@@ -9,6 +9,15 @@ Help the user locate evidence and understand unfamiliar language while keeping
 the original text visible. Use the bundled Python tool for deterministic search
 and rendering; use your own reasoning for contextual explanations.
 
+## First-time setup
+
+Code, log and CSV evidence need nothing extra. PDF and website tasks need PyMuPDF,
+Pillow and Playwright. If one of them fails because a module or Chromium is missing,
+tell the user, then run `python3 SKILL_DIR/scripts/pageguide.py setup` and retry.
+`setup --check` reports what is installed without changing anything. Add `--herdr` to
+register Ctrl-click evidence. Run `setup` only for this reason, and say so before
+it downloads packages.
+
 ## Websites
 
 For website navigation or automatic browser task completion, read
@@ -34,6 +43,46 @@ returns to the full image. Distinguish unreviewed candidates, retrieval scores,
 agent-authored observations and actual source content. The hosted PixelRAG index
 contains Wikipedia screenshots; importing web-search images does not imply
 PixelRAG ranked them. Keep website actions in the browser workflow above.
+
+## Papers and PDFs
+
+For a paper/PDF explanation, read [references/pdfs.md](references/pdfs.md).
+Use `pageguide.py pdf cite` with a checked page and supporting quote to create
+text-coordinate highlights, a focused crop, the original page and a highlighted
+PDF copy. Prefer these citations to unmarked page screenshots. The agent writes
+the explanation; the helper locates text deterministically and does not run OCR.
+New PDF citations open on the full highlighted page in a terminal PDF reader.
+**Page Up/Down** (with image focus) or **{ / }** browses the saved document;
+**E** returns to the cited page. **N/P** still switches evidence items. Pages
+render locally on demand, with citation highlights drawn on their PDF pages.
+The evidence-pane interpreter needs PyMuPDF for document browsing; see the PDF
+reference for installation. Existing capture-only citations remain readable.
+
+For **Skim on macOS**, keep creating verified PDF citations and collections, then
+use `pageguide.py pdf skim CITATION_URL -o NEW_DIRECTORY --open` when the user
+requests opening them in Skim. This exports the full selected PDF with native
+highlights and explanation notes, preserves selectable text, and opens Skim at
+the cited page. In the Mac evidence pane, **X Skim** does the same on demand.
+Collections include all their citations for that PDF; other source documents
+are kept separate. Without `--open`, the export works on Linux too. Never claim
+to have launched Skim on Linux or opened a Mac app without checking its result.
+
+For slide decks exported to PDF, add **`--slides`** to `pdf cite`. Each PDF page
+must correspond to one slide. Slide evidence opens on the **full highlighted
+slide**, preserving its layout and diagram; **C** optionally zooms to the saved
+passage crop, and **V** returns to the full slide. Use this mode for the slide
+demo and other known slide exports; do not infer slides from landscape pages.
+Direct `.pptx` import is not implemented; use a PDF export first.
+
+## Answers supported by several captures
+
+When a PDF, web or visual answer has several supporting evidence items, read
+[references/collections.md](references/collections.md). Group the answer claims
+and saved citations with `pageguide.py collection MANIFEST.json --json`, then
+return the collection's URLs. Each opens the same answer, evidence list and
+selected image in one pane, with source-linked explanation and annotation cards.
+Include only captures relevant to this answer. Code/process walkthroughs keep
+their code workspace.
 
 ## Inputs and routing
 
@@ -102,8 +151,8 @@ at SKILL_DIR/scripts/pageguide.py using Python 3.9+; do not assume the CLI is on
 4. Render useful terminal callouts:
    python3 SKILL_DIR/scripts/pageguide.py guide SOURCE --annotations NOTES.json
 
-   **Inside Herdr:** if HERDR_ENV=1, inspect `herdr plugin list`. When
-   `pageguide.evidence` is enabled, prefer native evidence citations:
+   **In every terminal** (Herdr, tmux, WezTerm, plain), save native evidence
+   citations. Do not fall back to an HTML report just because Herdr is absent:
    python3 SKILL_DIR/scripts/pageguide.py cite SOURCE --annotations NOTES.json --json
 
    For a stacked source view, cite several files together with the command below.
@@ -111,20 +160,29 @@ at SKILL_DIR/scripts/pageguide.py using Python 3.9+; do not assume the CLI is on
    python3 SKILL_DIR/scripts/pageguide.py cite FILE1 FILE2 --annotations NOTES1.json --annotations NOTES2.json --json
    Put the returned URLs in inline Markdown citations beside your explanation,
    such as [1](RETURNED_URL). Preserve each URL exactly; its identifier refers to
-   a saved snapshot on this machine. Tell the user to **Ctrl-click** the citation
-   to open a terminal overlay and press q or Escape to close it. No HTML needs
-   to be opened. This is click activation, not hovering. In code/log evidence, n/p
+   a saved snapshot on this machine. In code/log evidence, n/p
    selects another callout, arrows scroll, and Ctrl+/ toggles source search.
    Web evidence keeps the screenshot visible with its own details controls.
 
-   Do not open an overlay automatically while composing an answer. A click
+   Tell the user how to open a citation, by checking `HERDR_ENV`:
+   - **HERDR_ENV=1 and `herdr plugin list` shows `pageguide.evidence`:** Ctrl-click
+     the citation to open a terminal overlay; q or Escape closes it. This is click
+     activation, not hovering.
+   - **Otherwise** (tmux, WezTerm, plain terminals): the link does not open on click
+     by default. Tell the user to copy it and run `pg open` (`pg open --popup` inside
+     tmux), or `python3 SKILL_DIR/scripts/pageguide.py open LINK`. A terminal
+     can be set to open links on click; see docs/other-terminals.md.
+     Never tell them to open the link in a browser.
+
+   Do not open an overlay automatically while composing an answer. In Herdr a click
    supplies the host's pane context. For an explicitly requested direct open,
    use scripts/herdr_integration.py open URL --target-pane PANE_ID. Verify the
    intended pane through Herdr's live metadata; daemon-inherited HERDR_PANE_ID
    can be stale. The target must already be focused. Never pick an unrelated
    pane or change focus just to satisfy that check.
 
-   **Without the Herdr plugin, or if HTML is requested:** generate a report:
+   **Only if the user asks for HTML** (or the evidence store cannot be written):
+   generate a report:
    python3 SKILL_DIR/scripts/pageguide.py view SOURCE --annotations NOTES.json -o REPORT.html
    Use unique report names to preserve earlier work. Add --open only when opening
    a browser is appropriate in the user's environment. For remote/headless hosts,

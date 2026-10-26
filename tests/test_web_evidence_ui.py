@@ -94,6 +94,19 @@ class WebEvidenceTests(unittest.TestCase):
         self.assertGreater(original.draw.call_args.kwargs['zoom'],1)
         self.assertFalse(state.original)
 
+    def test_frames_animate_play_pause_step_and_speed(self):
+        import curses
+        frames=[MagicMock(),MagicMock(),MagicMock()]
+        # idle tick auto-advances; Right steps+pauses; ] faster; [ slower; Space resumes; q quits.
+        screen=screen_with([-1,curses.KEY_RIGHT,ord(']'),ord('['),ord(' '),ord('q')])
+        state=web.WebState(playing=True,delay=600)
+        with patch.object(curses,'curs_set'),patch.object(curses,'mousemask'):
+            web.run_web(screen,document(),state,{'annotated':MagicMock()},frames=frames)
+        self.assertEqual(state.frame,2)        # tick 0->1, Right 1->2
+        self.assertTrue(state.playing)         # Space resumed after the step paused it
+        self.assertEqual(state.delay,601)      # ] (600->400) then [ (400->601)
+        self.assertTrue(frames[0].draw.called and frames[1].draw.called and frames[2].draw.called)
+
     def test_web_and_code_route_to_different_viewers(self):
         with patch.object(integration,'_view_code_terminal') as code,patch.object(web,'view_web') as browser:
             integration.view_terminal({'path':'tasks.py'},0)
@@ -120,6 +133,56 @@ class WebEvidenceTests(unittest.TestCase):
         with patch.dict(web.os.environ,{'PAGEGUIDE_IMAGES':'on'}),patch.object(web.evidence_image,'KittyImage'),patch.object(web,'run_web') as rendered,patch.object(web,'run_terminal',side_effect=lambda fn:fn(MagicMock())):
             web.view_web(doc,0)
         self.assertTrue(rendered.call_args.args[2].crop)
+
+    def test_pdf_original_comparison_returns_to_full_highlighted_page(self):
+        doc=document();doc['pdf_evidence']={'page':6}
+        doc['detail_screenshot']={'fixture':True}
+        full,original,crop=MagicMock(),MagicMock(),MagicMock()
+        screen=screen_with([ord('o'),ord('v'),ord('c'),ord('t'),ord('q')])
+        state,_=self.run_screen(screen,state=web.WebState(crop=True),
+            graphics={'annotated':full,'original':original,'crop':crop},doc=doc)
+        self.assertTrue(state.crop);self.assertFalse(state.original)
+        self.assertEqual(original.draw.call_count,1)
+        self.assertEqual(full.draw.call_count,1)
+        self.assertTrue(any('PDF EVIDENCE' in c.args[2] for c in screen.addnstr.call_args_list))
+
+    def test_slide_opens_full_page_and_keeps_crop_and_original_available(self):
+        doc=document();doc['pdf_evidence']={'page':2,'page_count':4,'document_kind':'slides'}
+        doc['screenshot']={'fixture':'full'};doc['detail_screenshot']={'fixture':'crop'}
+        with patch.dict(web.os.environ,{'PAGEGUIDE_IMAGES':'on'}),patch.object(web.evidence_image,'KittyImage'),patch.object(web,'run_web') as rendered,patch.object(web,'run_terminal',side_effect=lambda fn:fn(MagicMock())):
+            web.view_web(doc,0)
+        state=rendered.call_args.args[2]
+        self.assertFalse(state.crop)
+        full,crop,original=MagicMock(),MagicMock(),MagicMock()
+        screen=screen_with([ord('c'),ord('v'),ord('o'),ord('v'),ord('q')])
+        self.run_screen(screen,state=state,doc=doc,graphics={'annotated':full,'crop':crop,'original':original})
+        self.assertEqual(full.draw.call_count,3)
+        self.assertEqual(crop.draw.call_count,1)
+        self.assertEqual(original.draw.call_count,1)
+        self.assertFalse(state.crop);self.assertFalse(state.original)
+        rendered='\n'.join(c.args[2] for c in screen.addnstr.call_args_list)
+        self.assertIn('SLIDE EVIDENCE',rendered)
+        self.assertIn('Slide 2/4 | Full slide (highlighted)',rendered)
+
+    def test_first_idle_frame_reuploads_once_without_zoom_or_screen_erase(self):
+        screen=screen_with([-1,ord('q')])
+        state,graphics=self.run_screen(screen)
+        image=graphics['annotated']
+        self.assertEqual(image.draw.call_count,2)
+        self.assertTrue(image.draw.call_args.kwargs['force_upload'])
+        self.assertEqual(image.draw.call_args.kwargs['zoom'],1)
+        self.assertEqual(screen.erase.call_count,1)
+        self.assertIn(180,[call.args[0] for call in screen.timeout.call_args_list])
+        self.assertEqual(screen.timeout.call_args_list[-1].args,(-1,))
+
+    def test_resize_resends_pixels_and_key_input_cancels_startup_timer(self):
+        import curses
+        screen=screen_with([curses.KEY_RESIZE,ord('d'),ord('q')])
+        state,graphics=self.run_screen(screen)
+        image=graphics['annotated']
+        self.assertTrue(image.draw.call_args_list[1].kwargs['force_upload'])
+        self.assertEqual(image.draw.call_count,3)
+        self.assertEqual(screen.timeout.call_args_list[-1].args,(-1,))
 
     def test_unsupported_zoom_restores_fit_with_explanation(self):
         screen=screen_with([ord('+'),ord('q')])

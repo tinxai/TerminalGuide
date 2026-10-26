@@ -85,7 +85,7 @@ class ImageTests(unittest.TestCase):
         frames = re.findall(rb'\x1b_G([^;]*);(.*?)\x1b\\', output, re.S)
         uploads = []
         for control, data in frames:
-            if control.startswith(b'a=t,'): uploads.append(b'')
+            if control.startswith((b'a=t,',b'a=T,')): uploads.append(b'')
             if data: uploads[-1] += data
         self.assertEqual(base64.b64decode(uploads[0]), raw)
         self.assertEqual(images.png_size(base64.b64decode(uploads[1])), (32,32))
@@ -120,14 +120,36 @@ class ImageTests(unittest.TestCase):
         for _ in range(3): viewer.draw(5, 0, 20, 100)
         frames = re.findall(rb'\x1b_G([^;]*);(.*?)\x1b\\', stream.getvalue(), re.S)
         placements = [dict(item.split(b'=', 1) for item in control.split(b','))
-                      for control, _ in frames if control.startswith(b'a=p,')]
+                      for control, _ in frames if control.startswith((b'a=p,',b'a=T,'))]
         self.assertEqual([p[b'p'] for p in placements], [b'1', b'2', b'3'])
-        self.assertEqual(sum(control.startswith(b'a=t,') for control, _ in frames), 1)
+        self.assertEqual(sum(control.startswith((b'a=t,',b'a=T,')) for control, _ in frames), 1)
         deletes = [control for control, _ in frames if control.startswith(b'a=d,')]
         self.assertEqual(len(deletes), 2)
         self.assertIn(b'p=1,', deletes[0]); self.assertIn(b'p=2,', deletes[1])
         self.assertTrue(all(b'd=i,' in control for control in deletes))
         viewer.close()
+
+    def test_initial_upload_contains_placement_and_is_positioned_before_its_pixels(self):
+        stream=io.BytesIO();viewer=images.KittyImage(images.read_screenshot(self.image),stream)
+        viewer.draw(5,0,20,100)
+        output=stream.getvalue()
+        frames=re.findall(rb'\x1b_G([^;]*);(.*?)\x1b\\',output,re.S)
+        self.assertEqual(len(frames),1)
+        control,payload=frames[0]
+        self.assertTrue(control.startswith(b'a=T,f=100,t=d,'))
+        self.assertIn(b'p=1,',control);self.assertIn(b'C=1,',control)
+        self.assertLess(output.index(b'\x1b7\x1b['),output.index(b'\x1b_G'))
+        self.assertEqual(base64.b64decode(payload),png())
+        # Recovering a missed first upload uses fresh image identity without
+        # altering pixels or requiring the user to zoom.
+        original_id=viewer.identifier
+        viewer.draw(5,0,20,100,force_upload=True)
+        self.assertNotEqual(original_id,viewer.identifier)
+        frames=re.findall(rb'\x1b_G([^;]*);(.*?)\x1b\\',stream.getvalue(),re.S)
+        uploads=[(c,p) for c,p in frames if c.startswith(b'a=T,')]
+        self.assertEqual(len(uploads),2)
+        self.assertEqual(uploads[0][1],uploads[1][1])
+        self.assertTrue(frames[-1][0].startswith(b'a=d,d=I,'))
 
     def test_image_fits_terminal_cells_without_wide_strip(self):
         for rows, cols, cells in [(8, 90, (8, 16)), (24, 90, (10, 20)), (15, 40, (12, 24))]:
@@ -177,6 +199,37 @@ class ImageTests(unittest.TestCase):
         self.assertTrue(any('Original' in c.args[2] for c in screen.addnstr.call_args_list))
 
     @unittest.skipUnless(os.name == 'posix', 'Requires a Unix pseudoterminal')
+    def test_real_terminal_recovers_a_lost_first_frame_without_user_input(self):
+        import fcntl,pty,select,termios,time
+        url,_=self.save()
+        master,slave=pty.openpty()
+        fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',30,120,0,0))
+        process=subprocess.Popen([sys.executable,str(SCRIPTS/'herdr_integration.py'),'show',url],
+            stdin=slave,stdout=slave,stderr=slave,env=dict(os.environ,TERM='xterm-256color'))
+        os.close(slave);output=b''
+        try:
+            deadline=time.monotonic()+3
+            while output.count(b'a=T,f=100')<2 and time.monotonic()<deadline:
+                if select.select([master],[],[],.05)[0]:output+=os.read(master,65536)
+            # Drop the first complete display transaction, as a late-attached
+            # relay would. The next transaction is self-contained at fit zoom.
+            frames=re.findall(rb'\x1b_G([^;]*);(.*?)\x1b\\',output,re.S)
+            displays=[(c,p) for c,p in frames if c.startswith(b'a=T,')]
+            self.assertEqual(len(displays),2)
+            self.assertEqual(base64.b64decode(displays[1][1]),png())
+            self.assertNotEqual(displays[0][0].split(b'i=')[1].split(b',')[0],
+                                displays[1][0].split(b'i=')[1].split(b',')[0])
+            # The retry is bounded, not an endless repaint/upload timer.
+            stop=time.monotonic()+.35
+            while time.monotonic()<stop:
+                if select.select([master],[],[],.05)[0]:output+=os.read(master,65536)
+            self.assertEqual(output.count(b'a=T,f=100'),2)
+            os.write(master,b'q');self.assertEqual(process.wait(timeout=3),0)
+        finally:
+            if process.poll() is None:process.terminate();process.wait(timeout=3)
+            os.close(master)
+
+    @unittest.skipUnless(os.name == 'posix', 'Requires a Unix pseudoterminal')
     def test_real_terminal_streams_image_and_removes_it_on_close(self):
         import fcntl
         import pty
@@ -193,14 +246,14 @@ class ImageTests(unittest.TestCase):
         output = b''
         try:
             deadline = time.monotonic() + 5
-            while b'a=p,i=' not in output and time.monotonic() < deadline:
+            while b'a=T,f=100' not in output and time.monotonic() < deadline:
                 if select.select([master], [], [], 0.1)[0]: output += os.read(master, 65536)
-            self.assertIn(b'a=t,f=100,t=d', output)
+            self.assertIn(b'a=T,f=100,t=d', output)
             self.assertIn(b'WEB EVIDENCE', output)
             os.write(master, b'rabc')  # Former code shortcuts must not hide web evidence.
-            while output.count(b'a=p,i=') < 5 and time.monotonic() < deadline:
+            while output.count(b'a=p,i=') < 4 and time.monotonic() < deadline:
                 if select.select([master], [], [], 0.1)[0]: output += os.read(master, 65536)
-            self.assertGreaterEqual(output.count(b'a=p,i='), 5)
+            self.assertGreaterEqual(output.count(b'a=p,i='), 4)
             self.assertIn(b'a=d,d=i,i=', output)  # Replace placements, keep PNG data.
             os.write(master, b't')
             while b'Bananas: quantity 2' not in output and time.monotonic() < deadline:

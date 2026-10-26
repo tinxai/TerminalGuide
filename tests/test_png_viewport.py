@@ -7,8 +7,10 @@ import struct
 import sys
 import unittest
 import zlib
+from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'skills/pageguide/scripts'))
+import png_viewport
 from png_viewport import PNGViewport, chunk
 from evidence_image import KittyImage, SIGNATURE, png_size
 import hashlib
@@ -46,7 +48,7 @@ def fixture(color=2, mode=0):
 def uploaded_images(output):
     uploads=[]
     for controls,payload in re.findall(rb'\x1b_G([^;]*);(.*?)\x1b\\',output,re.S):
-        if controls.startswith(b'a=t,'): uploads.append(b'')
+        if controls.startswith((b'a=t,',b'a=T,')): uploads.append(b'')
         if payload: uploads[-1]+=payload
     return [base64.b64decode(data) for data in uploads]
 
@@ -71,6 +73,18 @@ class ViewportTests(unittest.TestCase):
                     self.assertEqual(zlib.decompress(compressed),expected)
                     if color==3:self.assertIn(b'PLTE',crop);self.assertIn(b'tRNS',crop)
 
+    @unittest.skipUnless(png_viewport.native_image_decoder() is not None,'Optional Pillow>=10 is not installed')
+    def test_native_decoder_preserves_exact_crop_bytes_for_existing_snapshots(self):
+        for color in (0,2,3,4,6):
+            for mode in range(5):
+                with self.subTest(color=color,mode=mode):
+                    data,pixels,channels=fixture(color,mode)
+                    with patch.object(png_viewport,'native_image_decoder',return_value=None):
+                        original=PNGViewport(data).crop(2,1,3,4)
+                    accelerated=PNGViewport(data)
+                    self.assertEqual(accelerated.crop(2,1,3,4),original)
+                    self.assertEqual(accelerated.pixels,pixels)
+
     def test_zoom_pan_fit_and_repeated_zoom_have_real_pixels(self):
         data,_,_=fixture(mode=4)
         screenshot=dict(mime='image/png',width=8,height=6,sha256=hashlib.sha256(data).hexdigest(),png_base64=base64.b64encode(data).decode())
@@ -88,8 +102,8 @@ class ViewportTests(unittest.TestCase):
         frames=re.findall(rb'\x1b_G([^;]*);(.*?)\x1b\\',stream.getvalue(),re.S)
         controls=[c for c,_ in frames]
         for i,c in enumerate(controls):
-            if c.startswith(b'a=d,'):self.assertTrue(controls[i-1].startswith(b'a=p,'))
-        self.assertTrue(all(b',x=' not in c and b',y=' not in c for c in controls if c.startswith(b'a=p,')))
+            if c.startswith(b'a=d,'):self.assertTrue(controls[i-1].startswith((b'a=p,',b'a=T,')))
+        self.assertTrue(all(b',x=' not in c and b',y=' not in c for c in controls if c.startswith((b'a=p,',b'a=T,'))))
         viewer.close()
 
     def test_invalid_crop_and_compressed_data(self):

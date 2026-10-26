@@ -1,0 +1,56 @@
+{
+  "pdf": "pageguide-highlighted.pdf",
+  "page": 6,
+  "page_count": 23,
+  "source_sha256": "418621f6bbd23e3ad86a3bfca65a1d6efdcacbdb2de3cd1bd4c850b3fdf5f039",
+  "highlights": [
+    {
+      "number": 1,
+      "page": 4,
+      "label": "Page 4 \u2014 Read and index the webpage",
+      "note": "The DOM is the browser\u2019s structured representation of a webpage. Set-of-Marks gives visible or interactive elements numeric IDs and records their text, type and screen position. This lets the LLM point to a particular element. In Guide, the DOM is read again after each user-confirmed action.",
+      "quote": "every visible, or interactive node is assigned a unique integer index",
+      "color": "yellow"
+    },
+    {
+      "number": 2,
+      "page": 4,
+      "label": "Page 4 \u2014 Route the request",
+      "note": "A router is the component that chooses how to handle the request. Here one LLM call classifies it as Find (look up information on the current page) or Guide (a task needing navigation), with a short explanation of that choice.",
+      "quote": "The router is a single LLM call with a structured prompt that describes each mode with canonical examples and asks for a mode label plus a one-sentence justification",
+      "color": "blue"
+    },
+    {
+      "number": 3,
+      "page": 4,
+      "label": "Page 4 \u2014 Find answers with citations",
+      "note": "Find produces an answer whose factual claims reference supporting page elements. Its citations use an element ID plus a supporting phrase or image reference; the continuation on page 5 describes scrolling to and highlighting that source. Grounding means connecting a claim to identifiable source evidence.",
+      "quote": "every factual claim is annotated with an inline citation",
+      "color": "green"
+    },
+    {
+      "number": 4,
+      "page": 5,
+      "label": "Page 5 \u2014 Guide one action at a time",
+      "note": "Guide proposes one step at a time. Each step identifies a target element and an action such as click, type, drag, scroll or navigate. The interface points to the target and shows the instruction beside it. The page-4 indexing passage explains that Guide re-reads the DOM after user-confirmed actions.",
+      "quote": "the target element is highlighted with a pulsing beacon on the page, and the instruction appears as a tooltip anchored to that element.",
+      "color": "orange"
+    },
+    {
+      "number": 5,
+      "page": 6,
+      "label": "Page 6 \u2014 Annotate visual evidence",
+      "note": "If a single text element cannot express the evidence\u2014for example, a spatial relationship on a map\u2014a separate evidence-annotator call receives a screenshot and an instruction. It returns boxes, ellipses, arrows or lines drawn on a screenshot crop. Normalized coordinates express positions as fractions of image width and height.",
+      "quote": "A dedicated evidence annotator call then receives the current screenshot and this instruction, and returns a small set of normalized shapes",
+      "color": "pink"
+    },
+    {
+      "number": 6,
+      "page": 5,
+      "label": "Page 5 \u2014 Verify claims at their source",
+      "note": "The answer is displayed beside the page. Clicking its citations reveals the corresponding page highlights or visual evidence. This makes the source easier to inspect; it does not by itself establish that the model\u2019s interpretation is correct.",
+      "quote": "the user verifies a claim by glancing at the highlighted element on the same page rather than switching context.",
+      "color": "purple"
+    }
+  ]
+}

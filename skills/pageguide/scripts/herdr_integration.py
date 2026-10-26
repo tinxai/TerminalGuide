@@ -17,9 +17,33 @@ from annotation_card import draw_annotation_card
 from code_style import init_code_palette
 
 # The reserved .invalid hostname is a local routing marker, never a web service.
-URL_RE = re.compile(r'https://pageguide\.invalid/evidence/([0-9a-f]{32})/([1-9][0-9]{0,5})\Z')
+URL_RE = re.compile(r'(?:https://pageguide\.invalid/evidence|pageguide://evidence)/([0-9a-f]{32})/([1-9][0-9]{0,5})\Z')
 PLUGIN_ID = 'pageguide.evidence'
 MAX_SNAPSHOT_BYTES = 80 * 1024 * 1024
+
+
+def link_prefix():
+    """Choose the evidence link type for the terminal this runs in.
+
+    https links are what Herdr's Ctrl-click and a WezTerm handler recognise. iTerm2 cannot run
+    code on a click, so there pageguide:// links open the macOS helper app, if it is installed.
+    PAGEGUIDE_LINK_SCHEME or ~/.config/pageguide/link-scheme (pageguide, https) overrides this.
+    """
+    https, custom = 'https://pageguide.invalid/evidence', 'pageguide://evidence'
+    choice = os.environ.get('PAGEGUIDE_LINK_SCHEME')
+    if choice is None:
+        try:
+            choice = (Path.home() / '.config/pageguide/link-scheme').read_text(encoding='utf-8')
+        except OSError:
+            choice = ''
+    choice = choice.strip().lower()
+    if choice in ('pageguide', 'https'):
+        return custom if choice == 'pageguide' else https
+    if os.environ.get('HERDR_ENV') == '1':
+        return https
+    in_iterm = os.environ.get('TERM_PROGRAM') == 'iTerm.app' or os.environ.get('LC_TERMINAL') == 'iTerm2'
+    helper = Path.home() / 'Applications' / 'PageGuide Link Handler.app'
+    return custom if sys.platform == 'darwin' and in_iterm and helper.is_dir() else https
 
 
 def storage_dir():
@@ -36,19 +60,28 @@ def parse_url(url):
     return match.group(1), int(match.group(2)) - 1
 
 
-def save_snapshot(doc, screenshot=None, source_url=None, original_screenshot=None):
+def save_snapshot(doc, screenshot=None, source_url=None, original_screenshot=None,
+                  frames=None, frame_delay_ms=600):
     workspace = doc.get('kind') == 'workspace'
-    if workspace:
+    collection = doc.get('kind') == 'collection'
+    if collection:
+        from collection_model import validate_collection
+        if any(value is not None for value in (screenshot,source_url,original_screenshot,frames)):
+            raise ValueError('Collections retain each item\'s own images and URL.')
+        doc = validate_collection(doc,verify_all=True)
+    elif workspace:
         from workspace_model import validate_workspace
-        if any(value is not None for value in (screenshot, source_url, original_screenshot)):
+        if any(value is not None for value in (screenshot, source_url, original_screenshot, frames)):
             raise ValueError('Code workspaces cannot include web screenshots.')
         doc = validate_workspace(doc)
+    if frames is not None and screenshot is None:
+        raise ValueError('Animated evidence needs a still screenshot as its fallback.')
     if not doc['annotations']:
         raise ValueError('Citations require at least one annotation.')
     root = storage_dir()
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     identifier = uuid.uuid4().hex
-    snapshot = dict(doc, version=3 if workspace else 1, captured_at=datetime.now(timezone.utc).isoformat())
+    snapshot = dict(doc, version=4 if collection else 3 if workspace else 1, captured_at=datetime.now(timezone.utc).isoformat())
     if screenshot is not None:
         from evidence_image import read_screenshot
         snapshot['screenshot'] = read_screenshot(screenshot)
@@ -73,6 +106,11 @@ def save_snapshot(doc, screenshot=None, source_url=None, original_screenshot=Non
         from evidence_image import validate_screenshot
         validate_screenshot(snapshot['screenshot'])
         snapshot['version'] = 2
+    if frames is not None:
+        from evidence_image import read_frames, validate_frame_delay, validate_frames
+        snapshot['frames'] = read_frames(frames)
+        snapshot['frame_delay_ms'] = validate_frame_delay(int(frame_delay_ms))
+        validate_frames(snapshot['frames'], snapshot['screenshot'])
     if 'detail_screenshot' in snapshot or 'evidence_region' in snapshot:
         from evidence_image import validate_detail_region
         validate_detail_region(snapshot)
@@ -87,11 +125,11 @@ def save_snapshot(doc, screenshot=None, source_url=None, original_screenshot=Non
         stream.write(data)
     return [dict(number=i + 1, label=note['label'], start_line=note['start_line'],
                  end_line=note['end_line'], **({'file': note['file']} if workspace else {}),
-                 url=f'https://pageguide.invalid/evidence/{identifier}/{i + 1}')
+                 url=f'{link_prefix()}/{identifier}/{i + 1}')
             for i, note in enumerate(doc['annotations'])]
 
 
-def load_snapshot(url):
+def load_snapshot(url, verify_crop=True):
     import pageguide as pg
     identifier, index = parse_url(url)
     path = storage_dir() / (identifier + '.json')
@@ -104,7 +142,16 @@ def load_snapshot(url):
         raise ValueError('Evidence snapshot is missing on this machine. Regenerate the citations here.') from None
     if len(raw) > MAX_SNAPSHOT_BYTES:
         raise ValueError('Snapshot exceeds 80 MiB.')
-    doc = json.loads(raw)
+    return validate_snapshot(json.loads(raw),index,verify_crop)
+
+
+def validate_snapshot(doc,index,verify_crop=True,verify_images=True):
+    """Validate an embedded snapshot without following links or reading files."""
+    import pageguide as pg
+    if isinstance(doc,dict) and doc.get('version')==4:
+        from collection_model import validate_collection,text
+        text(doc.get('captured_at'),'capture time',100)
+        return validate_collection(doc,selected=index if verify_crop else None),index
     if isinstance(doc, dict) and doc.get('version') == 3:
         from workspace_model import validate_workspace, text
         captured = text(doc.get('captured_at'), 'capture time')
@@ -114,6 +161,8 @@ def load_snapshot(url):
         return doc, index
     if not isinstance(doc, dict) or doc.get('version') not in (1, 2):
         raise ValueError('Unsupported evidence snapshot format.')
+    from pdf_reader import validate_metadata
+    validate_metadata(doc)
     for key in ('source', 'path', 'title', 'captured_at', 'sha256'):
         if not isinstance(doc.get(key), str):
             raise ValueError(f'Invalid snapshot field: {key}.')
@@ -121,15 +170,21 @@ def load_snapshot(url):
         raise ValueError('Snapshot hash does not match its source text.')
     if pg.clean(doc['source']) != doc['source']:
         raise ValueError('Snapshot contains terminal control characters.')
-    if 'screenshot' in doc:
+    if verify_images and 'screenshot' in doc:
         from evidence_image import validate_screenshot
         validate_screenshot(doc['screenshot'])
-    if 'original_screenshot' in doc:
+    if verify_images and 'original_screenshot' in doc:
         from evidence_image import validate_screenshot
         validate_screenshot(doc['original_screenshot'])
         if 'screenshot' not in doc or (doc['original_screenshot']['width'], doc['original_screenshot']['height']) != (doc['screenshot']['width'], doc['screenshot']['height']):
             raise ValueError('Original and annotated screenshots must have the same dimensions.')
-    if 'detail_screenshot' in doc or 'evidence_region' in doc:
+    if verify_images and 'frames' in doc:
+        from evidence_image import validate_frame_delay, validate_frames
+        if 'screenshot' not in doc:
+            raise ValueError('Animated evidence requires a still screenshot.')
+        validate_frames(doc['frames'], doc['screenshot'])
+        validate_frame_delay(doc.get('frame_delay_ms'))
+    if verify_images and verify_crop and ('detail_screenshot' in doc or 'evidence_region' in doc):
         from evidence_image import validate_detail_region
         validate_detail_region(doc)
     if 'source_url' in doc:
@@ -150,7 +205,11 @@ def load_snapshot(url):
 
 def open_overlay(url, target_pane=None, context=None):
     # Validate before asking the host to launch anything. No URL is fetched.
-    load_snapshot(url)
+    # The pane verifies the exact crop pixels before display. The link handler
+    # checks snapshot/source metadata here without decoding the same full image
+    # a second time before launching that pane. Collections validate image
+    # pixels on demand rather than eagerly decoding every captured source.
+    load_snapshot(url, verify_crop=False)
     if os.environ.get('HERDR_ENV') != '1':
         raise ValueError('Run this command inside Herdr, or use show --plain to read the snapshot.')
     context = context or {}
@@ -189,11 +248,42 @@ def open_overlay(url, target_pane=None, context=None):
     print(result.stdout.strip())
 
 
+def pdf_viewer():
+    # Herdr starts plugin actions from its server, which does not inherit this
+    # shell's variables, so a one-word file is also read.
+    choice = os.environ.get('PAGEGUIDE_OPEN_PDF_IN')
+    if choice is None:
+        try:
+            choice = (Path.home() / '.config/pageguide/open-pdf-in').read_text(encoding='utf-8')
+        except OSError:
+            choice = ''
+    return choice.strip().lower()
+
+
+def open_pdf_in_skim(url):
+    """Open a clicked PDF citation in Skim; return False for any other citation."""
+    if sys.platform != 'darwin' or pdf_viewer() != 'skim':
+        return False
+    doc, index = load_snapshot(url, verify_crop=False)
+    if doc.get('kind') == 'collection':
+        from collection_model import selected_document
+        source = selected_document(doc, index)[0]
+    else:
+        source = doc
+    if not isinstance(source.get('pdf_evidence'), dict):
+        return False
+    from skim_evidence import SkimBridge
+    SkimBridge().open(doc, index)
+    return True
+
+
 def handle_link():
     context = json.loads(os.environ.get('HERDR_PLUGIN_CONTEXT_JSON', '{}'))
     if not isinstance(context, dict):
         raise ValueError('Invalid Herdr link context.')
     url = context.get('clicked_url') or os.environ.get('HERDR_PLUGIN_CLICKED_URL', '')
+    if open_pdf_in_skim(url):
+        return
     # Prefer the live click context. Pi sessions can keep the HERDR_PANE_ID
     # inherited at process startup after Herdr moves or recreates their pane;
     # using that stale environment value caused Pi links to fail while the same
@@ -205,6 +295,13 @@ def handle_link():
 
 
 def plain_excerpt(doc, index, number=None):
+    if doc.get('kind')=='collection':
+        from collection_model import selected_document
+        selected,local_index=selected_document(doc,index)
+        numbers={item['id']:i+1 for i,item in enumerate(doc['items'])}
+        answer='\n\n'.join(claim['text']+' '+''.join(f'[{numbers[key]}]' for key in claim['evidence'])
+                            for claim in doc['answer'])
+        return doc['title']+'\n\n'+answer+'\n\n'+plain_excerpt(selected,local_index,number=index+1)
     if doc.get('kind') == 'workspace':
         from workspace_model import selected_document
         selected, local_index = selected_document(doc, index)
@@ -367,6 +464,9 @@ def syntax_segments(text):
 
 
 def view_terminal(doc, index):
+    if doc.get('kind')=='collection':
+        from collection_evidence import view_collection
+        return view_collection(doc,index)
     if doc.get('kind') == 'workspace':
         from workspace_evidence import view_workspace
         return view_workspace(doc, index)

@@ -194,20 +194,37 @@ def capture(args):
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "setup":
+        from setup_env import main as setup_main
+        return setup_main(argv[1:])
+    if argv and argv[0] == "open":
+        from open_viewer import main as open_main
+        return open_main(argv[1:])
     if argv and argv[0] == "web":
+        from setup_env import reexec_in_venv
+        reexec_in_venv("web")
         from web_browser import main as web_main
         return web_main(argv[1:])
     if argv and argv[0] == "visual":
         from visual_retrieval import main as visual_main
         return visual_main(argv[1:])
+    if argv and argv[0] == "pdf":
+        from setup_env import reexec_in_venv
+        reexec_in_venv("pdf")
+        from pdf_evidence import main as pdf_main
+        return pdf_main(argv[1:])
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", action="version", version="PageGuide 0.2.0")
     sub = parser.add_subparsers(dest="action", required=True)
     sub.add_parser("web", help="Browse websites with Playwright: find, guide, session")
     sub.add_parser("visual",help="Retrieve images with PixelRAG or image search, inspect and cite pixels")
+    sub.add_parser("pdf",help="Highlight a checked passage in a PDF and create evidence")
     workspace = sub.add_parser("workspace", help="Save a multi-file code walkthrough with file tabs, a tree and a linked flow")
     workspace.add_argument("manifest", help="JSON manifest of explicit files, annotations and flow links")
     workspace.add_argument("--json", action="store_true", help="Print structured citation data")
+    collection = sub.add_parser('collection',help='Group an answer and PDF/web/image citations in one evidence pane')
+    collection.add_argument('manifest',help='JSON answer claims and explicit saved evidence citations')
+    collection.add_argument('--json',action='store_true',help='Print structured citation data')
     find = sub.add_parser("find", help="Find literal text in a saved log or source, with line references")
     find.add_argument("query")
     find.add_argument("source", help="File, or - for stdin")
@@ -215,7 +232,7 @@ def main(argv=None):
     find.add_argument("--case-sensitive", action="store_true")
     find.add_argument("--json", action="store_true")
     for name in ("view", "guide", "cite"):
-        p = sub.add_parser(name, help={"view": "Create a local annotated HTML report", "guide": "Print numbered terminal callouts", "cite": "Save evidence and print Herdr citation links"}[name])
+        p = sub.add_parser(name, help={"view": "Create a local annotated HTML report", "guide": "Print numbered terminal callouts", "cite": "Save evidence and print citation links"}[name])
         if name == "cite":
             p.add_argument("source", nargs="+", help="One or more files; multiple files are shown as separated cards")
             p.add_argument("--annotations", action="append", default=[],
@@ -245,6 +262,14 @@ def main(argv=None):
     overlay.add_argument("--title")
     args = parser.parse_args(argv)
     try:
+        if args.action=='collection':
+            from collection_model import build_collection
+            from herdr_integration import save_snapshot
+            citations=save_snapshot(build_collection(args.manifest))
+            if args.json: print(json.dumps(citations,ensure_ascii=True))
+            else:
+                for item in citations: print(f"[{item['number']}] {item['label']} {item['url']}")
+            return 0
         if args.action == "workspace":
             from workspace_model import build_workspace
             from herdr_integration import save_snapshot
@@ -307,7 +332,10 @@ def main(argv=None):
                 for citation in citations:
                     print(f"[{citation['number']}] {citation['label']} (L{citation['start_line']}-{citation['end_line']})")
                     print(citation['url'])
-                print("Ctrl-click a URL in Herdr to open its evidence overlay (PageGuide plugin required).")
+                if os.environ.get("HERDR_ENV") == "1":
+                    print("Ctrl-click a URL in Herdr to open its evidence overlay (PageGuide plugin required).")
+                else:
+                    print("Copy a URL and run `pg open` (or `pg open --popup` in tmux) to view its evidence.")
         elif args.action == "guide":
             doc = make_document(args.source, args.annotations, args.title)
             print_guide(doc)

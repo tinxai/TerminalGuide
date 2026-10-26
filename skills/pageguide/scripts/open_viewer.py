@@ -1,0 +1,60 @@
+"""Open saved evidence in the current terminal (no Herdr needed), or in a tmux popup."""
+import argparse
+import os
+from pathlib import Path
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+
+URL = re.compile(r'(?:https://pageguide\.invalid/evidence|pageguide://evidence)/[0-9a-f]{32}/[1-9][0-9]{0,5}')
+SCRIPT = Path(__file__).resolve().with_name('pageguide.py')
+CLIPBOARDS = (['pbpaste'], ['wl-paste', '--no-newline'], ['xclip', '-selection', 'clipboard', '-o'])
+
+
+def find_url(text):
+    """Return the first PageGuide evidence link in text, tolerating Markdown around it."""
+    match = URL.search(text or '')
+    return match.group(0) if match else None
+
+
+def clipboard_url():
+    for command in CLIPBOARDS:
+        if not shutil.which(command[0]):
+            continue
+        try:
+            result = subprocess.run(command, capture_output=True, text=True, timeout=5)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        url = find_url(result.stdout) if result.returncode == 0 else None
+        if url:
+            return url
+    return None
+
+
+def popup_command(url):
+    inner = shlex.join([sys.executable, str(SCRIPT), 'open', url])
+    return ['tmux', 'display-popup', '-E', '-w', '92%', '-h', '92%', inner]
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog='pageguide.py open', description=__doc__)
+    parser.add_argument('url', nargs='?', help='Evidence link; defaults to the one on your clipboard')
+    parser.add_argument('--popup', action='store_true', help='Show it in a tmux popup (run inside tmux)')
+    parser.add_argument('--plain', action='store_true', help='Print the evidence as text instead')
+    args = parser.parse_args(argv)
+    url = find_url(args.url) if args.url else clipboard_url()
+    if not url:
+        print('pageguide: pass an evidence link (https://pageguide.invalid/evidence/... or pageguide://evidence/...) or copy one first.',
+              file=sys.stderr)
+        return 2
+    if args.popup:
+        if not os.environ.get('TMUX') or not shutil.which('tmux'):
+            print('pageguide: --popup needs to run inside tmux.', file=sys.stderr)
+            return 2
+        return subprocess.run(popup_command(url)).returncode
+    from setup_env import reexec_in_venv
+    reexec_in_venv('pdf')
+    from herdr_integration import main as show_main
+    return show_main(['show', url] + (['--plain'] if args.plain else []))

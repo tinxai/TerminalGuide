@@ -115,6 +115,34 @@ class HerdrTests(unittest.TestCase):
             integration.handle_link()
             opened.assert_called_once_with(self.url, target_pane='w2:old', context=context)
 
+    def test_skim_preference_opens_pdf_citations_only(self):
+        context = {'clicked_url': self.url, 'focused_pane_id': 'w2:old'}
+        env = {'HERDR_PLUGIN_CONTEXT_JSON': json.dumps(context), 'PAGEGUIDE_OPEN_PDF_IN': 'skim'}
+        with patch.dict(os.environ, env), patch.object(integration.sys, 'platform', 'darwin'), \
+                patch.object(integration, 'open_overlay') as opened:
+            integration.handle_link()
+            opened.assert_called_once_with(self.url, target_pane='w2:old', context=context)
+        pdf_doc = dict(self.doc, pdf_evidence={'sha256': 'x' * 64})
+        url = integration.save_snapshot(pdf_doc)[0]['url']
+        context = {'clicked_url': url, 'focused_pane_id': 'w2:old'}
+        env['HERDR_PLUGIN_CONTEXT_JSON'] = json.dumps(context)
+        with patch.dict(os.environ, env), patch.object(integration.sys, 'platform', 'darwin'), \
+                patch.object(integration, 'open_overlay') as opened, \
+                patch('skim_evidence.SkimBridge') as bridge:
+            integration.handle_link()
+            bridge.return_value.open.assert_called_once()
+            opened.assert_not_called()
+
+    def test_skim_preference_is_off_by_default_and_reads_config_file(self):
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop('PAGEGUIDE_OPEN_PDF_IN', None)
+            with patch.object(integration.Path, 'home', return_value=Path(self.temp.name)):
+                self.assertEqual(integration.pdf_viewer(), '')
+                config = Path(self.temp.name) / '.config/pageguide'
+                config.mkdir(parents=True)
+                (config / 'open-pdf-in').write_text('Skim\n', encoding='utf-8')
+                self.assertEqual(integration.pdf_viewer(), 'skim')
+
     def test_cite_and_plain_cli(self):
         notes = Path(self.temp.name) / 'notes.json'
         notes.write_text(json.dumps(self.doc['annotations']))
