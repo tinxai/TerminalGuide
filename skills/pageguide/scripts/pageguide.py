@@ -236,7 +236,7 @@ def main(argv=None):
     find.add_argument("--case-sensitive", action="store_true")
     find.add_argument("--json", action="store_true")
     for name in ("view", "guide", "cite"):
-        p = sub.add_parser(name, help={"view": "Create a local annotated HTML report", "guide": "Print numbered terminal callouts", "cite": "Save evidence and print Herdr citation links"}[name])
+        p = sub.add_parser(name, help={"view": "Create a local annotated HTML report", "guide": "Print numbered terminal callouts", "cite": "Save evidence and print citation links"}[name])
         if name == "cite":
             p.add_argument("source", nargs="+", help="One or more files; multiple files are shown as separated cards")
             p.add_argument("--annotations", action="append", default=[],
@@ -336,7 +336,10 @@ def main(argv=None):
                 for citation in citations:
                     print(f"[{citation['number']}] {citation['label']} (L{citation['start_line']}-{citation['end_line']})")
                     print(citation['url'])
-                print("Ctrl-click a URL in Herdr to open its evidence overlay (PageGuide plugin required).")
+                if os.environ.get("HERDR_ENV") == "1":
+                    print("Ctrl-click a URL in Herdr to open its evidence overlay (PageGuide plugin required).")
+                else:
+                    print("Copy a URL and run `pg open` (or `pg open --popup` in tmux) to view its evidence.")
         elif args.action == "guide":
             doc = make_document(args.source, args.annotations, args.title)
             print_guide(doc)

@@ -40,14 +40,34 @@ and use a terminal that supports the Kitty graphics protocol.
 
 ## WezTerm
 
-WezTerm can run a command when you click a link, so a click could open the pane. This is
-a sketch, not tested: a hyperlink rule that matches the evidence link, plus an `open-uri`
-handler that starts `pg open LINK` in a new pane or window. See WezTerm's documentation for
-`hyperlink_rules` and the `open-uri` event, and check that it still sees the link when
-tmux runs inside WezTerm.
+By default WezTerm opens a clicked link in your browser, which shows "page can't be
+opened" for evidence links. Add this to `~/.wezterm.lua`, before `return config`, so a
+click opens the pane in a new tab instead (`q` closes it):
+
+```lua
+wezterm.on('open-uri', function(window, pane, uri)
+  if uri:find('^https://pageguide%.invalid/evidence/') then
+    window:perform_action(
+      act.SpawnCommandInNewTab {
+        args = { '/bin/zsh', '-lc', 'exec "$HOME/.local/bin/pg" open "$1"', 'pg', uri },
+      },
+      pane
+    )
+    return false
+  end
+end)
+```
+
+This assumes `local act = wezterm.action` is defined, as in WezTerm's examples, and that
+`pg` is at `~/.local/bin/pg` (create it with `pageguide.py setup --launcher`). The login
+shell gives it your usual `PATH`, because a WezTerm started from the Dock has a short one.
+Other links still open in the browser.
+
+Inside tmux, tmux receives mouse clicks when `mouse on` is set. Hold Shift while clicking
+to let WezTerm handle the link, or copy the link and run `pg open`.
 
 ## What was checked
 
 - The viewer runs and closes with `q` in a plain tmux session outside Herdr.
 - `pg open --popup` starts a tmux popup running the viewer.
-- Not checked: images through tmux, the key binding, WezTerm, and Linux clipboard tools.
+- The WezTerm config above loads without errors in WezTerm 20240203. Not checked: a real click, images through tmux, the tmux key binding, and Linux clipboard tools.
