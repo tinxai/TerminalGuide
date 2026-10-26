@@ -20,5 +20,5 @@ command = ["python3", "scripts/herdr_integration.py", "show"]
 [[link_handlers]]
 id = "evidence-citation"
 title = "Preview saved evidence"
-pattern = '^(?:https://pageguide\\.invalid/evidence|pageguide://evidence)/[0-9a-f]{16,32}/[1-9][0-9]{0,5}$'
+pattern = '^(?:https://pageguide\.invalid/evidence|pageguide://evidence)/[0-9a-f]{16,32}/[1-9][0-9]{0,5}$'
 action = "open-evidence"
