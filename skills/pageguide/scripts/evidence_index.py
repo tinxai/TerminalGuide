@@ -51,24 +51,68 @@ def command_agent(command):
     return None
 
 
-def ancestor_agent_process(pid=None, depth=12):
-    """(name, pid) of the nearest parent process that is a known agent; (None, None) if unsure."""
-    start = pid = pid or os.getpid()
+def libproc_info(pid):
+    """(parent pid, agent name or None) from macOS libproc, which works inside the Codex sandbox
+    where /bin/ps is blocked. None when libproc is unavailable or the process is gone."""
+    if sys.platform != 'darwin':
+        return None
+    try:
+        import ctypes
+
+        class Bsd(ctypes.Structure):  # struct proc_bsdinfo (136 bytes)
+            _fields_ = [('flags', ctypes.c_uint32), ('status', ctypes.c_uint32), ('xstatus', ctypes.c_uint32),
+                        ('pid', ctypes.c_uint32), ('ppid', ctypes.c_uint32)] + \
+                       [(f'id{n}', ctypes.c_uint32) for n in range(7)] + \
+                       [('comm', ctypes.c_char * 16), ('name', ctypes.c_char * 32), ('rest', ctypes.c_char * 40)]
+        lib = ctypes.CDLL('/usr/lib/libproc.dylib')
+        info, path = Bsd(), ctypes.create_string_buffer(4096)
+        if lib.proc_pidinfo(int(pid), 3, 0, ctypes.byref(info), ctypes.sizeof(info)) <= 0:
+            return None
+        got = lib.proc_pidpath(int(pid), path, 4096)
+        exe = Path(path.value.decode('utf-8', 'replace')) if got > 0 else Path('')
+        names = [exe.name, info.comm.decode('utf-8', 'replace'), info.name.decode('utf-8', 'replace'), *exe.parts[:-1]]
+        return info.ppid, next((n for n in names if n in AGENT_COMMANDS), None)
+    except (OSError, AttributeError, ValueError):
+        return None
+
+
+def ps_info(pid):
+    """(parent pid, agent name or None) from `ps`; None when ps cannot run or the process is gone."""
+    try:
+        out = subprocess.run(['ps', '-o', 'ppid=,command=', '-p', str(pid)], capture_output=True,
+                             text=True, timeout=3).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if not out:
+        return None
+    parent, _, command = out.partition(' ')
+    return (int(parent) if parent.strip().isdigit() else 0), command_agent(command)
+
+
+def walk_agents(info, pid, depth):
+    start = pid
     for _ in range(depth):
-        try:
-            out = subprocess.run(['ps', '-o', 'ppid=,command=', '-p', str(pid)], capture_output=True,
-                                 text=True, timeout=3).stdout.strip()
-        except (OSError, subprocess.TimeoutExpired):
+        found = info(pid)
+        if not found:
             return None, None
-        if not out:
-            return None, None
-        parent, _, command = out.partition(' ')
-        name = command_agent(command)
+        parent, name = found
         if name and pid != start:
             return name, pid
-        if not parent.strip().isdigit() or int(parent) <= 1:
+        if parent <= 1:
             return None, None
-        pid = int(parent)
+        pid = parent
+    return None, None
+
+
+def ancestor_agent_process(pid=None, depth=12):
+    """(name, pid) of the nearest parent process that is a known agent; (None, None) if unsure.
+
+    Tries libproc first (works inside the Codex sandbox), then ps."""
+    pid = pid or os.getpid()
+    for info in (libproc_info, ps_info):
+        name, found = walk_agents(info, pid, depth)
+        if name:
+            return name, found
     return None, None
 
 

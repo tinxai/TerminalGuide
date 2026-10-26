@@ -67,10 +67,36 @@ class AgentDetectionTests(unittest.TestCase):
         def fake(cmd, **kw):
             from types import SimpleNamespace
             return SimpleNamespace(stdout=chain.get(cmd[-1], ''))
-        with patch('subprocess.run', fake), patch('os.getpid', return_value=100):
+        with patch('subprocess.run', fake), patch('os.getpid', return_value=100), \
+             patch.object(index, 'libproc_info', return_value=None):  # force the ps fallback
             self.assertEqual(index.ancestor_agent(), 'codex')
-        with patch('subprocess.run', fake), patch('os.getpid', return_value=70):
+        with patch('subprocess.run', fake), patch('os.getpid', return_value=70), \
+             patch.object(index, 'libproc_info', return_value=None):
             self.assertIsNone(index.ancestor_agent())
+
+    def test_libproc_is_tried_first_so_it_works_where_ps_is_blocked(self):
+        tree = {10: (9, None), 9: (8, None), 8: (7, 'codex'), 7: (1, None)}  # a sandboxed codex command
+        with patch.object(index, 'libproc_info', side_effect=tree.get), \
+             patch.object(index, 'ps_info', return_value=None), patch('os.getpid', return_value=10):
+            self.assertEqual(index.ancestor_agent_process(), ('codex', 8))
+
+    def test_ps_is_the_fallback_when_libproc_finds_no_agent(self):
+        with patch.object(index, 'libproc_info', return_value=(1, None)), \
+             patch.object(index, 'ps_info', side_effect={10: (9, None), 9: (1, 'pi')}.get), \
+             patch('os.getpid', return_value=10):
+            self.assertEqual(index.ancestor_agent_process(), ('pi', 9))
+
+    def test_the_walk_stops_at_init_and_on_missing_processes(self):
+        self.assertEqual(index.walk_agents(lambda pid: (1, None), 5, 12), (None, None))
+        self.assertEqual(index.walk_agents(lambda pid: None, 5, 12), (None, None))
+        loop = {5: (6, None), 6: (5, None)}
+        self.assertEqual(index.walk_agents(loop.get, 5, 12), (None, None))  # a loop cannot hang it
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'libproc is macOS only')
+    def test_libproc_reads_a_real_process(self):
+        found = index.libproc_info(os.getpid())
+        self.assertIsNotNone(found)
+        self.assertEqual(found[0], os.getppid())
 
     def test_session_is_shortened(self):
         self.assertEqual(index.session_id({'CLAUDE_CODE_SESSION_ID': 'abcdef1234567890'}, 'claude'), 'abcdef12')
