@@ -113,6 +113,18 @@ class WorktreeTests(unittest.TestCase):
         self.assertEqual(len(data['citations']), 2)
         self.assertEqual(risky['git_conflicts'], [])  # retry is uncommitted, so git sees a clean merge
 
+    def test_text_report_marks_the_risk_and_says_how_to_open_the_evidence(self):
+        self.edit('auth', 'line 10\n', 'line 10 AUTH\n')
+        self.edit('retry', 'line 10\n', 'line 10 RETRY\n', commit=False)
+        for herdr, hint in (('1', 'Ctrl-click'), ('', 'pg open --latest')):
+            with patch.dict(os.environ, {'HERDR_ENV': herdr}):
+                code, out = self.run_cli()
+            self.assertEqual(code, 0)
+            self.assertIn('⚠ CONFLICT RISK', out)
+            self.assertIn('https://pageguide.invalid/evidence/', out)
+            self.assertIn(hint, out)
+        self.assertNotIn('⚠ SAME FILE', out)
+
     def test_disjoint_edits_are_only_same_file(self):
         self.edit('auth', 'line 3\n', 'line 3 AUTH\n')
         self.edit('retry', 'line 25\n', 'line 25 RETRY\n')

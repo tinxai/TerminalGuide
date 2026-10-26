@@ -17,7 +17,10 @@ from annotation_card import draw_annotation_card
 from code_style import init_code_palette
 
 # The reserved .invalid hostname is a local routing marker, never a web service.
-URL_RE = re.compile(r'(?:https://pageguide\.invalid/evidence|pageguide://evidence)/([0-9a-f]{32})/([1-9][0-9]{0,5})\Z')
+# Links carry the first 16 hex characters of a snapshot id (short enough to rarely wrap); the
+# 32-character form from older citations still works.
+SHORT_ID = 16
+URL_RE = re.compile(r'(?:https://pageguide\.invalid/evidence|pageguide://evidence)/([0-9a-f]{16,32})/([1-9][0-9]{0,5})\Z')
 PLUGIN_ID = 'pageguide.evidence'
 MAX_SNAPSHOT_BYTES = 80 * 1024 * 1024
 
@@ -57,7 +60,18 @@ def parse_url(url):
     match = URL_RE.fullmatch(url)
     if not match:
         raise ValueError('Not a PageGuide evidence citation.')
-    return match.group(1), int(match.group(2)) - 1
+    return full_id(match.group(1)), int(match.group(2)) - 1
+
+
+def full_id(identifier):
+    """The 32-character snapshot id for a link's id, which may be just its first 16 characters.
+
+    Leaves the id as given when no single snapshot matches, so a missing snapshot is reported
+    where it is loaded, not while the link is being read."""
+    if len(identifier) == 32:
+        return identifier
+    found = [p.stem for p in storage_dir().glob(identifier + '*.json') if re.fullmatch(r'[0-9a-f]{32}', p.stem)]
+    return found[0] if len(found) == 1 else identifier
 
 
 def save_snapshot(doc, screenshot=None, source_url=None, original_screenshot=None,
@@ -81,6 +95,8 @@ def save_snapshot(doc, screenshot=None, source_url=None, original_screenshot=Non
     root = storage_dir()
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     identifier = uuid.uuid4().hex
+    while any(root.glob(identifier[:SHORT_ID] + '*.json')):  # a short link must name one snapshot
+        identifier = uuid.uuid4().hex
     snapshot = dict(doc, version=4 if collection else 3 if workspace else 1, captured_at=datetime.now(timezone.utc).isoformat())
     if screenshot is not None:
         from evidence_image import read_screenshot
@@ -125,7 +141,7 @@ def save_snapshot(doc, screenshot=None, source_url=None, original_screenshot=Non
         stream.write(data)
     citations = [dict(number=i + 1, label=note['label'], start_line=note['start_line'],
                       end_line=note['end_line'], **({'file': note['file']} if workspace else {}),
-                      url=f'{link_prefix()}/{identifier}/{i + 1}')
+                      url=f'{link_prefix()}/{identifier[:SHORT_ID]}/{i + 1}')
                  for i, note in enumerate(doc['annotations'])]
     from evidence_index import record
     record(identifier, snapshot, citations)

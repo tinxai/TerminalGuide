@@ -67,10 +67,36 @@ class AgentDetectionTests(unittest.TestCase):
         def fake(cmd, **kw):
             from types import SimpleNamespace
             return SimpleNamespace(stdout=chain.get(cmd[-1], ''))
-        with patch('subprocess.run', fake), patch('os.getpid', return_value=100):
+        with patch('subprocess.run', fake), patch('os.getpid', return_value=100), \
+             patch.object(index, 'libproc_info', return_value=None):  # force the ps fallback
             self.assertEqual(index.ancestor_agent(), 'codex')
-        with patch('subprocess.run', fake), patch('os.getpid', return_value=70):
+        with patch('subprocess.run', fake), patch('os.getpid', return_value=70), \
+             patch.object(index, 'libproc_info', return_value=None):
             self.assertIsNone(index.ancestor_agent())
+
+    def test_libproc_is_tried_first_so_it_works_where_ps_is_blocked(self):
+        tree = {10: (9, None), 9: (8, None), 8: (7, 'codex'), 7: (1, None)}  # a sandboxed codex command
+        with patch.object(index, 'libproc_info', side_effect=tree.get), \
+             patch.object(index, 'ps_info', return_value=None), patch('os.getpid', return_value=10):
+            self.assertEqual(index.ancestor_agent_process(), ('codex', 8))
+
+    def test_ps_is_the_fallback_when_libproc_finds_no_agent(self):
+        with patch.object(index, 'libproc_info', return_value=(1, None)), \
+             patch.object(index, 'ps_info', side_effect={10: (9, None), 9: (1, 'pi')}.get), \
+             patch('os.getpid', return_value=10):
+            self.assertEqual(index.ancestor_agent_process(), ('pi', 9))
+
+    def test_the_walk_stops_at_init_and_on_missing_processes(self):
+        self.assertEqual(index.walk_agents(lambda pid: (1, None), 5, 12), (None, None))
+        self.assertEqual(index.walk_agents(lambda pid: None, 5, 12), (None, None))
+        loop = {5: (6, None), 6: (5, None)}
+        self.assertEqual(index.walk_agents(loop.get, 5, 12), (None, None))  # a loop cannot hang it
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'libproc is macOS only')
+    def test_libproc_reads_a_real_process(self):
+        found = index.libproc_info(os.getpid())
+        self.assertIsNotNone(found)
+        self.assertEqual(found[0], os.getppid())
 
     def test_session_is_shortened(self):
         self.assertEqual(index.session_id({'CLAUDE_CODE_SESSION_ID': 'abcdef1234567890'}, 'claude'), 'abcdef12')
@@ -178,6 +204,47 @@ class IndexTests(unittest.TestCase):
             self.assertNotEqual(show.call_args[0][0][1], newest[0]['url'])
         with patch('sys.stderr'):
             self.assertEqual(open_viewer.main(['--latest', '--agent', 'ghost']), 2)
+
+
+class ShortLinkTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        patcher = patch.dict(os.environ, XDG_STATE_HOME=self.temp.name)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        source = Path(self.temp.name) / 'a.py'
+        source.write_text('def f():\n    return 1\n')
+        notes = Path(self.temp.name) / 'n.json'
+        notes.write_text(json.dumps([dict(start_line=2, end_line=2, label='One', note='n', quote='return 1',
+                                          kind='evidence')]))
+        self.doc = pg.make_document(str(source), str(notes))
+
+    def test_new_links_are_short_and_still_load(self):
+        url = integration.save_snapshot(self.doc)[0]['url']
+        ident = url.split('/')[-2]
+        self.assertEqual(len(ident), 16)
+        self.assertLess(len(url), 60)
+        loaded, index = integration.load_snapshot(url)
+        self.assertEqual(index, 0)
+        self.assertEqual(len(integration.parse_url(url)[0]), 32)   # resolved to the stored file
+        full = integration.parse_url(url)[0]
+        self.assertEqual(integration.load_snapshot(url.replace(ident, full))[1], 0)  # old long form too
+
+    def test_a_missing_snapshot_is_reported_when_loaded_not_when_parsed(self):
+        url = 'https://pageguide.invalid/evidence/' + 'ab' * 8 + '/1'
+        self.assertEqual(integration.parse_url(url), ('ab' * 8, 0))
+        with self.assertRaises(ValueError):
+            integration.load_snapshot(url)
+
+    def test_two_snapshots_never_share_a_short_id(self):
+        with patch('uuid.uuid4') as fake:
+            from types import SimpleNamespace
+            fake.side_effect = [SimpleNamespace(hex='a' * 32), SimpleNamespace(hex='a' * 16 + 'b' * 16),
+                                SimpleNamespace(hex='c' * 32)]
+            first = integration.save_snapshot(self.doc)[0]['url']
+            second = integration.save_snapshot(self.doc)[0]['url']
+        self.assertNotEqual(first.split('/')[-2], second.split('/')[-2])
 
 
 class GitInfoTests(unittest.TestCase):

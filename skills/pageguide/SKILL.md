@@ -41,6 +41,18 @@ walkthrough belong in one `cite` call (or a workspace), which the dashboard show
 answer the reviewer can expand. If the user names this agent's task (such as
 "auth-refactor"), run commands with `PAGEGUIDE_LABEL=auth-refactor` set.
 
+## Plans for parallel agents
+
+PageGuide only reads plans. When the user lists tasks that depend on each other for several
+agents, you may write the plan file for them (`pageguide-plan.json` in the repo, or where they
+say): `{"name": ..., "tasks": [{"id", "title", "agent", "depends_on": [ids]}]}`, then check it
+with `python3 SKILL_DIR/scripts/pageguide.py plan FILE`, which prints the waves and rejects
+unknown ids and loops. Tell the user to start each agent with `PAGEGUIDE_LABEL=<task id>`. If you
+are the agent working on a task, run commands with that label set. **Never set `"done": true`
+yourself**: the user decides a task is done after reviewing your evidence; only report what you
+finished and cite it. `pg dashboard --plan FILE` (press `p`) shows the waves, who is blocked,
+early starts and overlaps; do not run it yourself, it needs a terminal.
+
 ## Websites
 
 For website navigation or automatic browser task completion, read
@@ -196,6 +208,9 @@ at SKILL_DIR/scripts/pageguide.py using Python 3.9+; do not assume the CLI is on
    For a stacked source view, cite several files together with the command below.
    For a process walkthrough with tabs/tree/flow, use a code workspace as above:
    python3 SKILL_DIR/scripts/pageguide.py cite FILE1 FILE2 --annotations NOTES1.json --annotations NOTES2.json --json
+   Keep each link in one piece: a terminal that wraps a long line can split a link in two, and a click then opens only
+   its first half. Put the link at the start of a line or right after a short label (`[1] Retry logic: URL`), not at
+   the end of a long sentence, and never insert spaces or line breaks inside it.
    Put the returned URLs in inline Markdown citations beside your explanation,
    such as [1](RETURNED_URL). Preserve each URL exactly; its identifier refers to
    a saved snapshot on this machine. In code/log evidence, n/p

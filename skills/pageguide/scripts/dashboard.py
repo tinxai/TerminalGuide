@@ -10,7 +10,7 @@ import time
 
 SCRIPT = Path(__file__).resolve().with_name('pageguide.py')
 RISK_REFRESH = 15  # seconds between overlap checks (they run git in each worktree)
-KEYS = '↑↓ agent  → answers  Enter open  r seen  u new  x stop  X force  c overlaps  q quit'
+KEYS = '↑↓ agent  → answers  Enter open  p plan  r seen  u new  x stop  c overlaps  q quit'
 
 
 def state_path():
@@ -18,23 +18,70 @@ def state_path():
     return storage_dir() / 'dashboard-state.json'
 
 
-def load_seen():
+def read_state():
+    """The dashboard's own reading marks: opened answers, and tasks you confirmed done per plan file."""
     try:
         data = json.loads(state_path().read_text(encoding='utf-8'))
-        return {x for x in data.get('seen', []) if isinstance(x, str)}
-    except (OSError, ValueError, AttributeError):
-        return set()
+    except (OSError, ValueError):
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    return dict(seen=[x for x in data.get('seen', []) if isinstance(x, str)],
+                confirmed={k: [t for t in v if isinstance(t, str)] for k, v in (data.get('confirmed') or {}).items()
+                           if isinstance(v, list)} if isinstance(data.get('confirmed'), dict) else {})
 
 
-def save_seen(seen):
+def write_state(data):
     try:
         path = state_path()
         path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, 'w', encoding='utf-8') as stream:
-            json.dump({'seen': sorted(seen)[-5000:]}, stream)
+            json.dump(data, stream)
     except OSError:
         pass  # the dashboard works without remembering
+
+
+def load_seen():
+    return set(read_state()['seen'])
+
+
+def save_seen(seen):
+    data = read_state()
+    data['seen'] = sorted(seen)[-5000:]
+    write_state(data)
+
+
+def plan_key(plan_path):
+    return str(Path(plan_path).expanduser().resolve())
+
+
+def load_confirmed(plan_path):
+    return set(read_state()['confirmed'].get(plan_key(plan_path), []))
+
+
+def set_confirmed(plan_path, task, value):
+    """Your own mark that a task is done. It lives here, never in the plan file."""
+    data = read_state()
+    key = plan_key(plan_path)
+    marks = set(data['confirmed'].get(key, []))
+    (marks.add if value else marks.discard)(task)
+    data['confirmed'][key] = sorted(marks)
+    write_state(data)
+
+
+def read_plan(path_arg=None):
+    """(state, problem): the plan file's tasks plus your marks; a problem string when there is none or it is invalid."""
+    import plan as planning
+    path = planning.find_file(path_arg)
+    if not path:
+        return None, f'No plan file. Run with --plan FILE, set PAGEGUIDE_PLAN, or create {planning.DEFAULT_FILE}.'
+    try:
+        state = planning.load_file(path)
+    except (OSError, ValueError) as exc:
+        return None, f'Cannot read plan {path}: {exc}'
+    state['done'] = state['done'] | load_confirmed(state['path'])
+    return state, ''
 
 
 def build_rows(entries, seen):
@@ -206,6 +253,79 @@ def render(rows, selected, focus, item_selected, risks, width, height, now_text=
     return lines
 
 
+PLAN_KEYS = '↑↓ task  Enter open evidence  d mark done  D unmark  x stop  r seen  p agents  q quit'
+
+
+def task_order(plan, done, rows, live):
+    import plan as planning
+    return [tid for kind, _, tid in planning.plan_lines(plan, done, rows, live) if kind == 'task']
+
+
+def plan_screen(state, rows, live, risks, selected, width, height, notice=''):
+    """The plan view: attention list, then tasks grouped by wave with what each waits for."""
+    import plan as planning
+    plan, done = state['plan'], state['done']
+    stat = planning.statuses(plan, done, rows, live)
+    lines = [(f"PageGuide plan  ·  {plan['name']}  ·  {sum(1 for v in stat.values() if v == 'done')}/{len(stat)} done"
+              f"  ·  {sum(1 for v in stat.values() if v == 'running')} running", 'head'), ('', 'plain')]
+    notes = planning.attention(plan, done, rows, live, risks)
+    if notes:
+        lines.append(('Needs attention', 'head'))
+        limit = max(1, min(5, (height - 8) // 3))  # leave the tasks room on a small screen
+        for kind, text in notes[:limit]:
+            lines.append((('⚠ ' if kind == 'warn' else '● ') + text, 'warn' if kind == 'warn' else 'new'))
+        if len(notes) > limit:
+            lines.append((f'  … {len(notes) - limit} more', 'dim'))
+        lines.append(('', 'plain'))
+    body = planning.plan_lines(plan, done, rows, live)
+    room = max(3, height - len(lines) - 2)
+    chosen = next((n for n, (k, _, t) in enumerate(body) if k == 'task' and t == selected), 0)
+    first = min(chosen - room + 2, max(0, len(body) - room)) if chosen >= room - 1 else 0
+    for kind, text, tid in body[first:first + room]:
+        if kind == 'task':
+            style = 'sel' if tid == selected else 'row'
+            text = ('▸ ' if tid == selected else '  ') + text
+        else:
+            style = {'head': 'head', 'dep': 'dim'}.get(kind, 'row')
+            text = text if kind == 'head' else text
+        lines.append((text, style))
+    while len(lines) < height - 2:
+        lines.append(('', 'plain'))
+    lines = [(t[:width], st) for t, st in lines[:height - 2]]
+    lines.append((notice[:width], 'warn' if notice else 'plain'))
+    lines.append((PLAN_KEYS[:width], 'dim'))
+    return lines
+
+
+ARROWS = {ord('A'): 'UP', ord('B'): 'DOWN', ord('C'): 'RIGHT', ord('D'): 'LEFT'}
+
+
+def read_key(screen, curses, tick=1000):
+    """Next key. A raw escape sequence is read whole, so an arrow that curses did not recognise
+    (slow terminal, the other cursor-key mode) never looks like a lone Esc. Returns -1 for a
+    refresh tick or an ignored sequence, and 27 only for a real Esc key press."""
+    key = screen.getch()
+    if key != 27:
+        return key
+    screen.nodelay(True)
+    rest = []
+    try:
+        for _ in range(32):
+            nxt = screen.getch()
+            if nxt == -1:
+                break
+            rest.append(nxt)
+            if len(rest) > 1 and nxt not in range(0x30, 0x40) and nxt != ord('['):
+                break  # a sequence's final byte
+    finally:
+        screen.timeout(tick)
+    if not rest:
+        return 27
+    if rest[0] in (ord('['), ord('O')) and rest[-1] in ARROWS:
+        return getattr(curses, 'KEY_' + ARROWS[rest[-1]])
+    return -1
+
+
 def mark_row(row, seen, value):
     for e in row['entries']:
         (seen.add if value else seen.discard)(e['id'])
@@ -218,6 +338,8 @@ def open_citation(url, screen, curses):
         subprocess.run([sys.executable, str(SCRIPT), 'open', url])
     finally:
         curses.reset_prog_mode()
+        screen.keypad(True)
+        curses.flushinp()
         screen.clear()
         screen.refresh()
 
@@ -245,6 +367,7 @@ def run(args):
         selected = item = 0
         focus, risks, risk_time, expanded = 'rows', {}, 0, None
         live, live_time, notice, confirm = {}, 0, '', None
+        view, task_pick, plan_state = ('plan' if args.plan else 'agents'), None, None
         while True:
             seen = load_seen()
             rows = load()
@@ -253,20 +376,27 @@ def run(args):
                 risks, risk_time = conflict_risks({r['worktree'] for r in rows}), time.time()
             if time.time() - live_time > 3:
                 live, live_time = {r['key']: live_pid(r) for r in rows}, time.time()
+            import plan as planning
+            plan_state, plan_problem = read_plan(args.plan)
+            if view == 'plan' and not plan_state:
+                view, notice = 'agents', plan_problem
+            order = task_order(plan_state['plan'], plan_state['done'], rows, live) if plan_state else []
+            task_pick = task_pick if task_pick in order else (order[0] if order else None)
             row = rows[selected] if rows else None
             items = items_for(row, expanded) if row else []
             item = max(0, min(item, len(items) - 1)) if items else 0
             h, w = screen.getmaxyx()
             screen.erase()
             shown = confirm['prompt'] if confirm else notice
-            for y, (text, style) in enumerate(render(rows, selected, focus, item, risks, w - 1, h,
-                                                     expanded=expanded, live=live, notice=shown)):
+            frame = (plan_screen(plan_state, rows, live, risks, task_pick, w - 1, h, shown) if view == 'plan'
+                     else render(rows, selected, focus, item, risks, w - 1, h, expanded=expanded, live=live, notice=shown))
+            for y, (text, style) in enumerate(frame):
                 try:
                     screen.addstr(y, 0, text, styles.get(style, 0))
                 except curses.error:
                     pass
             screen.refresh()
-            key = screen.getch()
+            key = read_key(screen, curses)
             if confirm:  # a pending stop: only y proceeds, any key cancels (the refresh tick does not)
                 if key == -1:
                     continue
@@ -281,9 +411,51 @@ def run(args):
                 else:
                     notice = 'Cancelled.'
                 continue
+            if key == -1:  # a refresh tick: keep any notice on screen until a real key
+                continue
             notice = ''
-            if key in (ord('q'), 27):
+            if key == ord('q'):
                 return
+            if key == ord('p') or (key == 27 and view == 'plan'):
+                if view == 'plan':
+                    view = 'agents'
+                elif plan_state:
+                    view = 'plan'
+                else:
+                    notice = plan_problem
+                continue
+            if view == 'plan':
+                mine = planning.rows_by_task(plan_state['plan'], rows).get(task_pick, [])
+                if key in (curses.KEY_DOWN, ord('j')) and order:
+                    task_pick = order[min(order.index(task_pick) + 1, len(order) - 1)]
+                elif key in (curses.KEY_UP, ord('k')) and order:
+                    task_pick = order[max(order.index(task_pick) - 1, 0)]
+                elif key in (ord('d'), ord('D')) and task_pick:
+                    set_confirmed(plan_state['path'], task_pick, key == ord('d'))
+                elif key in (10, 13, curses.KEY_ENTER):
+                    target = next(((e, r) for r in mine for e in r['entries'] if e['id'] in r['unseen']), None) \
+                        or next(((r['entries'][0], r) for r in mine if r['entries']), None)
+                    cite = ((target[0].get('citations') or [None])[0]) if target else None
+                    if cite:
+                        seen.add(target[0]['id'])
+                        save_seen(seen)
+                        open_citation(cite['url'], screen, curses)
+                    else:
+                        notice = f'{task_pick} has no evidence yet. Start its agent with PAGEGUIDE_LABEL={task_pick}.'
+                elif key in (ord('r'), ord('u')):
+                    for r in mine:
+                        mark_row(r, seen, key == ord('r'))
+                    save_seen(seen)
+                elif key in (ord('x'), ord('X')):
+                    runner = next((r for r in mine if live.get(r['key'])), None)
+                    if not runner:
+                        notice = f'{task_pick} is not running, or its evidence has no recorded process.'
+                    else:
+                        pid = live[runner['key']]
+                        name = f"{row_name(runner)} (pid {pid})"
+                        confirm = dict(pid=pid, agent=runner['agent'], name=name, key=runner['key'], force=key == ord('X'),
+                                       prompt=f"{'Force-kill' if key == ord('X') else 'Stop'} {name}? Press y to confirm, any other key cancels.")
+                continue
             if not row:
                 continue
             if key in (curses.KEY_DOWN, ord('j')):
@@ -326,6 +498,8 @@ def run(args):
                 save_seen(seen)
             elif key == ord('c'):
                 risk_time = 0
+            elif key in (ord('d'), ord('D')):
+                notice = 'd marks a task done in the plan view: press p first.'
             elif key in (ord('x'), ord('X')):
                 pid = live.get(row['key']) or live_pid(row)
                 if not pid:
@@ -348,6 +522,7 @@ def main(argv=None):
     parser.add_argument('--repo')
     parser.add_argument('--branch')
     parser.add_argument('--label')
+    parser.add_argument('--plan', metavar='FILE', help='Plan file to show (also: $PAGEGUIDE_PLAN, or pageguide-plan.json in this repo); press p in the dashboard')
     parser.add_argument('--once', action='store_true', help='Print one frame as text and exit')
     args = parser.parse_args(argv)
     if args.once or not (sys.stdin.isatty() and sys.stdout.isatty()):
@@ -357,6 +532,17 @@ def main(argv=None):
         risks = conflict_risks({r['worktree'] for r in rows}) if rows else {}
         live = {r['key']: live_pid(r) for r in rows}
         width = os.get_terminal_size().columns if sys.stdout.isatty() else 100
+        if args.plan:
+            import plan as planning
+            state, problem = read_plan(args.plan)
+            if not state:
+                print('pageguide: ' + problem, file=sys.stderr)
+                return 2
+            order = task_order(state['plan'], state['done'], rows, live)
+            for text, _ in plan_screen(state, rows, live, risks, order[0] if order else None, width, 30):
+                if text:
+                    print(text)
+            return 0
         for text, _ in render(rows, 0, 'rows', 0, risks, width, 24, live=live):
             if text:
                 print(text)

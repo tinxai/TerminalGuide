@@ -127,6 +127,10 @@ class AnswerListTests(unittest.TestCase):
         text = '\n'.join(t for t, _ in dashboard.render(rows, 0, 'cites', 0, {}, 100, 24, expanded='a'))
         self.assertIn('[2] Two', text)
 
+    def test_the_agent_list_footer_points_to_the_plan_view(self):
+        rows = dashboard.build_rows([agent_entry('a', 10)], set())
+        self.assertIn('p plan', dashboard.render(rows, 0, 'rows', 0, {}, 100, 24)[-1][0])
+
     def test_long_lines_are_clipped_to_the_screen(self):
         rows = dashboard.build_rows([agent_entry('a', 10)], set())
         rows[0]['worktree'] = '/very/long/' + 'x' * 200
@@ -177,6 +181,63 @@ class StopAgentTests(unittest.TestCase):
         with patch('subprocess.run', return_value=SimpleNamespace(stdout='')):
             self.assertFalse(dashboard.pid_matches(5, 'pi'))
         self.assertFalse(dashboard.pid_matches('x', 'pi'))
+
+
+class FakeScreen:
+    """getch() replays the given bytes, then -1 (nothing waiting)."""
+    def __init__(self, keys):
+        self.keys = list(keys)
+        self.calls = []
+
+    def getch(self):
+        return self.keys.pop(0) if self.keys else -1
+
+    def nodelay(self, flag):
+        self.calls.append(('nodelay', flag))
+
+    def timeout(self, ms):
+        self.calls.append(('timeout', ms))
+
+
+class ReadKeyTests(unittest.TestCase):
+    def key(self, *bytes_):
+        import curses
+        return dashboard.read_key(FakeScreen(bytes_), curses), curses
+
+    def test_ordinary_keys_pass_straight_through(self):
+        self.assertEqual(self.key(ord('q'))[0], ord('q'))
+        self.assertEqual(self.key(-1)[0], -1)
+        import curses
+        self.assertEqual(self.key(curses.KEY_DOWN)[0], curses.KEY_DOWN)
+
+    def test_a_lone_escape_is_still_escape(self):
+        screen = FakeScreen([27])
+        import curses
+        self.assertEqual(dashboard.read_key(screen, curses), 27)
+        self.assertEqual(screen.calls[-1], ('timeout', 1000))  # blocking read restored
+
+    def test_arrows_in_either_cursor_mode_and_with_modifiers(self):
+        import curses
+        for seq, want in [((27, 91, 66), curses.KEY_DOWN), ((27, 79, 65), curses.KEY_UP),
+                          ((27, 91, 67), curses.KEY_RIGHT), ((27, 91, 68), curses.KEY_LEFT),
+                          ((27, 91, 49, 59, 50, 66), curses.KEY_DOWN)]:
+            self.assertEqual(dashboard.read_key(FakeScreen(seq), curses), want, seq)
+
+    def test_other_sequences_are_swallowed_not_treated_as_quit(self):
+        import curses
+        for seq in [(27, 91, 60, 54, 52, 59, 49, 48, 59, 53, 77),   # mouse wheel report
+                    (27, 91, 53, 126),                                # Page Up
+                    (27, ord('x')),                                   # Alt-x
+                    (27, 91, 63, 49, 117)]:                           # keyboard-protocol report
+            screen = FakeScreen(seq)
+            self.assertEqual(dashboard.read_key(screen, curses), -1, seq)
+            self.assertEqual(screen.keys, [], seq)  # nothing left over to be misread as a key
+
+    def test_the_bytes_after_a_sequence_stay_for_the_next_read(self):
+        import curses
+        screen = FakeScreen([27, 91, 66, ord('q')])
+        self.assertEqual(dashboard.read_key(screen, curses), curses.KEY_DOWN)
+        self.assertEqual(dashboard.read_key(screen, curses), ord('q'))
 
 
 class OnceTests(unittest.TestCase):
