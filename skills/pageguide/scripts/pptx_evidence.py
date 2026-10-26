@@ -108,7 +108,11 @@ class PowerPointBridge:
             raise ValueError('Open in PowerPoint is available on macOS.')
         selected, entries = selected_sources(doc, index)
         meta = deck_meta(selected)
-        key = (meta['path'], meta.get('sha256'), tuple(sorted(n for n, *_ in entries)), selected['pdf_evidence']['sha256'])
+        # Citation numbers repeat across snapshots (each is number 1), so the
+        # copy is keyed on what is marked: the deck, and each cited page and box.
+        marks = tuple((src['pdf_evidence']['page'], str(src['pdf_evidence']['rectangles']))
+                      for _, src, _ in entries if src['pdf_evidence'].get('pptx') == meta)
+        key = (meta['path'], meta.get('sha256'), selected['pdf_evidence']['sha256'], marks)
         if key not in self.copies:
             root = storage_dir() / 'pptx'
             root.mkdir(parents=True, exist_ok=True, mode=0o700)
