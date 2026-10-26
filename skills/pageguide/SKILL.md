@@ -9,6 +9,15 @@ Help the user locate evidence and understand unfamiliar language while keeping
 the original text visible. Use the bundled Python tool for deterministic search
 and rendering; use your own reasoning for contextual explanations.
 
+## First-time setup
+
+Code, log and CSV evidence need nothing extra. PDF and website tasks need PyMuPDF,
+Pillow and Playwright. If one of them fails because a module or Chromium is missing,
+tell the user, then run `python3 SKILL_DIR/scripts/pageguide.py setup` and retry.
+`setup --check` reports what is installed without changing anything. Add `--herdr` to
+register Ctrl-click evidence. Run `setup` only for this reason, and say so before
+it downloads packages.
+
 ## Websites
 
 For website navigation or automatic browser task completion, read

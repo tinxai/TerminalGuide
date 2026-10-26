@@ -194,13 +194,20 @@ def capture(args):
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "setup":
+        from setup_env import main as setup_main
+        return setup_main(argv[1:])
     if argv and argv[0] == "web":
+        from setup_env import reexec_in_venv
+        reexec_in_venv("web")
         from web_browser import main as web_main
         return web_main(argv[1:])
     if argv and argv[0] == "visual":
         from visual_retrieval import main as visual_main
         return visual_main(argv[1:])
     if argv and argv[0] == "pdf":
+        from setup_env import reexec_in_venv
+        reexec_in_venv("pdf")
         from pdf_evidence import main as pdf_main
         return pdf_main(argv[1:])
     if argv and argv[0] == "diff":
