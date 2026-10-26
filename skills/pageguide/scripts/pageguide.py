@@ -200,9 +200,6 @@ def main(argv=None):
     if argv and argv[0] == "visual":
         from visual_retrieval import main as visual_main
         return visual_main(argv[1:])
-    if argv and argv[0] == "diff":
-        from git_diff import main as diff_main
-        return diff_main(argv[1:])
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", action="version", version="PageGuide 0.2.0")
     sub = parser.add_subparsers(dest="action", required=True)
@@ -211,7 +208,6 @@ def main(argv=None):
     workspace = sub.add_parser("workspace", help="Save a multi-file code walkthrough with file tabs, a tree and a linked flow")
     workspace.add_argument("manifest", help="JSON manifest of explicit files, annotations and flow links")
     workspace.add_argument("--json", action="store_true", help="Print structured citation data")
-    sub.add_parser("diff", help="Explain a Git working-tree diff, optionally continuously")
     find = sub.add_parser("find", help="Find literal text in a saved log or source, with line references")
     find.add_argument("query")
     find.add_argument("source", help="File, or - for stdin")
