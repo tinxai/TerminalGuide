@@ -118,7 +118,7 @@ class PageGuideTests(unittest.TestCase):
             self.assertTrue(diagram_reference.exists())
             diagram_text = diagram_reference.read_text(encoding="utf-8")
             self.assertIn('"view": "diagram"', diagram_text)
-            self.assertIn('[4→5] feeds quality gate', diagram_text)
+            self.assertIn('[4→5] feeds quality', diagram_text)
 
     def test_source_size_limit(self):
         with tempfile.TemporaryDirectory() as tmp:

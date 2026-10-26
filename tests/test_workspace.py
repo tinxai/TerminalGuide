@@ -264,14 +264,17 @@ class WorkspaceTests(unittest.TestCase):
         doc['flow'][0]['group'] = 'Intake'
         doc['flow'][1]['group'] = 'Execution'
         doc['flow'][0]['short_label'] = 'Start'
-        doc['edges'][0]['style'] = 'dashed'
+        doc['edges'][0]['style'] = 'solid'  # visual style has no semantic effect
+        doc['edges'][0]['label'] = 'calls worker with input'
         overview, meta = render_v2(doc, width=100, root_dir=doc['root'])
         self.assertIn('STAGES · click to zoom', overview)
         self.assertIn('STAGE HANDOFFS', overview)
-        self.assertIn('[01a→02a] calls ▷', overview)
+        self.assertIn('[01a→02a] calls worker ▷', overview)
+        self.assertNotIn('calls worker with input', overview)
         self.assertIn('Start', overview)
         self.assertEqual([node['address'] for node in meta['nodes']], ['01a', '02a'])
         self.assertEqual(meta['stage_routes'], 1)
+        self.assertEqual(meta['source_ports'], [dict(index=0, address='01a', x=17, y=16)])
         edge_hit = meta['edge_hits'][-1]
         self.assertEqual(hit_v2_target(meta, edge_hit['x'], edge_hit['y']),
                          ('edge', 'edge:0'))

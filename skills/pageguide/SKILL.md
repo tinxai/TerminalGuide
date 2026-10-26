@@ -112,16 +112,17 @@ multi-file explanation, not only for an explicit "diagram" request:
 - Set `view: "diagram"`.
 - Add a `flow` node for every meaningful component, each linked to a verified
   source annotation.
-- Give every evidenced `edge` a concise relationship label, and use contiguous
-  `group` values for subsystem rectangles.
+- Give every evidenced `edge` a one-word or two-word relationship label, and use
+  contiguous `group` values for subsystem rectangles.
 - Never save a multi-file workspace with an empty `flow`: if you author files
   and annotations, you also author the `flow` nodes and `edges` that connect
   them, so pressing **G** opens a real diagram.
 
 Optional node `kind` values select terminal badges; `short_label` keeps card
-names compact while preserving the full semantic label. Edge `style` may be
-`solid` for primary flow or `dashed` for return, asynchronous, optional or
-exception flow. The viewer consumes the live terminal width and supplies the
+names compact while preserving the full semantic label. Connections use one
+consistent dashed visual treatment with no semantic distinction between line
+styles. Multiple edges from a component share one output stem before branching.
+The viewer consumes the live terminal width and supplies the
 responsive layout, 4×4 dashboard, numbered stages, distinct component colors,
 labeled between-card and cross-stage handoffs, a visual legend, click-to-zoom
 semantic focus for stages, cards and connection lines, cross-region arrows,

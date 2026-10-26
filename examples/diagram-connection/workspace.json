@@ -50,26 +50,26 @@
     {"id": "telemetry", "label": "Observability sink", "short_label": "Telemetry", "kind": "tool", "group": "Generation and operations", "file": "observability.py", "annotation": "trace"}
   ],
   "edges": [
-    {"from": "collector", "to": "raw", "label": "writes raw records"},
+    {"from": "collector", "to": "raw", "label": "writes raw"},
     {"from": "raw", "to": "etl", "label": "supplies documents"},
-    {"from": "etl", "to": "processed", "label": "writes normalized records"},
-    {"from": "processed", "to": "quality", "label": "feeds quality gate"},
-    {"from": "quality", "to": "dataset", "label": "keeps usable records"},
+    {"from": "etl", "to": "processed", "label": "writes normalized"},
+    {"from": "processed", "to": "quality", "label": "feeds quality"},
+    {"from": "quality", "to": "dataset", "label": "keeps records"},
     {"from": "dataset", "to": "training", "label": "provides examples"},
     {"from": "training", "to": "models", "label": "registers model"},
     {"from": "question", "to": "api", "label": "submits request"},
     {"from": "api", "to": "orchestrator", "label": "dispatches question"},
     {"from": "orchestrator", "to": "retriever", "label": "requests context"},
     {"from": "retriever", "to": "vectors", "label": "searches chunks"},
-    {"from": "vectors", "to": "retriever", "label": "returns matches", "style": "dashed"},
+    {"from": "vectors", "to": "retriever", "label": "returns matches"},
     {"from": "vectors", "to": "generator", "label": "supplies context"},
-    {"from": "models", "to": "generator", "label": "loads selected model"},
+    {"from": "models", "to": "generator", "label": "loads model"},
     {"from": "generator", "to": "response", "label": "creates answer"},
-    {"from": "response", "to": "api", "label": "returns response", "style": "dashed"},
-    {"from": "api", "to": "question", "label": "updates interface", "style": "dashed"},
-    {"from": "training", "to": "telemetry", "label": "records training status", "style": "dashed"},
-    {"from": "orchestrator", "to": "telemetry", "label": "records request trace", "style": "dashed"},
-    {"from": "telemetry", "to": "telemetry", "label": "retains event history", "style": "dashed"},
-    {"from": "processed", "to": "vectors", "label": "indexes document text"}
+    {"from": "response", "to": "api", "label": "returns response"},
+    {"from": "api", "to": "question", "label": "updates interface"},
+    {"from": "training", "to": "telemetry", "label": "records training"},
+    {"from": "orchestrator", "to": "telemetry", "label": "records trace"},
+    {"from": "telemetry", "to": "telemetry", "label": "retains history"},
+    {"from": "processed", "to": "vectors", "label": "indexes text"}
   ]
 }

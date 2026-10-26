@@ -1,8 +1,8 @@
 # Authoring source-linked terminal architecture diagrams
 
 Visual planning reference: [`assets/planner-flow-reference.png`](assets/planner-flow-reference.png).
-Use its wide swimlane composition, restrained card copy, visually distinct
-primary/exception paths, and direct endpoint routing as design guidance—not as
+Use its wide swimlane composition, restrained card copy, shared output stems,
+and direct endpoint routing as design guidance—not as
 source evidence or a layout to copy literally.
 
 Read this reference whenever the user asks for an architecture, component,
@@ -23,7 +23,7 @@ verified source from the immutable workspace snapshot.
 4. Add a `flow` node for each component. Its `file` and `annotation` must point to
    that verified annotation.
 5. Add every evidence-supported relationship to `edges`. Use a short verb phrase
-   such as `writes raw records`, `loads selected model` or `returns response`.
+   such as `writes records`, `loads model` or `returns response`.
    Do not put arrow characters or endpoint numbers in the label; the renderer
    adds those. Do not invent a relationship to make the drawing look complete.
 6. Set `view` to `diagram`, save the manifest and run:
@@ -54,7 +54,7 @@ verified source from the immutable workspace snapshot.
      "kind": "input", "group": "Ingestion", "file": "pipeline.py", "annotation": "collect"}
   ],
   "edges": [
-    {"from": "collector", "to": "raw_store", "label": "writes raw records", "style": "solid"}
+    {"from": "collector", "to": "raw_store", "label": "writes records"}
   ]
 }
 ```
@@ -74,8 +74,9 @@ terminal badge and card treatment:
 | `output` | `⟦ ■ ⟧` | response or terminal result |
 
 `⛁` is intentionally used instead of `🗃`: emoji often occupies two terminal
-cells and breaks borders. An edge may set `style` to `solid` (the default,
-primary flow) or `dashed` (return, asynchronous, optional or exception flow).
+cells and breaks borders. Legacy edge `style` values are accepted but carry no
+meaning; do not encode primary, return, asynchronous or exception semantics in
+line style. The staged renderer uses one consistent dashed relationship style.
 Do not add drawing coordinates. Layout, colors, icons, terminal-width expansion,
 arrow-pane fallback and hit targets are renderer responsibilities.
 
@@ -106,13 +107,14 @@ Cross-region, return, branch and self edges are still retained.
 
 ## Relationship rendering
 
-Every edge must have a meaningful label. Keep labels under roughly 30 characters
-when possible so the complete phrase fits in the dedicated relationship lane.
+Every edge must have a meaningful one-word or two-word label, such as `writes
+records`, `loads model`, or `returns response`. The renderer defensively displays
+at most the first two words so connection lanes remain scannable.
 The renderer provides three redundant representations:
 
 - a complete labeled connector in a dedicated lane above consecutive cards, with a visible `▶` (this applies to grouped and ungrouped multi-column diagrams);
 - a clickable relationship row inside the source card;
-- an explicit cross-region route such as `[4→5] feeds quality gate`.
+- an explicit cross-region route such as `[4→5] feeds quality`.
 
 The default overview draws consecutive and row-wrapping handoffs. **F** traces
 all direct relationships of the selected component, including returns, branches
@@ -122,7 +124,7 @@ spaghetti by default without dropping graph relationships.
 A cross-region transition should be authored normally:
 
 ```json
-{"from": "processed", "to": "quality", "label": "feeds quality gate"}
+{"from": "processed", "to": "quality", "label": "feeds quality"}
 ```
 
 When those are consecutive nodes at a group boundary, the renderer produces a
@@ -143,8 +145,9 @@ corridor; the handoff ledger remains a textual summary rather than a substitute
 for the connection. Every card receives a stable stage-local address (`01a`,
 `01b`, …), and route labels use exact endpoint pairs such as `[03d→04a]` instead
 of naming only the two stages. The legend explains component/stage colors, kinds, handoffs,
-returns and self-links. Solid arrows denote primary flow; dashed arrows denote
-return/asynchronous/exception flow. Click a stage to isolate it, click a
+returns and self-links. Every connector uses the same regular dashed line and
+hollow arrowhead; line style has no semantic meaning. All outgoing relationships
+from one card share a single bottom stem before branching. Click a stage to isolate it, click a
 component to zoom into its evidence, or click any visible connector/relationship
 label to isolate that exact source→target connection. The Source Evidence heading and
 **↗** affordance open its exact cited source. Arrow keys, Page Up/Down and the
@@ -177,7 +180,9 @@ Before returning a citation, verify:
 - every quote exists inside its declared line range;
 - every edge endpoint exists and its label describes an evidenced relationship;
 - card names use concise `short_label` values when full labels are long;
-- `style: "dashed"` is reserved for a meaningful alternate/return/asynchronous path;
+- every relationship label contains no more than two words;
+- no meaning is assigned to solid versus dashed line styles;
+- multiple outgoing relationships share one source stem before branching;
 - the main path follows authored node order;
 - group members are contiguous and group names describe subsystems;
 - database/index/registry nodes use `kind: "database"`;

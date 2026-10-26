@@ -67,9 +67,6 @@ COMPONENT_HUES = [
 ]
 
 # Braille dot bit per (dx, dy) inside a 2-wide x 4-tall cell.
-BRAILLE = {(0, 0): 0x01, (0, 1): 0x02, (0, 2): 0x04, (0, 3): 0x40,
-           (1, 0): 0x08, (1, 1): 0x10, (1, 2): 0x20, (1, 3): 0x80}
-
 KEEP = object()
 
 
@@ -110,6 +107,11 @@ def short(text, width):
     return text if len(text) <= width else text[:max(0, width - 1)] + '…'
 
 
+def compact_relation(text):
+    """Keep relationship copy scannable: one verb, optionally one object."""
+    return ' '.join(text.split()[:2])
+
+
 def part_letter(index):
     """Return stable a..z, aa.. labels for a component within its stage."""
     value, result = index + 1, ''
@@ -117,38 +119,6 @@ def part_letter(index):
         value, remainder = divmod(value - 1, 26)
         result = chr(ord('a') + remainder) + result
     return result
-
-
-# --- braille connector layer ------------------------------------------------
-def _pixel(bits, colors, px, py, color):
-    if px < 0 or py < 0:
-        return
-    key = (px // 2, py // 4)
-    bits[key] = bits.get(key, 0) | BRAILLE[(px % 2, py % 4)]
-    colors[key] = color
-
-
-def _curve(bits, colors, p0, p1, color, orient='h', style='solid'):
-    """Sample a cubic bezier with horizontal (flow) or vertical (wrap) handles."""
-    (x0, y0), (x1, y1) = p0, p1
-    if orient == 'h':
-        direction = 1 if x1 >= x0 else -1
-        bow = max(10, abs(x1 - x0) * 0.45) * direction
-        cx0, cy0 = x0 + bow, y0
-        cx1, cy1 = x1 - bow, y1
-    else:
-        bow = max(8, abs(y1 - y0) * 0.6)
-        cx0, cy0 = x0, y0 + bow
-        cx1, cy1 = x1, y1 - bow
-    steps = max(16, int((abs(x1 - x0) + abs(y1 - y0)) / 1.2))
-    for i in range(steps + 1):
-        if style == 'dashed' and i not in (0, steps) and (i // 5) % 2:
-            continue
-        t = i / steps
-        mt = 1 - t
-        bx = (mt**3 * x0 + 3 * mt**2 * t * cx0 + 3 * mt * t**2 * cx1 + t**3 * x1)
-        by = (mt**3 * y0 + 3 * mt**2 * t * cy0 + 3 * mt * t**2 * cy1 + t**3 * y1)
-        _pixel(bits, colors, round(bx), round(by), color)
 
 
 # --- card -------------------------------------------------------------------
@@ -254,7 +224,9 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
     outgoing = [[] for _ in doc['flow']]
     for edge_index, edge in enumerate(doc['edges']):
         source, target = indices[edge['from']], indices[edge['to']]
-        outgoing[source].append((target, edge['label'], edge.get('style', 'solid'), edge_index))
+        # Connections deliberately share one visual treatment. Dashed versus
+        # solid must not imply an undocumented semantic distinction.
+        outgoing[source].append((target, compact_relation(edge['label']), 'dashed', edge_index))
 
     focus_group = focus if focus in group_color else None
     focus_node = indices.get(focus) if focus in indices else None
@@ -401,7 +373,7 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
             include = source_group != target_group and (
                 focus_group is None or source in visible or target in visible)
         if include:
-            ledger.append((source, target, edge['label'], edge.get('style', 'solid'), edge_index))
+            ledger.append((source, target, compact_relation(edge['label']), 'dashed', edge_index))
     handoff_top = diagram_bottom + 1
     handoff_h = max(2, len(ledger) + 1)
 
@@ -471,12 +443,12 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
         lane_headings.append((MARGIN + 1, top_y, heading, heading_color))
         lane_start = lane_end + 1
 
-    # Braille connectors are drawn first. Cross-stage edges use reserved route
-    # corridors outside the stage frames, so the handoff remains attached to its
-    # real source and target cards instead of existing only in the ledger.
-    bits, colors = {}, {}
+    # Relationships use one consistent cell-aligned dashed route language.
+    # Cross-stage edges reserve corridors outside stage frames.
     arrows, edge_labels, handoff_labels, stage_paths, edge_hits = [], [], [], [], []
+    source_ports = {}
     handoff_slots = {}
+    source_slots = {}
     stage_route_count = 0
     corridor_channels = max(1, ROUTE_GUTTER - 3)
     for node in nodes:
@@ -487,6 +459,12 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
                 continue
             dst = node_by_index[target]
             cls = edge_class(node, dst)
+            source_slot = source_slots.get(node['index'], 0)
+            source_slots[node['index']] = source_slot + 1
+            if node['group'] != dst['group'] or cls in ('adj', 'wrap'):
+                source_ports[node['index']] = dict(
+                    index=node['index'], address=node['address'],
+                    x=node['x'] + CARD_W // 2, y=node['y'] + CARD_H)
             accent = node['color']
             color = blend(accent, BASE, 0.3)
             if node['group'] != dst['group']:
@@ -501,19 +479,17 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
                 stage_route_count += 1
                 source_x = (node['x'] + CARD_W // 2) * 2
                 target_x = (dst['x'] + CARD_W // 2) * 2
+                source_y = (node['y'] + CARD_H) * 4
+                source_lane = (lane_bounds[node['group']][1] + 1 + slot) * 4
                 if down:
-                    source_y = (node['y'] + CARD_H) * 4
-                    source_lane = (lane_bounds[node['group']][1] + 1 + slot) * 4
                     target_lane = (lane_bounds[dst['group']][0] - 1) * 4
                     target_y = dst['y'] * 4
                     arrow = (dst['x'] + CARD_W // 2, dst['y'] - 1, '▾', accent)
                 else:
-                    source_y = node['y'] * 4
-                    source_lane = (lane_bounds[node['group']][0] - 1 - slot) * 4
                     target_lane = (lane_bounds[dst['group']][1] + 1) * 4
                     target_y = (dst['y'] + CARD_H) * 4
                     arrow = (dst['x'] + CARD_W // 2, dst['y'] + CARD_H, '▴', accent)
-                if adjacent_stages:
+                if adjacent_stages and down:
                     # Adjacent stages share the gap between their frames. Route
                     # directly between endpoint columns instead of taking every
                     # handoff through the far-right trunk.
@@ -560,45 +536,44 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
                                           width=max(1, abs(x1 - x0) + 1),
                                           height=max(1, abs(y1 - y0) + 1)))
             elif cls == 'adj':
-                rightward = dst['col'] > node['col']
-                sy = (node['y'] + CARD_H // 2) * 4
-                ty = (dst['y'] + CARD_H // 2) * 4
-                if rightward:
-                    sx, tx = (node['x'] + CARD_W) * 2, dst['x'] * 2
-                    arrows.append((dst['x'] - 1, dst['y'] + CARD_H // 2,
-                                   '▹' if edge_style == 'dashed' else '▸', accent))
-                else:
-                    sx, tx = node['x'] * 2, (dst['x'] + CARD_W) * 2
-                    arrows.append((dst['x'] + CARD_W, dst['y'] + CARD_H // 2,
-                                   '◃' if edge_style == 'dashed' else '◂', accent))
-                _curve(bits, colors, (sx, sy), (tx, ty), color, 'h', edge_style)
-                head = '▷' if edge_style == 'dashed' else '▶'
-                tail = '◁' if edge_style == 'dashed' else '◀'
-                relation = short((label + ' ' + head) if rightward else (tail + ' ' + label), CARD_W + 2)
-                midpoint = (node['x'] + CARD_W // 2 + dst['x'] + CARD_W // 2) // 2
-                label_x, label_y = midpoint - len(relation) // 2, node['y'] - 1
-                edge_labels.append((label_x, label_y, relation, accent, edge_index))
-                edge_hits.append(dict(edge=f"edge:{edge_index}", index=edge_index,
-                                      x=min(sx, tx) // 2, y=min(sy, ty) // 4,
-                                      width=max(1, abs(tx - sx) // 2 + 1), height=1))
+                # Every relationship leaves through the card's single bottom
+                # stem. Multiple outgoing edges share that stem, then branch in
+                # separate lanes instead of growing several independent ports.
+                source_x = node['x'] + CARD_W // 2
+                target_x = dst['x'] + CARD_W // 2
+                source_y = node['y'] + CARD_H
+                route_y = source_y + 1 + source_slot
+                target_y = dst['y'] + CARD_H
+                char_points = [(source_x, source_y), (source_x, route_y),
+                               (target_x, route_y), (target_x, target_y)]
+                stage_paths.append((char_points, color, 'dashed', edge_index))
+                arrows.append((target_x, target_y, '▵', accent))
+                relation = short(label + ' ▷', CARD_W + 2)
+                midpoint = (source_x + target_x) // 2
+                edge_labels.append((midpoint - len(relation) // 2, node['y'] - 1,
+                                    relation, accent, edge_index))
+                for (x0, y0), (x1, y1) in zip(char_points, char_points[1:]):
+                    edge_hits.append(dict(edge=f"edge:{edge_index}", index=edge_index,
+                                          x=min(x0, x1), y=min(y0, y1),
+                                          width=max(1, abs(x1 - x0) + 1),
+                                          height=max(1, abs(y1 - y0) + 1)))
             elif cls == 'wrap':
-                sx = (node['x'] + CARD_W // 2) * 2
-                sy = (node['y'] + CARD_H) * 4
-                tx = (dst['x'] + CARD_W // 2) * 2
-                ty = dst['y'] * 4
-                _curve(bits, colors, (sx, sy), (tx, ty), color, 'v', edge_style)
-                arrows.append((dst['x'] + CARD_W // 2, dst['y'] - 1,
-                               '▿' if edge_style == 'dashed' else '▾', accent))
-                edge_hits.append(dict(edge=f"edge:{edge_index}", index=edge_index,
-                                      x=min(sx, tx) // 2, y=min(sy, ty) // 4,
-                                      width=max(1, abs(tx - sx) // 2 + 1),
-                                      height=max(1, abs(ty - sy) // 4 + 1)))
+                source_x = node['x'] + CARD_W // 2
+                target_x = dst['x'] + CARD_W // 2
+                source_y = node['y'] + CARD_H
+                route_y = source_y + 1 + source_slot
+                target_y = dst['y']
+                char_points = [(source_x, source_y), (source_x, route_y),
+                               (target_x, route_y), (target_x, target_y)]
+                stage_paths.append((char_points, color, 'dashed', edge_index))
+                arrows.append((target_x, target_y - 1, '▿', accent))
+                for (x0, y0), (x1, y1) in zip(char_points, char_points[1:]):
+                    edge_hits.append(dict(edge=f"edge:{edge_index}", index=edge_index,
+                                          x=min(x0, x1), y=min(y0, y1),
+                                          width=max(1, abs(x1 - x0) + 1),
+                                          height=max(1, abs(y1 - y0) + 1)))
 
-    for (cx, cy), b in bits.items():
-        if 0 <= cy < total_h and 0 <= cx < width and grid[cy][cx]['ch'] == ' ' and grid[cy][cx]['bg'] is None:
-            put(grid, cx, cy, chr(0x2800 + b), fg=colors[(cx, cy)])
-
-    # Cross-stage paths use crisp cell-aligned box drawing. Connection masks
+    # Paths use crisp cell-aligned box drawing. Connection masks
     # produce real corners/intersections instead of dotted parallel braille rails.
     route_cells = {}
     LEFT, RIGHT, UP, DOWN = 1, 2, 4, 8
@@ -661,7 +636,7 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
     run(grid, MARGIN, handoff_top, ledger_title, fg=MUTED, dim=True)
     for row, (source, target, label, edge_style, _) in enumerate(ledger, 1):
         route = f"{part_addresses[source]}→{part_addresses[target]}"
-        line_style = '┄┄ dashed' if edge_style == 'dashed' else '── solid'
+        line_style = '┄┄'
         source_name = doc['flow'][source].get('short_label') or doc['flow'][source]['label']
         target_name = doc['flow'][target].get('short_label') or doc['flow'][target]['label']
         text = f"[{route}] {source_name} · {label} · {target_name}  {line_style}"
@@ -731,7 +706,7 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
         run(grid, lx + 2, legend_y + 2, f"{key}  ", fg=MUTED, dim=True)
         lx += 2 + len(key) + 2
     run(grid, MARGIN, legend_y + 3,
-        '── solid ▶ primary   ┄┄ dashed ▷ return/async   [03d→04a] exact handoff   click line to zoom',
+        '┄┄ relationship ▷   [03d→04a] exact handoff   one shared output stem   click line to zoom',
         fg=MUTED, dim=True)
 
     out = serialize_html(grid) if fmt == 'html' else serialize(grid)
@@ -739,7 +714,8 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
                       x=node['x'], y=node['y'], width=CARD_W, height=CARD_H)
                  for node in nodes]
     return out, dict(nodes=nodes, node_hits=node_hits, stage_hits=stage_hits,
-                     edge_hits=edge_hits, source_hits=source_hits, stages=stages,
+                     edge_hits=edge_hits, source_ports=list(source_ports.values()),
+                     source_hits=source_hits, stages=stages,
                      focus=focus, focus_group=focus_group, focus_node=focus_node,
                      focus_edge=focus_edge, columns=columns, width=width,
                      height=total_h, connectors=len(doc['edges']),

@@ -29,9 +29,10 @@ File paths are relative to root. Annotations are inline in each file entry;
 `flow[].file` must match one of those paths and `flow[].annotation` must match an
 annotation ID in that file. Each step has an `id` and `label`, and may include a
 concise `short_label` plus a plain-text `group` used by the compact dashboard
-sidebar. Each edge has `from`, `to`, and `label`; optional `style` is `solid`
-(default primary flow) or `dashed` (return/asynchronous/exception flow). No
-source is fetched or executed to validate a flow.
+sidebar. Each edge has `from`, `to`, and a one-word or two-word `label`. Legacy
+`style` values are accepted but have no semantic meaning; the staged view uses a
+single consistent dashed relationship treatment. No source is fetched or
+executed to validate a flow.
 
 For an architecture/diagram request, add `"view": "diagram"` to enable the
 staged truecolor viewer from the normal evidence workspace with **G**. This is
@@ -63,7 +64,8 @@ cards. Cross-stage edges leave their actual source cards, travel through reserve
 side corridors and enter their actual targets. Cards use stable stage-local
 addresses (`01a`, `01b`, …), so handoff routes and the ledger identify exact
 endpoints such as `[03d→04a]`; the ledger also preserves every label as a compact summary. The legend explains colors, kinds
-and solid/dashed route notation. Clicking a stage isolates its components;
+and route notation. Every node has one output stem; multiple outgoing
+relationships branch only after sharing that stem. Clicking a stage isolates its components;
 clicking a component zooms to its source evidence and direct relationships;
 clicking a connector or relationship label isolates that exact edge and its two
 endpoints without changing graph identity. Component headers use larger multi-cell badges such
