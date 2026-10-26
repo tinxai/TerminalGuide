@@ -17,6 +17,7 @@ It brings the idea of the [PageGuide paper](https://pageguide.github.io/) to the
 | **A codebase, log or CSV file** | Numbered callouts on the exact lines or rows, and a clickable diagram across files. |
 | **A database** | The exact rows of a read-only query highlighted, from SQLite or a local or cloud Postgres such as Neon or Supabase. See [database results](#database-results). |
 | **Your Git changes** | A live, evidence-linked explanation of the current diff (`pg diff --watch`). |
+| **Several agents at once** | Every citation tagged with the agent that made it, a live inbox and full-screen dashboard, and a warning when two agents changed the same lines. See [running several agents](#running-several-agents-at-once). |
 | **Jargon** | A plain-language explanation next to the original text. |
 
 Several pieces of evidence for one answer open together: evidence list on the left,
@@ -210,6 +211,22 @@ header. To name an agent's task, start it with `PAGEGUIDE_LABEL=auth-refactor` (
 `PAGEGUIDE_AGENT=...` if its name isn't detected). Ask each agent to cite its completion
 claims, such as the diff and the test output, and you can check them without reading five
 transcripts.
+
+### Try it in two minutes
+
+```sh
+git init -q demo && cd demo && seq 1 30 | sed 's/^/line /' > api.py
+git add . && git commit -qm base
+git worktree add -q ../auth  -b auth-refactor     # one worktree per agent
+git worktree add -q ../retry -b retry-fix
+sed -i.bak 's/^line 10$/line 10 AUTH/'  ../auth/api.py  && rm ../auth/api.py.bak
+sed -i.bak 's/^line 10$/line 10 RETRY/' ../retry/api.py && rm ../retry/api.py.bak
+pg conflicts      # reports the overlap and cites both edits side by side
+pg dashboard      # in another pane
+```
+
+Then start an agent in each worktree (`PAGEGUIDE_LABEL=auth-refactor claude`, and so on) and
+ask each one to cite what it changed. Their rows appear in the dashboard as they work.
 
 ### The dashboard
 
@@ -425,6 +442,7 @@ PDF (hidden slides are not exported), and it must not change after you cite it.
 | Cmd-click in iTerm2 | macOS, iTerm2 (or Terminal.app) and the helper app |
 | Evidence images in the pane | A terminal with Kitty graphics, such as Ghostty or Kitty |
 | Circling slide evidence in PowerPoint | macOS, PowerPoint and python-pptx (installed by `setup`) |
+| Spotting conflicts between agents | Git; Git 2.38+ also lets it confirm that committed branches cannot merge |
 | PDF highlighting | PyMuPDF 1.24+ and Pillow 10+ (step 2) |
 | Website tasks | Playwright and Chromium (step 2) |
 | Open PDFs in Skim | macOS and the Skim app |
