@@ -171,6 +171,10 @@ at SKILL_DIR/scripts/pageguide.py using Python 3.9+; do not assume the CLI is on
    can be stale. The target must already be focused. Never pick an unrelated
    pane or change focus just to satisfy that check.
 
+   **Outside Herdr** (tmux, WezTerm, plain terminals) the citation links do not
+   open on click. Return them as usual and tell the user to copy one and run
+   `pg open` (`pg open --popup` inside tmux), or `python3 SKILL_DIR/scripts/pageguide.py open LINK`.
+
    **Without the Herdr plugin, or if HTML is requested:** generate a report:
    python3 SKILL_DIR/scripts/pageguide.py view SOURCE --annotations NOTES.json -o REPORT.html
    Use unique report names to preserve earlier work. Add --open only when opening

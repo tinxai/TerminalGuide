@@ -197,6 +197,9 @@ def main(argv=None):
     if argv and argv[0] == "setup":
         from setup_env import main as setup_main
         return setup_main(argv[1:])
+    if argv and argv[0] == "open":
+        from open_viewer import main as open_main
+        return open_main(argv[1:])
     if argv and argv[0] == "web":
         from setup_env import reexec_in_venv
         reexec_in_venv("web")

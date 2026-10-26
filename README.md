@@ -166,6 +166,9 @@ Evidence appears as numbered links in the agent's answer. **Hold Ctrl and click*
 | `d` / `t` | Show the explanation / the extracted text |
 | `x` | Open the PDF in Skim (macOS, PDF evidence) |
 
+Not using Herdr? Copy a link and run `pg open` (or `pg open --popup` in tmux). See
+[other terminals](docs/other-terminals.md).
+
 The links look like `https://pageguide.invalid/...`. They are IDs for evidence saved on
 your machine, not web addresses, so they do nothing in a browser and only work where they
 were created.
