@@ -205,7 +205,7 @@ def main(argv=None):
             return 0
         print(f'Base {base} · {len(trees)} worktrees')
         for item in report:
-            head = 'CONFLICT RISK' if item['overlap'] else 'SAME FILE    ' if item['same_file'] else 'no overlap   '
+            head = '⚠ CONFLICT RISK' if item['overlap'] else '  SAME FILE    ' if item['same_file'] else '  no overlap   '
             print(f"\n{head}  {item['a']}  ×  {item['b']}")
             for o in item['overlap']:
                 spans = ', '.join(f"{r['a'][0]}-{max(r['a'][0], r['a'][1])} vs {r['b'][0]}-{max(r['b'][0], r['b'][1])}"
@@ -221,6 +221,11 @@ def main(argv=None):
             print('\nEvidence for the overlapping lines (both sides stacked):')
             for c in links:
                 print(f"  [{c['number']}] {c['label']}  {c['url']}")
+            if os.environ.get('HERDR_ENV') == '1':
+                print('Ctrl-click a link in Herdr to open it, or run: pg open --latest')
+            else:
+                print('Open it with: pg open --latest   (or copy a link and run: pg open LINK).')
+                print('A terminal can open links on click: Shift-click in WezTerm, Cmd-click in iTerm2 (see the README).')
         return 0
     except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
         print(f'pageguide: {exc}', file=sys.stderr)

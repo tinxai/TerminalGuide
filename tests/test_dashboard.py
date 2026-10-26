@@ -127,6 +127,10 @@ class AnswerListTests(unittest.TestCase):
         text = '\n'.join(t for t, _ in dashboard.render(rows, 0, 'cites', 0, {}, 100, 24, expanded='a'))
         self.assertIn('[2] Two', text)
 
+    def test_the_agent_list_footer_points_to_the_plan_view(self):
+        rows = dashboard.build_rows([agent_entry('a', 10)], set())
+        self.assertIn('p plan', dashboard.render(rows, 0, 'rows', 0, {}, 100, 24)[-1][0])
+
     def test_long_lines_are_clipped_to_the_screen(self):
         rows = dashboard.build_rows([agent_entry('a', 10)], set())
         rows[0]['worktree'] = '/very/long/' + 'x' * 200
