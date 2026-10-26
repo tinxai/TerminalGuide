@@ -249,8 +249,20 @@ Evidence from codex · retry-fix  (app@retry-fix)
 | `→` / `←` | Move into the evidence list / back to the agents |
 | `Enter` | Open the evidence in the viewer; `q` brings you back here. On an agent row it opens the newest evidence you haven't opened yet |
 | `r` / `u` | Mark an agent's evidence seen / new again |
+| `x` / `X` | Stop the selected agent (asks first); `X` force-kills one that ignores `x` |
 | `c` | Recheck overlaps now |
 | `q` | Quit |
+
+Each saved answer is one line, showing its first citation and `(+N more)`. Press `→` on it to
+list its citations, `←` to fold it again, and `Enter` to open one. Agents are asked to cite only
+the main evidence, so a long run does not bury the answer.
+
+**Stopping an agent.** A `▶` after a name means that agent's process is still running. `x`
+asks to stop it (`y` confirms, any other key cancels) by sending the normal "please quit"
+signal; `X` force-kills if it ignores that. PageGuide checks that the process id still belongs to
+that agent before sending anything, so it can't hit an unrelated program. This works only for
+evidence made after this feature; older evidence has no recorded process. It stops the agent
+itself; anything the agent already started may keep running.
 
 **New** counts the evidence you haven't opened from the dashboard. It is remembered between
 runs. The `⚠` warnings come from the same check as `pg conflicts` and refresh about every 15
