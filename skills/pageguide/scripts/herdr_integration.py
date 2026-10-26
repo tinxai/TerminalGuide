@@ -842,8 +842,6 @@ def _view_code_terminal(doc, index):
             else:
                 put(0, 0, f"PAGEGUIDE / CODE & LOG EVIDENCE  [{index + 1}/{len(marks)}] {a['label']}", curses.A_BOLD | colors.get(1, 0))
                 put(1, 0, f"{doc['path']}  L{a['start_line']}-{a['end_line']}")
-            if doc.get('_origin'):
-                put(3, 0, f"by {doc['_origin']}", curses.A_DIM)
             put(2, 0, f"Unread {marks.count('unread')} | Reviewed {marks.count('reviewed')} | Flagged {marks.count('flagged')}  (marks last until close)")
             wide = w >= 100
             # The source is the main canvas. The citation index is available on
@@ -1359,8 +1357,6 @@ def main(argv=None):
         else:
             if not args.url: raise ValueError('No citation supplied.')
             doc, index = load_snapshot(args.url)
-            from evidence_index import describe, lookup
-            doc['_origin'] = describe(lookup(parse_url(args.url)[0]))
             if args.plain: print(plain_excerpt(doc, index))
             elif not sys.stdin.isatty() or not sys.stdout.isatty():
                 raise ValueError('Interactive evidence needs a terminal; use --plain for text output.')
