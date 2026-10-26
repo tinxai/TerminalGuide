@@ -265,6 +265,8 @@ class WorkspaceTests(unittest.TestCase):
         overview, meta = render_v2(doc, width=100, root_dir=doc['root'])
         self.assertIn('STAGES · click to zoom', overview)
         self.assertIn('STAGE HANDOFFS', overview)
+        self.assertIn('[01→02] calls ▶', overview)
+        self.assertEqual(meta['stage_routes'], 1)
         stage = meta['stage_hits'][1]
         self.assertEqual(hit_v2_target(meta, stage['x'], stage['y']),
                          ('stage', 'Execution'))

@@ -54,15 +54,20 @@ assert wide.count("\x1b]8;;file://") >= len(doc["flow"]), "each component should
 text = plain(wide)
 assert "STAGE 01 / INGESTION AND STORAGE" in text and "STAGE 03 / ONLINE RAG" in text
 assert "STAGES · click to zoom" in text and "STAGE HANDOFFS" in text
-assert "[01→02]" in text and "feeds quality gate" in text
+assert "[01→02] feeds quality gate ▶" in text, "handoff must connect actual stage cards"
+cross_stage = sum(
+    1 for edge in doc["edges"]
+    if next(step for step in doc["flow"] if step["id"] == edge["from"])["group"]
+    != next(step for step in doc["flow"] if step["id"] == edge["to"])["group"])
+assert wmeta["stage_routes"] == cross_stage
 assert "LEGEND" in text and "database" in text, "component legend"
 assert "label ▶ relationship" in text, "relationship legend"
 assert "writes raw records ▶" in text, "relationship text should sit between components"
 
 # Tier 2 — braille-subpixel connectors
 assert any(0x2800 <= ord(c) <= 0x28ff for c in wide), "expected braille connectors"
-# Tier 2 — directional arrowheads (serpentine flips direction on reversed rows)
-assert "▸" in text and "◂" in text, "expected both forward and reversed arrowheads"
+# Tier 2 — directional arrowheads for within-stage and cross-stage routes
+assert "▸" in text and "▾" in text, "expected horizontal and stage-handoff arrowheads"
 # Tier 2 — back/cross edges folded into in-card reference chips (not long rails)
 assert "⋯" in text and "↩" in text, "expected reference chips for back/cross edges"
 assert "↻" in text, "expected self-loop badge (telemetry retains its own events)"

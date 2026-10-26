@@ -33,8 +33,9 @@ from workspace_model import resolve_step
 # --- geometry ---------------------------------------------------------------
 CARD_W = 30
 CARD_H = 6
-GAP = 9           # horizontal room between cards for connectors
+GAP = 6           # horizontal room between cards; labels use their own lane
 VGAP = 6          # vertical room between rows for connectors + group header
+ROUTE_GUTTER = 8  # right-side corridor reserved for cross-stage handoffs
 MARGIN = 2
 
 # --- palette ----------------------------------------------------------------
@@ -116,6 +117,16 @@ def _pixel(bits, colors, px, py, color):
     key = (px // 2, py // 4)
     bits[key] = bits.get(key, 0) | BRAILLE[(px % 2, py % 4)]
     colors[key] = color
+
+
+def _line(bits, colors, p0, p1, color):
+    """Sample one straight segment into the braille subpixel layer."""
+    (x0, y0), (x1, y1) = p0, p1
+    steps = max(1, abs(x1 - x0), abs(y1 - y0))
+    for step in range(steps + 1):
+        t = step / steps
+        _pixel(bits, colors, round(x0 + (x1 - x0) * t),
+               round(y0 + (y1 - y0) * t), color)
 
 
 def _curve(bits, colors, p0, p1, color, orient='h'):
@@ -215,6 +226,7 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
     width = max(CARD_W + MARGIN * 2, min(width, 220))
     root_dir = root_dir or doc.get('root', '.')
     usable = width - MARGIN * 2
+    layout_usable = max(CARD_W, usable - ROUTE_GUTTER)
 
     # Groups are reader-facing stages. Preserve first appearance so the stage
     # strip and the authored flow always agree.
@@ -244,7 +256,7 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
         visible_indices = list(range(len(doc['flow'])))
     visible = set(visible_indices)
     count = len(visible_indices)
-    columns = max(1, min(count, (usable + GAP) // (CARD_W + GAP)))
+    columns = max(1, min(count, (layout_usable + GAP) // (CARD_W + GAP)))
 
     # Lay out a clickable stage strip above the graph. Narrow panes wrap chips;
     # this changes TOP rather than clipping the diagram.
@@ -259,7 +271,28 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
                                x=nav_x, y=nav_y, width=chip_w, height=1))
         nav_x += chip_w + 3
     diagram_top = nav_y + 3
-    row_stride = CARD_H + VGAP + 2  # stage title + relationship-label lane
+    row_stride = CARD_H + VGAP + 6  # stage title + cross-stage route lanes
+
+    # Never mix stages in one visual row. Each contiguous authored group starts
+    # on a fresh row, then wraps internally when it has more members than columns.
+    placements = [None] * count
+    row_cursor = 0
+    block_start = 0
+    while block_start < count:
+        block_group = doc['flow'][visible_indices[block_start]].get('group') or 'Ungrouped'
+        block_end = block_start
+        while (block_end + 1 < count and
+               (doc['flow'][visible_indices[block_end + 1]].get('group') or 'Ungrouped') == block_group):
+            block_end += 1
+        block_count = block_end - block_start + 1
+        block_rows = (block_count + columns - 1) // columns
+        for block_pos in range(block_count):
+            stage_row, pos = divmod(block_pos, columns)
+            col = pos if stage_row % 2 == 0 else columns - 1 - pos
+            placements[block_start + block_pos] = (row_cursor + stage_row, col)
+        row_cursor += block_rows
+        block_start = block_end + 1
+    layout_row_count = row_cursor
 
     nodes = []
     for local_index, index in enumerate(visible_indices):
@@ -268,8 +301,7 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
         note = doc['files'][fi]['annotations'][ai]
         # Serpentine layout keeps consecutive handoffs short while retaining the
         # authored global indices used by source citations and relationship chips.
-        row, pos = divmod(local_index, columns)
-        col = pos if row % 2 == 0 else (columns - 1 - pos)
+        row, col = placements[local_index]
         rel = step['file']
         abspath = os.path.join(os.path.abspath(root_dir), rel)
         self_loop = any(target == index for target, _ in outgoing[index])
@@ -313,7 +345,7 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
                 chips.append(('↩' if target < node['index'] else '→') + str(target + 1))
         node['chips'] = chips
 
-    row_count = (count + columns - 1) // columns
+    row_count = layout_row_count
     diagram_bottom = diagram_top + row_count * row_stride + 1
 
     # A compact relationship ledger keeps labels readable when long rails would
@@ -366,7 +398,10 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
     # Stage lanes mirror the large bounded regions in the visual reference. Rows
     # belonging to the same contiguous stage share one frame rather than looking
     # like unrelated cards floating on the canvas.
-    row_groups = [nodes[r * columns]['group'] for r in range(row_count)]
+    row_groups = [next(node['group'] for node in nodes if node['row'] == row)
+                  for row in range(row_count)]
+    lane_bounds = {}
+    graph_right = max(MARGIN + CARD_W, width - MARGIN - ROUTE_GUTTER - 1)
     lane_start = 0
     while lane_start < row_count:
         group = row_groups[lane_start]
@@ -375,7 +410,7 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
             lane_end += 1
         top_y = diagram_top + lane_start * row_stride
         bottom_y = diagram_top + lane_end * row_stride + CARD_H + 4
-        left, right = max(0, MARGIN - 1), width - MARGIN - 1
+        left, right = max(0, MARGIN - 1), graph_right
         color = group_color[group]
         frame = blend(color, BASE, 0.45)
         run(grid, left + 1, top_y, '─' * max(0, right - left - 1), fg=frame)
@@ -385,15 +420,21 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
         for lane_y in range(top_y + 1, bottom_y):
             put(grid, left, lane_y, '│', fg=frame)
             put(grid, right, lane_y, '│', fg=frame)
+        lane_bounds[group] = (top_y, bottom_y)
         stage_number = stages.index(group) + 1
         heading = short(f" STAGE {stage_number:02d} / {group.upper()} ", usable - 4)
         run(grid, MARGIN + 1, top_y, heading,
             fg=blend(color, (255, 255, 255), 0.62), bg=BASE, bold=True)
         lane_start = lane_end + 1
 
-    # braille connectors (drawn first, merged into empty cells only)
+    # Braille connectors are drawn first. Cross-stage edges use reserved route
+    # corridors outside the stage frames, so the handoff remains attached to its
+    # real source and target cards instead of existing only in the ledger.
     bits, colors = {}, {}
-    arrows, edge_labels = [], []
+    arrows, edge_labels, handoff_labels = [], [], []
+    handoff_slots = {}
+    stage_route_count = 0
+    corridor_channels = max(1, ROUTE_GUTTER - 3)
     for node in nodes:
         for target, label in outgoing[node['index']]:
             if target == node['index'] or target not in visible:
@@ -402,7 +443,39 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
             cls = edge_class(node, dst)
             accent = node['color']
             color = blend(accent, BASE, 0.3)
-            if cls == 'adj':
+            if node['group'] != dst['group']:
+                down = dst['row'] > node['row']
+                slot_key = (node['group'], 'down' if down else 'up')
+                slot = handoff_slots.get(slot_key, 0) % 5
+                handoff_slots[slot_key] = handoff_slots.get(slot_key, 0) + 1
+                channel_x = graph_right + 2 + stage_route_count % corridor_channels
+                stage_route_count += 1
+                source_x = (node['x'] + CARD_W // 2) * 2
+                target_x = (dst['x'] + CARD_W // 2) * 2
+                channel_px = channel_x * 2
+                if down:
+                    source_y = (node['y'] + CARD_H) * 4
+                    source_lane = (lane_bounds[node['group']][1] + 1 + slot) * 4
+                    target_lane = (lane_bounds[dst['group']][0] - 1) * 4
+                    target_y = dst['y'] * 4
+                    arrow = (dst['x'] + CARD_W // 2, dst['y'] - 1, '▾', accent)
+                else:
+                    source_y = node['y'] * 4
+                    source_lane = (lane_bounds[node['group']][0] - 1 - slot) * 4
+                    target_lane = (lane_bounds[dst['group']][1] + 1) * 4
+                    target_y = (dst['y'] + CARD_H) * 4
+                    arrow = (dst['x'] + CARD_W // 2, dst['y'] + CARD_H, '▴', accent)
+                points = [(source_x, source_y), (source_x, source_lane),
+                          (channel_px, source_lane), (channel_px, target_lane),
+                          (target_x, target_lane), (target_x, target_y)]
+                for start, end in zip(points, points[1:]):
+                    _line(bits, colors, start, end, color)
+                arrows.append(arrow)
+                source_stage = stages.index(node['group']) + 1
+                target_stage = stages.index(dst['group']) + 1
+                relation = short(f"[{source_stage:02d}→{target_stage:02d}] {label} ▶", 44)
+                handoff_labels.append((MARGIN + 2, source_lane // 4, relation, accent))
+            elif cls == 'adj':
                 rightward = dst['col'] > node['col']
                 sy = (node['y'] + CARD_H // 2) * 4
                 ty = (dst['y'] + CARD_H // 2) * 4
@@ -431,11 +504,11 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
 
     # Relationship text gets its own lane between each adjacent pair. Paint a
     # quiet backing strip so braille never reduces the label's legibility.
-    for label_x, label_y, label, color in edge_labels:
-        label_x = max(MARGIN, min(width - MARGIN - len(label), label_x))
+    for label_x, label_y, label, color in edge_labels + handoff_labels:
+        label_x = max(MARGIN, min(graph_right - len(label) - 1, label_x))
         for offset in range(len(label)):
             put(grid, label_x + offset, label_y, ' ', bg=BASE)
-        run(grid, label_x, label_y, label, fg=blend(color, (255, 255, 255), 0.35),
+        run(grid, label_x, label_y, label, fg=blend(color, (255, 255, 255), 0.52),
             bg=BASE, bold=True)
 
     # cards on top
@@ -532,7 +605,8 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
     return out, dict(nodes=nodes, node_hits=node_hits, stage_hits=stage_hits,
                      source_hits=source_hits, stages=stages, focus=focus, focus_group=focus_group,
                      focus_node=focus_node, columns=columns, width=width,
-                     height=total_h, connectors=len(doc['edges']))
+                     height=total_h, connectors=len(doc['edges']),
+                     stage_routes=stage_route_count)
 
 
 # --- ANSI serialization -----------------------------------------------------

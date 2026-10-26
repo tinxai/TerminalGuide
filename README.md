@@ -392,8 +392,10 @@ A **code workspace** opens a repository explanation in one evidence pane:
   as `⟦ ⛁ ⟧`, and the right sidebar presents colored circled step numbers inside
   a bordered pipeline panel. Wheel/Page Up/Page Down scroll
   larger diagrams. Node colors match their source citations. In the truecolor
-  viewer, groups become numbered stages in a connected strip and cross-stage
-  handoffs retain their full labels. Every component has a distinct color and
+  viewer, groups become numbered stages in a connected strip. Cross-stage
+  handoffs are routed from their real source card to their real target card
+  through dedicated side corridors, while the handoff ledger retains the full
+  relationship summary. Every component has a distinct color and
   icon; relationship text sits in a dedicated lane between adjacent components,
   and the legend explains colors, kinds, handoffs, returns and self-links. Click
   a stage to isolate it, then click a component for an evidence-level semantic

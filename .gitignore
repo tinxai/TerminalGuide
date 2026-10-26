@@ -1,6 +1,7 @@
 __pycache__/
 *.pyc
 .pageguide/
+.archify/
 playwright-report/
 test-results/
 pageguide-output/
