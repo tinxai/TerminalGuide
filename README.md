@@ -25,49 +25,63 @@ explanation on the right.
 You need **Python 3.9+** and macOS or Linux. [Herdr](https://herdr.dev) 0.9.3 or newer
 is needed for click-to-open evidence (see [Requirements](#requirements)).
 
-**1. Get the code**
+**1. Install the skill**
+
+```sh
+npx skills add tinxai/pageguide_terminal -g
+```
+
+This uses the [skills](https://github.com/vercel-labs/skills) installer (Node.js 22.20+)
+and works with Claude Code, Codex, Cursor, OpenCode and the other agents it supports.
+Choose your agents when it asks, or pass `-a claude-code`. It installs the skill as
+`pg`, so the command is `/pg` (Codex: `$pg`).
+
+**2. Set up PDF and website support** (skip if you only need code, log and CSV evidence)
+
+```sh
+python3 ~/.claude/skills/pg/scripts/pageguide.py setup
+```
+
+Use the skill folder your agent installed to (for example `~/.agents/skills/pg`). This
+creates a private Python environment with PyMuPDF, Pillow and Playwright, and downloads
+Chromium. It is safe to run again, and `setup --check` only reports what is installed.
+Useful options: `--no-browser` (skip Chromium), `--herdr` (register Ctrl-click evidence),
+`--launcher` (add a `pg` command for `pg diff --watch`; put `~/.local/bin` on your `PATH`).
+
+If you skip this step, the agent tells you and runs it the first time a PDF or website
+task needs it.
+
+<details>
+<summary>Install from a clone instead (no Node.js)</summary>
 
 ```sh
 git clone https://github.com/tinxai/pageguide_terminal.git
 cd pageguide_terminal
-```
-
-**2. Install the PDF and web helpers** (skip if you only need code and log evidence)
-
-```sh
 python3 -m venv ~/.local/share/pageguide-pdf-venv
 ~/.local/share/pageguide-pdf-venv/bin/pip install 'PyMuPDF>=1.24' 'Pillow>=10' playwright
 ~/.local/share/pageguide-pdf-venv/bin/python -m playwright install chromium
-```
 
-**3. Install the skill**
-
-```sh
 # Claude Code
 python3 install.py --skill-dir ~/.claude/skills/pageguide \
   --image-python ~/.local/share/pageguide-pdf-venv/bin/python --herdr
-
 # Codex (default location is ~/.agents/skills/pageguide)
 python3 install.py --image-python ~/.local/share/pageguide-pdf-venv/bin/python --herdr
-```
-
-Leave out `--herdr` if you don't use Herdr, and `--image-python ...` if you skipped
-step 2. Then add the command line tool to your path and restart your agent:
-
-```sh
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
-`./setup.sh` is an all-in-one alternative that also edits your shell startup file and
-configures Pi. It does not create the step 2 environment.
+Leave out `--herdr` if you don't use Herdr. `./setup.sh` is an all-in-one alternative
+that also edits your shell startup file and configures Pi, but it does not create the
+PDF and website environment.
 
-**4. Try it**
+</details>
+
+**3. Try it**
 
 ```text
 /pageguide read examples/papers/pageguide.pdf and cite the passage that says what current web agents lack
 ```
 
-In Codex use `$pg ...`; in Pi use `/skill:pg ...`.
+In Codex use `$pg ...`; in Pi use `/skill:pg ...`. If you installed with `npx`, use `/pg ...`.
 
 ## Example queries
 
@@ -175,6 +189,7 @@ the first time.
 | Needed for | Requirement |
 |---|---|
 | Everything | Python 3.9+, macOS or Linux |
+| Installing with `npx skills` | Node.js 22.20+ |
 | Click-to-open evidence | [Herdr](https://herdr.dev) 0.9.3+ (client **and** running server) |
 | Evidence images in the pane | A terminal with Kitty graphics, such as Ghostty or Kitty |
 | PDF highlighting | PyMuPDF 1.24+ and Pillow 10+ (step 2) |
@@ -187,7 +202,8 @@ Code, log and diff evidence need no extra packages and no API key.
 ## Update and uninstall
 
 ```sh
-git pull --ff-only && python3 install.py ...   # same command as step 3
+npx skills update                              # installed with npx
+git pull --ff-only && python3 install.py ...   # installed from a clone
 ./remove.sh                                    # removes the skill, CLI and saved evidence
 ```
 

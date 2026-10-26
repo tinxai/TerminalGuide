@@ -4,6 +4,9 @@ Use this workflow for a user-provided PDF or paper URL. Read the paper first and
 select the passage that actually supports each claim. Screenshots alone do not
 mark the supporting text, and ordinary website FIND cannot extract PDF content.
 
+If PyMuPDF is missing, run `python3 SKILL_DIR/scripts/pageguide.py setup` once. It builds
+the environment below, and `pdf` commands then rerun in it automatically.
+
 The optional dependency is PyMuPDF>=1.24. Prefer the isolated interpreter at
 `~/.local/share/pageguide-pdf-venv/bin/python` when present. Setup:
 
