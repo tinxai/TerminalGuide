@@ -35,7 +35,10 @@ one of several agents, or the user asks you to check or report on a task, **cite
 evidence for each completion claim** before saying you are done: the diff hunk that
 changed (`cite` on the file), and the test or build output kept with
 `capture`, with the pass/fail lines highlighted. Put the links in your report so the
-reviewer can click each claim. If the user names this agent's task (such as
+reviewer can click each claim. Keep it to the **main evidence**: usually 3 to 5 citations that
+directly support the answer, not one per step of everything you did. Several steps of one
+walkthrough belong in one `cite` call (or a workspace), which the dashboard shows as a single
+answer the reviewer can expand. If the user names this agent's task (such as
 "auth-refactor"), run commands with `PAGEGUIDE_LABEL=auth-refactor` set.
 
 ## Websites
