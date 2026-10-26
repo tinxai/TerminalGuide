@@ -17,9 +17,33 @@ from annotation_card import draw_annotation_card
 from code_style import init_code_palette
 
 # The reserved .invalid hostname is a local routing marker, never a web service.
-URL_RE = re.compile(r'https://pageguide\.invalid/evidence/([0-9a-f]{32})/([1-9][0-9]{0,5})\Z')
+URL_RE = re.compile(r'(?:https://pageguide\.invalid/evidence|pageguide://evidence)/([0-9a-f]{32})/([1-9][0-9]{0,5})\Z')
 PLUGIN_ID = 'pageguide.evidence'
 MAX_SNAPSHOT_BYTES = 80 * 1024 * 1024
+
+
+def link_prefix():
+    """Choose the evidence link type for the terminal this runs in.
+
+    https links are what Herdr's Ctrl-click and a WezTerm handler recognise. iTerm2 cannot run
+    code on a click, so there pageguide:// links open the macOS helper app, if it is installed.
+    PAGEGUIDE_LINK_SCHEME or ~/.config/pageguide/link-scheme (pageguide, https) overrides this.
+    """
+    https, custom = 'https://pageguide.invalid/evidence', 'pageguide://evidence'
+    choice = os.environ.get('PAGEGUIDE_LINK_SCHEME')
+    if choice is None:
+        try:
+            choice = (Path.home() / '.config/pageguide/link-scheme').read_text(encoding='utf-8')
+        except OSError:
+            choice = ''
+    choice = choice.strip().lower()
+    if choice in ('pageguide', 'https'):
+        return custom if choice == 'pageguide' else https
+    if os.environ.get('HERDR_ENV') == '1':
+        return https
+    in_iterm = os.environ.get('TERM_PROGRAM') == 'iTerm.app' or os.environ.get('LC_TERMINAL') == 'iTerm2'
+    helper = Path.home() / 'Applications' / 'PageGuide Link Handler.app'
+    return custom if sys.platform == 'darwin' and in_iterm and helper.is_dir() else https
 
 
 def storage_dir():
@@ -101,7 +125,7 @@ def save_snapshot(doc, screenshot=None, source_url=None, original_screenshot=Non
         stream.write(data)
     return [dict(number=i + 1, label=note['label'], start_line=note['start_line'],
                  end_line=note['end_line'], **({'file': note['file']} if workspace else {}),
-                 url=f'https://pageguide.invalid/evidence/{identifier}/{i + 1}')
+                 url=f'{link_prefix()}/{identifier}/{i + 1}')
             for i, note in enumerate(doc['annotations'])]
 
 

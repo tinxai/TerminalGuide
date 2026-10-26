@@ -86,8 +86,26 @@ def main(argv=None):
     parser.add_argument('--no-browser', action='store_true', help='Skip the Chromium download (website tasks)')
     parser.add_argument('--herdr', action='store_true', help='Register Ctrl-click evidence in Herdr')
     parser.add_argument('--launcher', action='store_true', help='Also install the pg command in ~/.local/bin')
+    parser.add_argument('--macos-handler', action='store_true',
+                        help='Build the macOS app that opens pageguide:// links in iTerm2 or Terminal')
+    parser.add_argument('--remove-macos-handler', action='store_true', help='Remove that app')
+    parser.add_argument('--link-scheme', choices=('auto', 'pageguide', 'https'),
+                        help='Force the citation link type; auto (default) uses https except in iTerm2 with the macOS app')
     args = parser.parse_args(argv)
     try:
+        if args.macos_handler or args.remove_macos_handler or args.link_scheme:
+            from macos_handler import build_app, remove_app, set_link_scheme
+            if args.remove_macos_handler:
+                print('Removed the macOS link handler.' if remove_app() else 'No macOS link handler found.')
+            if args.macos_handler:
+                python = venv_python() if venv_python().is_file() else sys.executable
+                print('Built ' + str(build_app(python=python)))
+            if args.link_scheme:
+                set_link_scheme(args.link_scheme)
+                print({'pageguide': 'New citations will always use pageguide:// links.',
+                       'https': 'New citations will always use https links.',
+                       'auto': 'New citations pick a link type per terminal (https, or pageguide:// in iTerm2).'}[args.link_scheme])
+            return 0
         if not args.check:
             if not venv_python().is_file():
                 run([sys.executable, '-m', 'venv', str(VENV)])
