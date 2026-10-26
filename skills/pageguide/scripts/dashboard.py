@@ -297,6 +297,35 @@ def plan_screen(state, rows, live, risks, selected, width, height, notice=''):
     return lines
 
 
+ARROWS = {ord('A'): 'UP', ord('B'): 'DOWN', ord('C'): 'RIGHT', ord('D'): 'LEFT'}
+
+
+def read_key(screen, curses, tick=1000):
+    """Next key. A raw escape sequence is read whole, so an arrow that curses did not recognise
+    (slow terminal, the other cursor-key mode) never looks like a lone Esc. Returns -1 for a
+    refresh tick or an ignored sequence, and 27 only for a real Esc key press."""
+    key = screen.getch()
+    if key != 27:
+        return key
+    screen.nodelay(True)
+    rest = []
+    try:
+        for _ in range(32):
+            nxt = screen.getch()
+            if nxt == -1:
+                break
+            rest.append(nxt)
+            if len(rest) > 1 and nxt not in range(0x30, 0x40) and nxt != ord('['):
+                break  # a sequence's final byte
+    finally:
+        screen.timeout(tick)
+    if not rest:
+        return 27
+    if rest[0] in (ord('['), ord('O')) and rest[-1] in ARROWS:
+        return getattr(curses, 'KEY_' + ARROWS[rest[-1]])
+    return -1
+
+
 def mark_row(row, seen, value):
     for e in row['entries']:
         (seen.add if value else seen.discard)(e['id'])
@@ -309,6 +338,8 @@ def open_citation(url, screen, curses):
         subprocess.run([sys.executable, str(SCRIPT), 'open', url])
     finally:
         curses.reset_prog_mode()
+        screen.keypad(True)
+        curses.flushinp()
         screen.clear()
         screen.refresh()
 
@@ -365,7 +396,7 @@ def run(args):
                 except curses.error:
                     pass
             screen.refresh()
-            key = screen.getch()
+            key = read_key(screen, curses)
             if confirm:  # a pending stop: only y proceeds, any key cancels (the refresh tick does not)
                 if key == -1:
                     continue
@@ -383,7 +414,7 @@ def run(args):
             if key == -1:  # a refresh tick: keep any notice on screen until a real key
                 continue
             notice = ''
-            if key == ord('q') or (key == 27 and view == 'agents'):
+            if key == ord('q'):
                 return
             if key == ord('p') or (key == 27 and view == 'plan'):
                 if view == 'plan':
