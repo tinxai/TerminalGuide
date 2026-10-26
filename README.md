@@ -328,18 +328,21 @@ current one.
 
 ### WezTerm
 
-PageGuide ships the handler as a file, `wezterm/pageguide.lua`, in the installed skill. Copy
-its contents into your `~/.wezterm.lua`, above the line `return config`:
+The click handler is one small file in this repo:
+**[`skills/pageguide/wezterm/pageguide.lua`](skills/pageguide/wezterm/pageguide.lua)**.
+Open it, copy everything in it, and paste it into your `~/.wezterm.lua` above the line
+`return config`. (Don't have that file? Create it; WezTerm reads it on its own.)
+
+The same file is installed on your machine with the skill, so from a terminal you can copy it
+without opening GitHub. The folder is `pg` there, not `pageguide`:
 
 ```sh
-pbcopy < ~/.claude/skills/pg/wezterm/pageguide.lua      # macOS: copies it, then paste into the file
-# or, to read it first:
-cat ~/.claude/skills/pg/wezterm/pageguide.lua
+pbcopy < ~/.claude/skills/pg/wezterm/pageguide.lua     # macOS; then paste into ~/.wezterm.lua
 ```
 
-(If your agent installed the skill elsewhere, such as `~/.agents/skills/pg`, use that folder.)
-The file is self-contained, so it does not matter what else your config defines. It needs `pg`
-at `~/.local/bin/pg`; create it with `pg setup --launcher`.
+If your agent installed the skill elsewhere (for example `~/.agents/skills/pg`), use that
+folder. The file is self-contained, so it does not matter what else your config defines. It
+needs `pg` at `~/.local/bin/pg`; create it with `pg setup --launcher`.
 
 WezTerm reloads the file by itself. **Hold Shift and click** a citation: agents such as
 Claude Code capture the mouse, and Shift hands the click back to WezTerm. The evidence opens
