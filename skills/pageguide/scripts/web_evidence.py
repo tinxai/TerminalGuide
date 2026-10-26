@@ -25,8 +25,9 @@ class WebState:
     delay: int = 600
 
 
-def toolbar(width, multiple, original, crop=False, collection=False):
+def toolbar(width, multiple, original, crop=False, collection=False, animated=False):
     buttons=[('v','Image'),('0','Fit'),('+','Zoom +'),('-','Zoom -')]
+    if animated: buttons.append(('u','Replay'))
     if collection: buttons=[('a','Answer'),('l','Evidence')]+buttons
     if original: buttons.append(('o','Original'))
     if crop: buttons.append(('c','Crop'))
@@ -91,8 +92,9 @@ def detail_lines(doc,state,width):
                     'Tab: move keyboard focus between image and details.',
                     'O Original: compare the original and annotated image.',
                     'C Crop: inspect the saved pixel region; V returns to the full image.',
-                    'Space: play or pause an animated capture.',
-                    'Left/Right or , .: step frames. [ and ]: slower / faster.',
+                    'Animated captures play once and stay on the completed final frame.',
+                    'U Replay: restart the animation from frame one.',
+                    'Space: play or pause. Left/Right or , .: step frames. [ and ]: slower / faster.',
                     'N/P: choose another citation from this snapshot.',
                     'Clicking the screenshot does not navigate the live site.',
                     'Q or Escape: close the evidence pane.']
@@ -206,7 +208,7 @@ def run_web(screen,doc,state,graphics,collection=None,frames=()):
         put(0,0,f"PAGEGUIDE / {evidence_kind} EVIDENCE  "+heading,attr=curses.A_BOLD)
         put(1,0,doc.get('source_url') or doc['path'],attr=curses.A_DIM)
         hits,body_top=toolbar(w,len(collection.doc['items'])>1 if collection else len(doc['annotations'])>1,
-                             'original' in graphics,'crop' in graphics,bool(collection))
+                             'original' in graphics,'crop' in graphics,bool(collection),bool(frames))
         for hit in hits: put(hit['row'],hit['col'],hit['caption'],attr=curses.A_REVERSE)
         if collection:
             for tab in collection.tabs(w-1):
@@ -250,7 +252,9 @@ def run_web(screen,doc,state,graphics,collection=None,frames=()):
                     put(row,x,line,width=cols)
         animating_view=bool(frames) and not state.original and not state.crop
         if animating_view:
-            hint='Animated evidence. Space play/pause; left/right step frames; [ ] speed.'
+            hint=('Animation complete; U replays from the start.'
+                  if not state.playing and state.frame == len(frames)-1
+                  else 'Animated evidence plays once. U replay; Space pause; left/right step.')
         elif current:
             hint='Screenshot stays visible. V Image resets it; D toggles details.'
         else:
@@ -259,7 +263,7 @@ def run_web(screen,doc,state,graphics,collection=None,frames=()):
         if collection:
             footer='N/P evidence | A answer | S note | R/F review | Tab focus: '+state.focus+' | Q/Esc close'
         elif animating_view:
-            footer='Space play/pause | </> step frame | [ ] speed | Q/Esc close'
+            footer='U replay | Space play/pause | </> step frame | [ ] speed | Q/Esc close'
         else:
             footer='+/- Zoom | arrows pan | Tab focus: '+state.focus+' | Q/Esc close'
         put(h-1,0,footer,attr=curses.A_REVERSE)
@@ -294,12 +298,20 @@ def run_web(screen,doc,state,graphics,collection=None,frames=()):
             current.draw(*area,zoom=state.zoom,pan_x=state.pan_x,pan_y=state.pan_y,force_upload=True)
             startup_replay=False
             if animating:
-                state.frame=(state.frame+1)%len(frames)
+                if state.frame < len(frames)-1:
+                    state.frame += 1
+                else:
+                    state.playing = False
+                    state.status = 'Animation complete. Press U or click U Replay to watch again.'
                 continue
             screen.timeout(-1)
             key=screen.getch()
         elif key==-1 and animating:
-            state.frame=(state.frame+1)%len(frames)
+            if state.frame < len(frames)-1:
+                state.frame += 1
+            else:
+                state.playing = False
+                state.status = 'Animation complete. Press U or click U Replay to watch again.'
             continue
         if key==-1: continue
         if key==curses.KEY_RESIZE: force_upload=True
@@ -311,10 +323,10 @@ def run_web(screen,doc,state,graphics,collection=None,frames=()):
                 state.status='Playing.' if state.playing else 'Paused. Use left/right to step.'
                 continue
             if key in (curses.KEY_LEFT,ord(',')):
-                state.playing=False;state.frame=(state.frame-1)%len(frames)
+                state.playing=False;state.frame=max(0,state.frame-1)
                 state.status=f'Paused on frame {state.frame+1}/{len(frames)}.';continue
             if key in (curses.KEY_RIGHT,ord('.')):
-                state.playing=False;state.frame=(state.frame+1)%len(frames)
+                state.playing=False;state.frame=min(len(frames)-1,state.frame+1)
                 state.status=f'Paused on frame {state.frame+1}/{len(frames)}.';continue
             if key==ord('['):
                 state.delay=min(3000,int(state.delay*1.5)+1)
@@ -356,6 +368,11 @@ def run_web(screen,doc,state,graphics,collection=None,frames=()):
             action=chr(key).lower()
             if action=='=':action='+'
         if action:
+            if action == 'u' and frames:
+                state.original=False;state.crop=False;state.focus='image'
+                state.frame=0;state.playing=True
+                state.status='Replaying animation from frame 1.'
+                continue
             try:
                 handled=collection.action(action) if collection else False
                 if not handled:

@@ -30,22 +30,30 @@ File paths are relative to root. Annotations are inline in each file entry;
 annotation ID in that file. Each step has an `id` and `label`; each edge has
 `from`, `to`, and `label`. No source is fetched or executed to validate a flow.
 
-For an architecture/diagram request, add `"view": "diagram"` to open the saved
-workspace on its interactive diagram instead of source. This is optional;
-existing manifests and citations still open on code. Nodes reuse the `flow`
-array and may set `kind` to `process` (default), `service`, `database`, `tool`,
-`input` or `output`. A database node is a source-linked component, not a live
+For an architecture/diagram request, also follow [diagram.md](diagram.md) and add
+`"view": "diagram"` to open the saved workspace on its interactive diagram
+instead of source. This is optional; existing manifests and citations still open
+on code. Nodes reuse the `flow` array, may set a contiguous semantic `group`, and
+may set `kind` to `process` (default), `service`, `database`, `tool`, `input` or
+`output`. A database node is a source-linked component, not a live
 database browser. Link it to the actual implementation, such as `db.py`'s
 query function. Start with one verified annotation per node; use separate nodes
 for separate responsibilities. The viewer lays out cards and routes arrows;
 do not write drawing coordinates or embed another UI in the manifest.
 
-The diagram follows authored node order. Arrows and labeled outgoing links
-represent the explicit edges, including branches, cycles and returns. On narrow
-panes some connector rails may not fit; target-number links remain usable.
-Labels may be shortened on the diagram; opening the node gives its exact source
-and full annotation. Try `examples/architecture/workspace.json` for an API,
-service and SQLite example.
+The diagram follows authored node order. On wide panes it uses multiple columns:
+the primary path reads left-to-right, then continues on the next row in the
+opposite direction so adjacent steps remain close. Narrow panes responsively
+reduce the column count down to one. To get a useful horizontal architecture,
+list the main path first in `flow`, keep labels concise, put a branch directly
+after the node that introduces it when practical, and use explicit labeled
+`edges` for every handoff, branch, cycle or return. Do not provide coordinates;
+the viewer owns responsive layout. Every card retains a numbered outgoing link,
+so navigation remains usable even when a connector must cross or wrap. Labels
+may be shortened on the diagram; opening the node gives its exact source and full
+annotation. Try `examples/architecture/workspace.json` for a small API example
+or `examples/diagram-connection/workspace.json` for a grouped 16-component,
+21-relationship dashboard with labeled arrows, returns, branches and a self-loop.
 
 The following shows the shape; author actual ranges and quotes from the files:
 

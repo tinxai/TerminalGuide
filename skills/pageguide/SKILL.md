@@ -1,6 +1,6 @@
 ---
 name: pg
-description: Find evidence in logs, explain jargon, create code walkthroughs, and retrieve visual image evidence with PixelRAG or image search. Use for PageGuide requests, code/log explanations, visual questions, and website FIND or GUIDE tasks.
+description: Find evidence in logs, explain jargon, create code walkthroughs and source-linked terminal architecture diagrams, and retrieve visual image evidence with PixelRAG or image search. Use for PageGuide requests, code/log explanations, architecture/component/pipeline/flow diagrams, visual questions, and website FIND or GUIDE tasks.
 ---
 
 # PageGuide
@@ -17,7 +17,9 @@ capture evidence; choose and verify actions from the user’s task. Web citation
 bundle screenshots and text inside the evidence pane. Arrow callouts point to
 matched elements; **o** compares the annotated image with its original. Web
 evidence keeps the screenshot visible beside its details panel; **v** restores
-the full image, **d** toggles details, and **t** reads captured text. Code and log
+the full image, **d** toggles details, and **t** reads captured text. Animated
+evidence plays once, remains on its completed final frame, and replays when the
+user presses or clicks **U Replay**. Code and log
 evidence retain a separate source walkthrough. Summarize the observed
 result and cite the final state that supports it. The existing
 terminal workflow below also works on saved webpage text.
@@ -79,9 +81,16 @@ open exact source annotations. Inspect the relevant source, verify quotes, and
 write the manifest before running `pageguide.py workspace MANIFEST.json --json`.
 Return those citations beside your explanation. No automatic repository scan or
 execution trace is implied. Keep web tasks in the web evidence workflow.
-For a diagram request, set `view: "diagram"` in the same manifest and link each
-meaningful node to a verified source annotation. Optional node `kind` values
-include `database`, `service` and `tool`; the viewer handles layout and clicks.
+For any architecture, component, pipeline, dependency or flow diagram request,
+read [references/diagram.md](references/diagram.md) in addition to the workspace
+reference. Set `view: "diagram"`, link every meaningful node to a verified source
+annotation, give every evidenced edge a concise relationship label, and use
+contiguous `group` values for subsystem rectangles. Optional node `kind` values
+select terminal badges; the viewer supplies the responsive horizontal layout,
+4×4 dashboard, labeled relationship lanes, cross-region arrows, pipeline sidebar
+and interactions. Do not write drawing coordinates or invent edges. Validate the
+manifest with `pageguide.py workspace MANIFEST.json --json` before returning its
+citation.
 
 ## Workflow
 

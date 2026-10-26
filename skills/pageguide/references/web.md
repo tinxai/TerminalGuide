@@ -135,8 +135,10 @@ toggles details; **T/S** selects text/summary in that panel. **Tab** moves focus
 never cycles away from the screenshot. **+/-** zoom; arrows or the mouse wheel
 pan the image, or scroll details when focused there. **0** fits the image,
 **O** compares original/annotated images, and **Q/Escape** closes. Clicking the
-screenshot has no navigation action. Do not describe the code viewer's review,
-source-mode, or view-cycle shortcuts as web controls.
+screenshot has no navigation action. Multi-frame evidence plays once and remains
+on its completed final frame. Press **U**, or click **U Replay**, to restart it;
+Space pauses/resumes and Left/Right steps frames. Do not describe the code viewer's
+review, source-mode, or view-cycle shortcuts as web controls.
 
 Images use Kitty graphics and require a compatible outer terminal such as
 Ghostty or Kitty with Herdr graphics enabled. A text-only terminal can use **T**

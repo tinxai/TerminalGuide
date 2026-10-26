@@ -9,7 +9,7 @@ from terminal_ui import run_terminal
 from workspace_model import resolve_step, tree_rows
 from annotation_card import draw_annotation_card, card_height, CHROME_ROWS
 from code_style import init_code_palette
-from code_diagram import diagram, hit_node
+from code_diagram import diagram, hit_node, move_node
 
 
 @dataclass
@@ -40,6 +40,9 @@ class WorkspaceState:
         self.flow_top = 0
         self.flow_outline = False
         self.flow_manual = False
+        self.flow_compact = len(doc['flow']) > 8
+        self.flow_trace = False
+        self.flow_all_edges = False
         self.status = ''
         self.marks = ['unread'] * len(doc['annotations'])
         self.copied = None
@@ -86,6 +89,10 @@ class WorkspaceState:
 
 def layout(height, width, state):
     top, rows = 5, max(1,height-7)
+    # Diagram mode is a dashboard: use the full pane instead of squeezing the
+    # architecture beside a source-file tree.
+    if state.mode == 'flow':
+        return dict(tree=None, content=(top,0,rows,width-1))
     if width < 100 and state.tree_overlay:
         return dict(tree=(top,0,rows,width-1), content=None)
     tree_width = min(30,max(22,width//5)) if width>=100 and state.tree_visible else 0
@@ -241,8 +248,9 @@ HELP = [
     'Highlighted files have source annotations. Context files are dimmed.',
     'Tab / Shift+Tab (N/P) follows annotations across all files.',
     'Rounded cards point to cited lines; click a card to select it or COPY for its explanation and source.',
-    'G toggles the authored flow diagram. Arrows select a step; Enter or a click opens its exact code.',
+    'G toggles the responsive component diagram. Directional arrows select the nearest card; Enter or a click opens its exact code.',
     'Click a node card to open its source, or an outgoing link to open its target. G returns to the diagram.',
+    '+ expands diagram cards; - fits a compact overview. F traces one component; A toggles every authored connector.',
     'L switches diagram / text outline. Wheel and Page Up/Down scroll large diagrams.',
     'Diagram arrows are assistant-authored explanations, not a recorded runtime trace.',
     'V toggles the complete annotation and exact quote; E returns to its source.',
@@ -253,6 +261,8 @@ HELP = [
 
 
 def view_workspace(doc,index):
+    # Keep diagram evidence in the interactive workspace: cards, labeled
+    # connectors, arrow-key navigation and exact source jumps share one pane.
     run_terminal(lambda screen: run_workspace(screen,doc,WorkspaceState(doc,index)))
 
 
@@ -324,7 +334,12 @@ def run_workspace(screen,doc,state):
             location = f"L{current['start_line']}-{current['end_line']}" if current else 'context file'
             put(1,0,f"{file['path']}  {location} | Saved {doc['captured_at'][:19]} UTC",attr=curses.A_DIM)
             controls = [('g','Diagram'),('t','Files'),('v','Note'),('?','Help')]
-            if state.mode=='flow': controls.insert(1,('l','Diagram' if state.flow_outline else 'Outline'))
+            if state.mode=='flow':
+                controls.insert(1,('l','Diagram' if state.flow_outline else 'Outline'))
+                controls.insert(2,(('+' if state.flow_compact else '-'),
+                                   ('Expand' if state.flow_compact else 'Compact')))
+                controls.insert(3,('f','Trace'))
+                controls.insert(4,('a','Primary' if state.flow_all_edges else 'All Edges'))
             buttons,col = [],0
             for action,label in controls:
                 caption=f'[{action.upper()} {label}]'
@@ -361,7 +376,7 @@ def run_workspace(screen,doc,state):
                 y,x,rows,cols = content
                 if state.mode=='flow':
                     put(y,x,'AUTHORED FLOW / '+('OUTLINE' if state.flow_outline else 'DIAGRAM'),cols,curses.A_BOLD)
-                    put(y+1,x,'Click node → source | link → target | L switches view',cols,curses.A_DIM)
+                    put(y+1,x,'Arrows move | Enter source | +/- zoom | F trace | A all edges',cols,curses.A_DIM)
                     if not graph:
                         put(y+2,x,'No flow steps were included in this snapshot.',cols)
                     elif state.flow_outline:
@@ -375,8 +390,14 @@ def run_workspace(screen,doc,state):
                             put(row,x,line,cols,attr)
                             if node is not None: graph_hits[row] = node
                     else:
-                        if cols not in graph_cache: graph_cache[cols] = diagram(doc,cols)
-                        canvas = graph_cache[cols]
+                        trace_index = state.flow_index if state.flow_trace else None
+                        graph_key = (cols,state.flow_compact,trace_index,state.flow_all_edges)
+                        if graph_key not in graph_cache:
+                            graph_cache[graph_key] = diagram(doc,cols,compact=state.flow_compact,
+                                                             sidebar=state.flow_compact,
+                                                             trace=trace_index,
+                                                             all_edges=state.flow_all_edges)
+                        canvas = graph_cache[graph_key]
                         selected = canvas['nodes'][state.flow_index]
                         visible = rows-2
                         if not state.flow_manual:
@@ -386,14 +407,28 @@ def run_workspace(screen,doc,state):
                         state.flow_top = max(0,min(state.flow_top,max(0,len(canvas['rows'])-visible)))
                         for row,line in enumerate(canvas['rows'][state.flow_top:state.flow_top+visible],y+2):
                             put(row,x,line,cols,curses.A_DIM)
+                        traced = {state.flow_index}
+                        if state.flow_trace:
+                            ids = {step['id']: i for i,step in enumerate(doc['flow'])}
+                            selected_id = doc['flow'][state.flow_index]['id']
+                            for edge in doc['edges']:
+                                if edge['from']==selected_id or edge['to']==selected_id:
+                                    traced.update((ids[edge['from']],ids[edge['to']]))
                         for node in canvas['nodes']:
                             color = colors.get((node['number']-1)%6+1,0)
                             for offset in range(node['height']):
                                 row = node['y']+offset-state.flow_top
                                 if 0<=row<visible:
-                                    attr = color | (curses.A_REVERSE if node['index']==state.flow_index and offset<=1 else curses.A_BOLD)
-                                    line = canvas['rows'][node['y']+offset][:node['width']]
-                                    put(y+2+row,x,line,node['width'],attr)
+                                    attr = (color|curses.A_BOLD) if not state.flow_trace or node['index'] in traced else curses.A_DIM
+                                    if node['index']==state.flow_index and offset<=1: attr |= curses.A_REVERSE
+                                    line = canvas['rows'][node['y']+offset][node['x']:node['x']+node['width']]
+                                    put(y+2+row,x+node['x'],line,node['width'],attr)
+                        for mark in canvas.get('sidebar_marks',[]):
+                            row = mark['row']-state.flow_top
+                            if 0<=row<visible:
+                                attr = colors.get((canvas['nodes'][mark['index']]['number']-1)%6+1,0)|curses.A_BOLD
+                                if mark['index']==state.flow_index: attr |= curses.A_REVERSE
+                                put(y+2+row,x+mark['x'],mark['symbol'],len(mark['symbol']),attr)
                 elif state.mode in ('note','help'):
                     lines = wrapped(HELP,cols) if state.mode=='help' else note_lines(file,view.annotation,cols)
                     view.note_top = max(0,min(view.note_top,max(0,len(lines)-rows)))
@@ -458,7 +493,10 @@ def run_workspace(screen,doc,state):
                                                        copied=state.copied==number-1)
                             card_hits.append(dict(hit,index=number-1))
             put(h-2,0,state.status or ('Flow arrows are authored explanations; source quotes are checked.' if state.mode=='flow' else 'Click tabs / tree / flow steps to navigate the same saved workspace.'),attr=curses.A_DIM)
-            put(h-1,0,'Q close | G diagram | T tree | V note | [/] files | Tab evidence | / search',attr=curses.A_REVERSE)
+            footer = ('Q close | arrows navigate | Enter source | +/- zoom | F trace | A all | L outline'
+                      if state.mode=='flow' else
+                      'Q close | G diagram | T tree | V note | [/] files | Tab evidence | / search')
+            put(h-1,0,footer,attr=curses.A_REVERSE)
             screen.refresh()
             kind,value = reader.read()
             state.status = ''
@@ -507,8 +545,22 @@ def run_workspace(screen,doc,state):
                     state.flow_manual = False
                 elif key in (ord('l'),ord('L')) and state.mode=='flow':
                     state.flow_outline = not state.flow_outline;state.flow_top = 0;state.flow_manual = False
+                elif key in (ord('+'),ord('=')) and state.mode=='flow':
+                    state.flow_compact = False;state.flow_top = 0;state.flow_manual = False
+                    state.status = 'Expanded component cards; relationship labels are clickable.'
+                elif key in (ord('-'),ord('_')) and state.mode=='flow':
+                    state.flow_compact = True;state.flow_top = 0;state.flow_manual = False
+                    state.status = 'Compact architecture overview.'
+                elif key in (ord('f'),ord('F')) and state.mode=='flow':
+                    state.flow_trace = not state.flow_trace
+                    state.status = 'Tracing direct component connections.' if state.flow_trace else 'Flow trace cleared.'
+                elif key in (ord('a'),ord('A')) and state.mode=='flow':
+                    state.flow_all_edges = not state.flow_all_edges
+                    state.status = 'Showing every authored connector.' if state.flow_all_edges else 'Showing clean primary-flow connectors.'
                 elif key in (ord('t'),ord('T')):
-                    if w<100:
+                    if state.mode=='flow':
+                        state.mode='code';state.tree_visible=True;state.focus='tree'
+                    elif w<100:
                         state.tree_overlay = not state.tree_overlay
                         state.focus = 'tree' if state.tree_overlay else 'code'
                     else:
@@ -531,7 +583,11 @@ def run_workspace(screen,doc,state):
                     if tree[state.tree_cursor]['file_index'] is not None: state.select_file(tree[state.tree_cursor]['file_index'])
                 elif key in (10,13,curses.KEY_ENTER) and state.mode=='flow' and doc['flow']: state.jump_step(state.flow_index)
                 elif state.mode=='flow' and key in (curses.KEY_RIGHT,curses.KEY_LEFT) and doc['flow']:
-                    state.flow_index = (state.flow_index+(1 if key==curses.KEY_RIGHT else -1))%len(doc['flow'])
+                    if not state.flow_outline and canvas:
+                        state.flow_index = move_node(canvas,state.flow_index,
+                                                     'right' if key==curses.KEY_RIGHT else 'left')
+                    else:
+                        state.flow_index = (state.flow_index+(1 if key==curses.KEY_RIGHT else -1))%len(doc['flow'])
                     state.flow_manual = False
                 elif key==curses.KEY_RIGHT: view.left += 8
                 elif key==curses.KEY_LEFT: view.left = max(0,view.left-8)
@@ -556,7 +612,10 @@ def run_workspace(screen,doc,state):
                 elif state.mode=='flow' and doc['flow']:
                     if kind=='scroll': state.flow_top = max(0,state.flow_top+delta);state.flow_manual = True
                     else:
-                        state.flow_index = (state.flow_index+(1 if delta>0 else -1))%len(doc['flow'])
+                        if not state.flow_outline and canvas:
+                            state.flow_index = move_node(canvas,state.flow_index,'down' if delta>0 else 'up')
+                        else:
+                            state.flow_index = (state.flow_index+(1 if delta>0 else -1))%len(doc['flow'])
                         state.flow_manual = False
                 elif state.mode in ('note','help'): view.note_top = max(0,view.note_top+delta)
                 else: view.top = max(0,min(len(file['lines'])-1,view.top+delta))

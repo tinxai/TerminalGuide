@@ -107,6 +107,27 @@ class WebEvidenceTests(unittest.TestCase):
         self.assertEqual(state.delay,601)      # ] (600->400) then [ (400->601)
         self.assertTrue(frames[0].draw.called and frames[1].draw.called and frames[2].draw.called)
 
+    def test_animation_stops_on_last_frame_and_u_replays(self):
+        import curses
+        frames=[MagicMock(),MagicMock(),MagicMock()]
+        state=web.WebState(playing=True,delay=600)
+        # Three idle ticks reach frame 3 and stop there instead of wrapping.
+        completed=screen_with([-1,-1,-1,ord('q')])
+        with patch.object(curses,'curs_set'),patch.object(curses,'mousemask'):
+            web.run_web(completed,document(),state,{'annotated':MagicMock()},frames=frames)
+        self.assertEqual(state.frame,2)
+        self.assertFalse(state.playing)
+        # U restarts at frame 1 and is exposed as a clickable toolbar action.
+        replayed=screen_with([ord('u'),ord('q')])
+        with patch.object(curses,'curs_set'),patch.object(curses,'mousemask'):
+            web.run_web(replayed,document(),state,{'annotated':MagicMock()},frames=frames)
+        self.assertEqual(state.frame,0)
+        self.assertTrue(state.playing)
+        self.assertTrue(any('Replaying animation' in call.args[2]
+                            for call in replayed.addnstr.call_args_list))
+        self.assertIn(('u','Replay'),[(hit['action'],hit['caption'].strip('[]').split(' ',1)[-1])
+                                     for hit in web.toolbar(120,False,False,animated=True)[0]])
+
     def test_web_and_code_route_to_different_viewers(self):
         with patch.object(integration,'_view_code_terminal') as code,patch.object(web,'view_web') as browser:
             integration.view_terminal({'path':'tasks.py'},0)

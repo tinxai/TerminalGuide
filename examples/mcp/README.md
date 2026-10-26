@@ -55,6 +55,32 @@ pi mcp list
 Run `/reload` and `/mcp` in Pi, then ask it to call `create_evidence_flow` with
 `headed: true`.
 
+## Interactive diagram test cases
+
+Run the tldraw-to-terminal architecture pipeline from the repository root:
+
+```sh
+./test-pageguide-diagrams.sh              # architecture pipeline (default)
+./test-pageguide-diagrams.sh architecture # same explicit case
+./test-pageguide-diagrams.sh source       # terminal-only architecture
+./test-pageguide-diagrams.sh smoke        # small two-node tldraw conversion
+./test-pageguide-diagrams.sh all          # all three cases
+```
+
+The main architecture case first reads the current PageGuide CLI, workspace
+model, snapshot store, citation resolver, and terminal viewer implementation.
+Through the local MCP server, tldraw then draws the resulting five-node,
+five-edge architecture and verifies every rendered rectangle, label, arrow, and
+build frame. The exact same graph is saved as a source-linked PageGuide workspace
+whose interactive diagram opens first in the terminal. Ctrl-click its citation,
+use the arrow keys to select nodes, Enter to open exact source, `G` to switch
+between diagram and source, and `L` to toggle the diagram outline. Every tldraw
+label is checked to fit completely inside a rectangle. The browser animation and
+shareable GIF play once and remain on the completed final drawing; press or click
+`U Replay` in PageGuide to watch the terminal animation again. These
+tests save only local artifacts and do not sign in, share, or publish a tldraw
+document.
+
 ## Remote Figma and Progress Tracker tests
 
 These tests use Pi's configured remote MCP connections and then convert the

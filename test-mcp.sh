@@ -52,14 +52,21 @@ PLAYWRIGHT_SKIP_BROWSER_GC=1 "$PYTHON" -m playwright install chromium
 echo "==> Checking MCP initialization, tool discovery, and read-only metadata"
 "$PYTHON" examples/mcp/tldraw_client.py --info-only
 
-echo "==> Calling create_evidence_flow through MCP"
-echo "    Test case: draw Coding Agent -> PageGuide Evidence in tldraw"
-if [[ "${PAGEGUIDE_MCP_HEADLESS:-0}" == "1" ]]; then
-    "$PYTHON" examples/mcp/tldraw_client.py
+client_args=()
+if [[ "${PAGEGUIDE_TLDRAW_CASE:-smoke}" == "architecture" ]]; then
+    echo "==> Calling create_pageguide_architecture through MCP"
+    echo "    Test case: draw PageGuide architecture in tldraw, then open the same graph in the terminal"
+    client_args+=(--architecture)
 else
-    "$PYTHON" examples/mcp/tldraw_client.py --headed
+    echo "==> Calling create_evidence_flow through MCP"
+    echo "    Test case: draw Coding Agent -> PageGuide Evidence in tldraw"
 fi
+if [[ "${PAGEGUIDE_MCP_HEADLESS:-0}" != "1" ]]; then
+    client_args+=(--headed)
+fi
+"$PYTHON" examples/mcp/tldraw_client.py "${client_args[@]}"
 
 echo
 echo "tldraw MCP evidence test completed successfully."
-echo "Ctrl-click the printed citation in Herdr to open the normal PageGuide Web Evidence panel."
+echo "Ctrl-click the Web Evidence citation for the captured canvas or the interactive"
+echo "diagram citation to navigate the verified tldraw graph inside the terminal."

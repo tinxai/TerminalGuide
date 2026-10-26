@@ -1,0 +1,155 @@
+# Authoring source-linked terminal architecture diagrams
+
+Read this reference whenever the user asks for an architecture, component,
+pipeline, dependency or flow diagram. The diagram is a PageGuide code workspace,
+not an image, Mermaid document or inferred runtime trace. Every component opens
+verified source from the immutable workspace snapshot.
+
+## Required workflow
+
+1. Identify the smallest set of source files that proves the requested
+   architecture. Do not scan or include secrets, generated trees or unrelated
+   configuration.
+2. Run `python3 SKILL_DIR/scripts/pageguide.py guide FILE` for each selected file
+   to establish one-based line numbers.
+3. Give every meaningful component one annotation with an exact range, a stable
+   `id`, a concise label, a plain-language note and an exact nonempty quote from
+   that range.
+4. Add a `flow` node for each component. Its `file` and `annotation` must point to
+   that verified annotation.
+5. Add every evidence-supported relationship to `edges`. Use a short verb phrase
+   such as `writes raw records`, `loads selected model` or `returns response`.
+   Do not put arrow characters or endpoint numbers in the label; the renderer
+   adds those. Do not invent a relationship to make the drawing look complete.
+6. Set `view` to `diagram`, save the manifest and run:
+
+   ```sh
+   python3 SKILL_DIR/scripts/pageguide.py workspace MANIFEST.json --json
+   ```
+
+7. Return one of the generated citations and tell the user to Ctrl-click it.
+
+## Manifest fields used by the renderer
+
+```json
+{
+  "version": 1,
+  "title": "Document pipeline",
+  "view": "diagram",
+  "root": ".",
+  "files": [
+    {"path": "pipeline.py", "annotations": [
+      {"id": "collect", "start_line": 4, "end_line": 6,
+       "label": "Collect documents", "quote": "collect(source)",
+       "note": "Read records from the configured source."}
+    ]}
+  ],
+  "flow": [
+    {"id": "collector", "label": "Document collector", "kind": "input",
+     "group": "Ingestion", "file": "pipeline.py", "annotation": "collect"}
+  ],
+  "edges": [
+    {"from": "collector", "to": "raw_store", "label": "writes raw records"}
+  ]
+}
+```
+
+Required flow fields are `id`, `label`, `file` and `annotation`. Optional `kind`
+controls the terminal badge and card treatment:
+
+| kind | rendered badge | use for |
+|---|---|---|
+| `input` | `⟦ ▶ ⟧` | request, source or entry boundary |
+| `service` | `⟦ ⚙ ⟧` | application service or orchestrator |
+| `database` | `⟦ ⛁ ⟧` | persistent store, registry or index |
+| `tool` | `⟦ ◆ ⟧` | retriever, external tool or utility |
+| `process` | `⟦ ◇ ⟧` | transform, filter or pipeline stage |
+| `output` | `⟦ ■ ⟧` | response or terminal result |
+
+`⛁` is intentionally used instead of `🗃`: emoji often occupies two terminal
+cells and breaks borders. Do not add drawing coordinates. Layout, colors, icons,
+arrow-pane fallback and hit targets are renderer responsibilities.
+
+## Grouping and 4×4 dashboards
+
+`group` is a semantic subsystem name, not a color or coordinate. Consecutive
+nodes with the same group are enclosed in one labeled rectangle. Keep each group
+contiguous in the `flow` array.
+
+For a 16-component proof of concept, use four consecutive groups of four nodes:
+
+```text
+nodes  1–4   Ingestion and storage
+nodes  5–8   Training and indexing
+nodes  9–12  Online RAG
+nodes 13–16  Generation and operations
+```
+
+On a sufficiently wide pane, compact graphs with at least 12 nodes use four
+columns. A 16-node manifest therefore produces a 4×4 dashboard. Smaller panes
+fall back responsively rather than clipping cards. Do not add empty or duplicate
+nodes merely to reach 16.
+
+Authored order matters. Put the main causal path in order so consecutive edges
+form the clean overview. For example, order `collector`, `raw_store`, `etl`,
+`processed_store`, then author the corresponding edges in that direction.
+Cross-region, return, branch and self edges are still retained.
+
+## Relationship rendering
+
+Every edge must have a meaningful label. Keep labels under roughly 30 characters
+when possible so the complete phrase fits in the dedicated relationship lane.
+The renderer provides three redundant representations:
+
+- a complete labeled connector in a dedicated lane above consecutive cards, with a visible `▶` (this applies to grouped and ungrouped multi-column diagrams);
+- a clickable relationship row inside the source card;
+- an explicit cross-region route such as `[4→5] feeds quality gate`.
+
+The default overview draws consecutive and row-wrapping handoffs. **F** traces
+all direct relationships of the selected component, including returns, branches
+and self-edges. **A** toggles every authored connector. This avoids unreadable
+spaghetti by default without dropping graph relationships.
+
+A cross-region transition should be authored normally:
+
+```json
+{"from": "processed", "to": "quality", "label": "feeds quality gate"}
+```
+
+When those are consecutive nodes at a group boundary, the renderer produces a
+labeled bus from the first region and a downward arrow into the first card of the
+next region. Never encode `[4→5]` yourself; numbering is generated from flow
+order.
+
+## Interaction supplied automatically
+
+- Arrow keys: select the nearest component spatially.
+- Enter or card click: open exact source lines.
+- Click a relationship row: open its target component.
+- `G`: return to the diagram.
+- `+` / `-`: expanded cards / compact dashboard.
+- `F`: trace selected component relationships.
+- `A`: show or hide all authored connectors.
+- `L`: switch to the text outline.
+- Wheel or Page Up/Page Down: scroll a large canvas.
+- Pipeline sidebar entries are numbered, colored and clickable.
+- `Q` or Escape: close.
+
+## Quality checklist
+
+Before returning a citation, verify:
+
+- every node resolves to an existing file annotation;
+- every quote exists inside its declared line range;
+- every edge endpoint exists and its label describes an evidenced relationship;
+- the main path follows authored node order;
+- group members are contiguous and group names describe subsystems;
+- database/index/registry nodes use `kind: "database"`;
+- relationship labels are concise but specific, not generic words like `uses`;
+- return, branch and self relationships are included when supported;
+- no coordinate, terminal escape sequence, secret or unrelated file is present;
+- `pageguide.py workspace ... --json` succeeds before citing the result.
+
+Inside the PageGuide repository, `./test-diagram-connection.sh` additionally
+validates the 16-component demonstration, 4×4 dashboard, grouping, source hit
+targets, relationship labels, trace/all-edge modes and responsive layouts.

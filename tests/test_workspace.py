@@ -171,13 +171,13 @@ class WorkspaceTests(unittest.TestCase):
         canvas = diagram(doc,cols)
         node = canvas['nodes'][1]
         # Clicking a card opens the worker and the same global annotation.
-        with patch.object(curses,'getmouse',return_value=(0,x+2,y+2+node['y']+2,0,curses.BUTTON1_CLICKED)):
+        with patch.object(curses,'getmouse',return_value=(0,x+node['x']+2,y+2+node['y']+2,0,curses.BUTTON1_CLICKED)):
             state,_ = self.run_screen([ord('g'),curses.KEY_MOUSE,ord('q')],state)
         self.assertEqual((state.active,state.global_index(),state.mode),(1,1,'code'))
         # The first card's link opens its target, not the enclosing card.
         port = next(hit for hit in canvas['hits'] if hit['height']==1)
         state = ui.WorkspaceState(doc,0)
-        with patch.object(curses,'getmouse',return_value=(0,x+2,y+2+port['y'],0,curses.BUTTON1_CLICKED)):
+        with patch.object(curses,'getmouse',return_value=(0,x+port['x']+1,y+2+port['y'],0,curses.BUTTON1_CLICKED)):
             state,_ = self.run_screen([ord('g'),curses.KEY_MOUSE,ord('g'),ord('q')],state)
         self.assertEqual((state.active,state.flow_index,state.mode),(1,1,'flow'))
 
@@ -221,8 +221,25 @@ class WorkspaceTests(unittest.TestCase):
             for port in ports:
                 self.assertEqual(hit_node(canvas,port['x']+1,port['y']),port['target'])
             for node in canvas['nodes']:
-                self.assertEqual(hit_node(canvas,2,node['y']+2),node['index'])
+                self.assertEqual(hit_node(canvas,node['x']+2,node['y']+2),node['index'])
+            if width >= 100:
+                self.assertGreater(canvas['columns'],1)
+                self.assertGreater(len({node['x'] for node in canvas['nodes']}),1)
         self.assertIsNone(hit_node(canvas,179,0))
+
+    def test_wide_diagram_uses_horizontal_serpentine_rows(self):
+        doc=self.document()
+        for i in range(3):
+            doc['flow'].append(dict(doc['flow'][0],id='wide'+str(i),label='Wide step '+str(i)))
+        canvas=diagram(doc,110)
+        self.assertEqual(canvas['columns'],3)
+        nodes=canvas['nodes']
+        self.assertEqual(nodes[0]['y'],nodes[1]['y'])
+        self.assertLess(nodes[0]['x'],nodes[1]['x'])
+        self.assertLess(nodes[1]['x'],nodes[2]['x'])
+        self.assertEqual(nodes[3]['y'],nodes[4]['y'])
+        self.assertGreater(nodes[3]['x'],nodes[4]['x'])
+        self.assertGreater(nodes[3]['y'],nodes[0]['y'])
 
     def test_diagram_selection_note_opens_selected_nodes_annotation(self):
         import curses
