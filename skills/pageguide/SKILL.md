@@ -43,14 +43,15 @@ answer the reviewer can expand. If the user names this agent's task (such as
 
 ## Plans for parallel agents
 
-When the user lists tasks that depend on each other for several agents, write a plan file
-(`{"name": ..., "tasks": [{"id", "title", "agent", "depends_on": [ids]}]}`) and save it with
-`python3 SKILL_DIR/scripts/pageguide.py plan add PLAN.json`; it rejects unknown ids and loops.
-Tell the user to start each agent with `PAGEGUIDE_LABEL=<task id>`. If you are the agent
-working on a task, run commands with that label set. **Never confirm a task done yourself**
-(`plan done` is for the user, who reviews your evidence first); only report what you finished
-and cite it. `pg dashboard --plan NAME` (press `p`) shows the waves, who is blocked, early
-starts and overlaps; do not run it yourself, it needs a terminal.
+PageGuide only reads plans. When the user lists tasks that depend on each other for several
+agents, you may write the plan file for them (`pageguide-plan.json` in the repo, or where they
+say): `{"name": ..., "tasks": [{"id", "title", "agent", "depends_on": [ids]}]}`, then check it
+with `python3 SKILL_DIR/scripts/pageguide.py plan FILE`, which prints the waves and rejects
+unknown ids and loops. Tell the user to start each agent with `PAGEGUIDE_LABEL=<task id>`. If you
+are the agent working on a task, run commands with that label set. **Never set `"done": true`
+yourself**: the user decides a task is done after reviewing your evidence; only report what you
+finished and cite it. `pg dashboard --plan FILE` (press `p`) shows the waves, who is blocked,
+early starts and overlaps; do not run it yourself, it needs a terminal.
 
 ## Websites
 

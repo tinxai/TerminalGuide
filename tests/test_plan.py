@@ -48,64 +48,68 @@ class ValidationTests(unittest.TestCase):
             planning.validate([])
 
 
-class StateTests(unittest.TestCase):
+class PlanFileTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        patcher = patch.dict(os.environ, XDG_STATE_HOME=self.temp.name)
+        self.root = Path(self.temp.name).resolve()
+        patcher = patch.dict(os.environ, XDG_STATE_HOME=str(self.root / 'state'))
         patcher.start()
         self.addCleanup(patcher.stop)
+        self.file = self.root / 'plan.json'
+        self.file.write_text(json.dumps(PLAN))
 
-    def test_save_load_and_done_round_trip(self):
-        plan = planning.validate(PLAN)
-        planning.save(plan)
-        self.assertEqual(planning.load('checkout')['done'], set())
-        planning.set_done('checkout', 'schema', True)
-        self.assertEqual(planning.load()['done'], {'schema'})
-        planning.set_done('checkout', 'schema', False)
-        self.assertEqual(planning.load('checkout')['done'], set())
+    def test_loading_a_plan_never_writes_anything(self):
+        before = self.file.read_bytes()
+        state = planning.load_file(self.file)
+        self.assertEqual(state['path'], str(self.file))
+        self.assertEqual(state['done'], set())
+        self.assertEqual(self.file.read_bytes(), before)
+        self.assertEqual(sorted(p.name for p in self.root.iterdir()), ['plan.json'])
+
+    def test_done_true_in_the_file_counts_as_done(self):
+        data = json.loads(self.file.read_text())
+        data['tasks'][0]['done'] = True
+        data['tasks'][1]['done'] = 'yes'  # only a real true counts
+        self.file.write_text(json.dumps(data))
+        self.assertEqual(planning.load_file(self.file)['done'], {'schema'})
+
+    def test_invalid_files_are_reported_not_repaired(self):
+        self.file.write_text('{nope')
         with self.assertRaises(ValueError):
-            planning.set_done('checkout', 'ghost', True)
-        self.assertEqual(oct(planning.state_path('checkout').stat().st_mode & 0o777), '0o600')
+            planning.load_file(self.file)
+        with self.assertRaises(OSError):
+            planning.load_file(self.root / 'missing.json')
 
-    def test_latest_plan_wins_and_corrupt_files_are_skipped(self):
-        planning.save(planning.validate(PLAN))
-        other = planning.validate(dict(name='later', tasks=[dict(id='x')]))
-        planning.save(other)
-        os.utime(planning.state_path('checkout'), (1, 1))
-        self.assertEqual(planning.load()['plan']['name'], 'later')
-        planning.state_path('later').write_text('{nope')
-        self.assertEqual(planning.load()['plan']['name'], 'checkout')
-        self.assertIsNone(planning.load('../etc/passwd'))
+    def test_file_discovery_order(self):
+        sub = self.root / 'repo' / 'src'
+        sub.mkdir(parents=True)
+        (self.root / 'repo' / '.git').mkdir()
+        (self.root / 'repo' / planning.DEFAULT_FILE).write_text(json.dumps(PLAN))
+        with patch('pathlib.Path.cwd', return_value=sub), patch.dict(os.environ, {}, clear=False):
+            os.environ.pop('PAGEGUIDE_PLAN', None)
+            self.assertEqual(planning.find_file(), self.root / 'repo' / planning.DEFAULT_FILE)
+            os.environ['PAGEGUIDE_PLAN'] = str(self.file)
+            self.assertEqual(planning.find_file(), self.file)
+            self.assertEqual(planning.find_file('/x/y.json'), Path('/x/y.json'))
+        elsewhere = self.root / 'other'
+        elsewhere.mkdir()
+        (elsewhere / '.git').mkdir()
+        with patch('pathlib.Path.cwd', return_value=elsewhere), patch.dict(os.environ, {}, clear=False):
+            os.environ.pop('PAGEGUIDE_PLAN', None)
+            self.assertIsNone(planning.find_file())  # stops at the repo root, does not climb further
 
-    def test_re_adding_a_plan_keeps_confirmed_tasks_that_still_exist(self):
-        plan_file = Path(self.temp.name) / 'p.json'
-        plan_file.write_text(json.dumps(PLAN))
-        with patch('sys.stdout', new=StringIO()):
-            planning.main(['add', str(plan_file)])
-            planning.main(['done', 'schema', '--plan', 'checkout'])
-        smaller = dict(PLAN, tasks=PLAN['tasks'][1:] + [dict(id='extra')])
-        smaller['tasks'][0] = dict(id='auth', agent='claude')
-        plan_file.write_text(json.dumps(smaller))
-        with patch('sys.stdout', new=StringIO()):
-            planning.main(['add', str(plan_file)])
-        self.assertEqual(planning.load('checkout')['done'], set())  # 'schema' is gone from the plan
-
-    def test_cli_list_show_remove(self):
-        plan_file = Path(self.temp.name) / 'p.json'
-        plan_file.write_text(json.dumps(PLAN))
+    def test_cli_prints_waves_and_errors_cleanly(self):
         with patch('sys.stdout', new=StringIO()) as out:
-            planning.main(['add', str(plan_file)])
-            planning.main(['list'])
-            planning.main(['show'])
-            planning.main(['remove', 'checkout'])
-        text = out.getvalue()
-        self.assertIn('4 tasks in 3 waves', text)
-        self.assertIn('Wave 2', text)
-        self.assertIsNone(planning.load())
+            self.assertEqual(planning.main([str(self.file)]), 0)
+        self.assertIn('Wave 2', out.getvalue())
+        self.assertIn('4 tasks in 3 waves', out.getvalue())
         with patch('sys.stderr', new=StringIO()):
-            self.assertEqual(planning.main(['remove', 'checkout']), 2)
-            self.assertEqual(planning.main(['add', str(plan_file) + '.missing']), 2)
+            self.assertEqual(planning.main([str(self.root / 'nope.json')]), 2)
+
+    def test_there_are_no_commands_that_write_plans(self):
+        for name in ('save', 'set_done', 'state_path', 'plans_dir'):
+            self.assertFalse(hasattr(planning, name), name)
 
 
 class StatusTests(unittest.TestCase):
@@ -128,7 +132,7 @@ class StatusTests(unittest.TestCase):
         notes = planning.attention(self.plan, {'schema'}, [retry, auth], {auth['key']: 5},
                                    risks={auth['worktree']: [('retry', ['api.py'])]})
         text = ' | '.join(t for _, t in notes)
-        self.assertIn('retry started before auth was confirmed done', text)
+        self.assertIn('retry started before auth was marked done', text)
         self.assertIn('auth and retry changed the same lines (api.py)', text)
         self.assertIn('retry stopped and has', text)
         self.assertIn('docs is ready to start', text)
@@ -136,11 +140,33 @@ class StatusTests(unittest.TestCase):
 
     def test_everything_done_says_so(self):
         notes = planning.attention(self.plan, {'schema', 'auth', 'retry', 'docs'}, [], {})
-        self.assertEqual(notes, [('ready', 'Every task is confirmed done.')])
+        self.assertEqual(notes, [('ready', 'Every task is marked done.')])
 
     def test_rows_only_match_tasks_by_label(self):
         matched = planning.rows_by_task(self.plan, [row('auth'), row('unrelated')])
         self.assertEqual(list(matched), ['auth'])
+
+
+class MarksTests(unittest.TestCase):
+    def test_your_done_marks_live_in_the_dashboard_and_not_in_the_plan_file(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, XDG_STATE_HOME=temp):
+            plan_file = Path(temp) / 'plan.json'
+            plan_file.write_text(json.dumps(PLAN))
+            before = plan_file.read_bytes()
+            dashboard.set_confirmed(str(plan_file), 'schema', True)
+            state, problem = dashboard.read_plan(str(plan_file))
+            self.assertEqual((problem, state['done']), ('', {'schema'}))
+            dashboard.save_seen({'a'})                              # saving seen keeps the marks
+            self.assertEqual(dashboard.load_confirmed(str(plan_file)), {'schema'})
+            dashboard.set_confirmed(str(plan_file), 'schema', False)
+            self.assertEqual(dashboard.read_plan(str(plan_file))[0]['done'], set())
+            self.assertEqual(plan_file.read_bytes(), before)
+
+    def test_a_missing_or_broken_plan_gives_a_reason(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, XDG_STATE_HOME=temp):
+            self.assertIn('Cannot read plan', dashboard.read_plan(str(Path(temp) / 'x.json'))[1])
+            with patch('plan.find_file', return_value=None):
+                self.assertIn('No plan file', dashboard.read_plan()[1])
 
 
 class PlanScreenTests(unittest.TestCase):

@@ -237,7 +237,7 @@ def main(argv=None):
     collection = sub.add_parser('collection',help='Group an answer and PDF/web/image citations in one evidence pane')
     collection.add_argument('manifest',help='JSON answer claims and explicit saved evidence citations')
     collection.add_argument('--json',action='store_true',help='Print structured citation data')
-    sub.add_parser("plan", help="Plan parallel agents: tasks, dependencies and who is blocked on whom")
+    sub.add_parser("plan", help="Read a plan file of parallel tasks and dependencies (read-only)")
     sub.add_parser("dashboard", help="Full-screen view of every agent and its evidence")
     sub.add_parser("conflicts", help="Find where parallel agents (git worktrees) changed the same lines")
     sub.add_parser("inbox", help="List recent evidence from every agent on this machine")

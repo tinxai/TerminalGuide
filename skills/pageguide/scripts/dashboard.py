@@ -18,23 +18,70 @@ def state_path():
     return storage_dir() / 'dashboard-state.json'
 
 
-def load_seen():
+def read_state():
+    """The dashboard's own reading marks: opened answers, and tasks you confirmed done per plan file."""
     try:
         data = json.loads(state_path().read_text(encoding='utf-8'))
-        return {x for x in data.get('seen', []) if isinstance(x, str)}
-    except (OSError, ValueError, AttributeError):
-        return set()
+    except (OSError, ValueError):
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    return dict(seen=[x for x in data.get('seen', []) if isinstance(x, str)],
+                confirmed={k: [t for t in v if isinstance(t, str)] for k, v in (data.get('confirmed') or {}).items()
+                           if isinstance(v, list)} if isinstance(data.get('confirmed'), dict) else {})
 
 
-def save_seen(seen):
+def write_state(data):
     try:
         path = state_path()
         path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, 'w', encoding='utf-8') as stream:
-            json.dump({'seen': sorted(seen)[-5000:]}, stream)
+            json.dump(data, stream)
     except OSError:
         pass  # the dashboard works without remembering
+
+
+def load_seen():
+    return set(read_state()['seen'])
+
+
+def save_seen(seen):
+    data = read_state()
+    data['seen'] = sorted(seen)[-5000:]
+    write_state(data)
+
+
+def plan_key(plan_path):
+    return str(Path(plan_path).expanduser().resolve())
+
+
+def load_confirmed(plan_path):
+    return set(read_state()['confirmed'].get(plan_key(plan_path), []))
+
+
+def set_confirmed(plan_path, task, value):
+    """Your own mark that a task is done. It lives here, never in the plan file."""
+    data = read_state()
+    key = plan_key(plan_path)
+    marks = set(data['confirmed'].get(key, []))
+    (marks.add if value else marks.discard)(task)
+    data['confirmed'][key] = sorted(marks)
+    write_state(data)
+
+
+def read_plan(path_arg=None):
+    """(state, problem): the plan file's tasks plus your marks; a problem string when there is none or it is invalid."""
+    import plan as planning
+    path = planning.find_file(path_arg)
+    if not path:
+        return None, f'No plan file. Run with --plan FILE, set PAGEGUIDE_PLAN, or create {planning.DEFAULT_FILE}.'
+    try:
+        state = planning.load_file(path)
+    except (OSError, ValueError) as exc:
+        return None, f'Cannot read plan {path}: {exc}'
+    state['done'] = state['done'] | load_confirmed(state['path'])
+    return state, ''
 
 
 def build_rows(entries, seen):
@@ -206,7 +253,7 @@ def render(rows, selected, focus, item_selected, risks, width, height, now_text=
     return lines
 
 
-PLAN_KEYS = '↑↓ task  Enter open evidence  d confirm done  D undo  x stop  r seen  p agents  q quit'
+PLAN_KEYS = '↑↓ task  Enter open evidence  d mark done  D unmark  x stop  r seen  p agents  q quit'
 
 
 def task_order(plan, done, rows, live):
@@ -299,9 +346,9 @@ def run(args):
             if time.time() - live_time > 3:
                 live, live_time = {r['key']: live_pid(r) for r in rows}, time.time()
             import plan as planning
-            plan_state = planning.load(args.plan or None)
+            plan_state, plan_problem = read_plan(args.plan)
             if view == 'plan' and not plan_state:
-                view, notice = 'agents', 'No plan saved. Create one with: pg plan add PLAN.json'
+                view, notice = 'agents', plan_problem
             order = task_order(plan_state['plan'], plan_state['done'], rows, live) if plan_state else []
             task_pick = task_pick if task_pick in order else (order[0] if order else None)
             row = rows[selected] if rows else None
@@ -344,7 +391,7 @@ def run(args):
                 elif plan_state:
                     view = 'plan'
                 else:
-                    notice = 'No plan saved. Create one with: pg plan add PLAN.json'
+                    notice = plan_problem
                 continue
             if view == 'plan':
                 mine = planning.rows_by_task(plan_state['plan'], rows).get(task_pick, [])
@@ -353,7 +400,7 @@ def run(args):
                 elif key in (curses.KEY_UP, ord('k')) and order:
                     task_pick = order[max(order.index(task_pick) - 1, 0)]
                 elif key in (ord('d'), ord('D')) and task_pick:
-                    planning.set_done(plan_state['plan']['name'], task_pick, key == ord('d'))
+                    set_confirmed(plan_state['path'], task_pick, key == ord('d'))
                 elif key in (10, 13, curses.KEY_ENTER):
                     target = next(((e, r) for r in mine for e in r['entries'] if e['id'] in r['unseen']), None) \
                         or next(((r['entries'][0], r) for r in mine if r['entries']), None)
@@ -442,7 +489,7 @@ def main(argv=None):
     parser.add_argument('--repo')
     parser.add_argument('--branch')
     parser.add_argument('--label')
-    parser.add_argument('--plan', help='Open on this plan (default: press p for the latest)')
+    parser.add_argument('--plan', metavar='FILE', help='Plan file to show (also: $PAGEGUIDE_PLAN, or pageguide-plan.json in this repo); press p in the dashboard')
     parser.add_argument('--once', action='store_true', help='Print one frame as text and exit')
     args = parser.parse_args(argv)
     if args.once or not (sys.stdin.isatty() and sys.stdout.isatty()):
@@ -454,9 +501,9 @@ def main(argv=None):
         width = os.get_terminal_size().columns if sys.stdout.isatty() else 100
         if args.plan:
             import plan as planning
-            state = planning.load(args.plan)
+            state, problem = read_plan(args.plan)
             if not state:
-                print('pageguide: no such plan. Create one with: pg plan add PLAN.json', file=sys.stderr)
+                print('pageguide: ' + problem, file=sys.stderr)
                 return 2
             order = task_order(state['plan'], state['done'], rows, live)
             for text, _ in plan_screen(state, rows, live, risks, order[0] if order else None, width, 30):

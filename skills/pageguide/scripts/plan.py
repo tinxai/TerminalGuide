@@ -1,6 +1,5 @@
 """A plan for parallel agents: tasks, what each depends on, and where each one stands."""
 import argparse
-from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -12,11 +11,6 @@ MAX_TASKS = 60
 ICONS = {'done': '✓', 'running': '▶', 'review': '◐', 'blocked': '⏸', 'ready': '○'}
 WORDS = {'done': 'done', 'running': 'running', 'review': 'awaiting your review',
          'blocked': 'blocked', 'ready': 'ready to start'}
-
-
-def plans_dir():
-    from herdr_integration import storage_dir
-    return storage_dir() / 'plans'
 
 
 def clean_text(value, field, limit=200):
@@ -77,48 +71,32 @@ def waves(plan):
     return level
 
 
-def state_path(name):
-    return plans_dir() / f'{name}.json'
+DEFAULT_FILE = 'pageguide-plan.json'
 
 
-def save(plan, done=None):
-    path = state_path(plan['name'])
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    state = dict(plan=plan, done=sorted(done or []), saved=datetime.now(timezone.utc).isoformat())
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, 'w', encoding='utf-8') as stream:
-        json.dump(state, stream, ensure_ascii=True, indent=1)
-    return path
-
-
-def load(name=None):
-    """The named plan's state, or the most recently saved one; None when there is none."""
-    folder = plans_dir()
-    if not folder.is_dir():
-        return None
-    if name:
-        files = [state_path(name)] if ID.match(name) and state_path(name).is_file() else []
-    else:
-        files = sorted(folder.glob('*.json'), key=lambda f: f.stat().st_mtime, reverse=True)
-    for file in files:
-        try:
-            state = json.loads(file.read_text(encoding='utf-8'))
-            return dict(plan=validate(state['plan']), done=set(state.get('done', [])),
-                        saved=state.get('saved', ''))
-        except (OSError, ValueError, KeyError, TypeError):
-            continue
+def find_file(path=None):
+    """The plan file to read: the given path, $PAGEGUIDE_PLAN, or pageguide-plan.json in this folder or its repo root."""
+    explicit = path or os.environ.get('PAGEGUIDE_PLAN')
+    if explicit:
+        return Path(explicit).expanduser()
+    here = Path.cwd()
+    for folder in (here, *here.parents):
+        if (folder / DEFAULT_FILE).is_file():
+            return folder / DEFAULT_FILE
+        if (folder / '.git').exists():
+            break
     return None
 
 
-def set_done(name, task, value):
-    state = load(name)
-    if not state:
-        raise ValueError('No such plan.')
-    if task not in {t['id'] for t in state['plan']['tasks']}:
-        raise ValueError(f'{task!r} is not a task in {state["plan"]["name"]}.')
-    (state['done'].add if value else state['done'].discard)(task)
-    save(state['plan'], state['done'])
-    return state
+def load_file(path):
+    """Read and validate a plan file. Returns dict(plan, done, path); never writes anything.
+
+    A task with "done": true in the file counts as confirmed done."""
+    path = Path(path).expanduser()
+    data = json.loads(path.read_text(encoding='utf-8'))
+    plan = validate(data)
+    flagged = {t['id'] for t in data['tasks'] if isinstance(t, dict) and t.get('done') is True}
+    return dict(plan=plan, done=flagged, path=str(path.resolve()))
 
 
 def rows_by_task(plan, rows):
@@ -161,7 +139,7 @@ def attention(plan, done, rows, live, risks=None):
         tid = task['id']
         open_deps = [d for d in task['depends_on'] if d not in done]
         if stat[tid] in ('running', 'review') and open_deps:
-            notes.append(('warn', f"{tid} started before {', '.join(open_deps)} {'was' if len(open_deps) == 1 else 'were'} confirmed done"))
+            notes.append(('warn', f"{tid} started before {', '.join(open_deps)} {'was' if len(open_deps) == 1 else 'were'} marked done"))
     by_branch = {r.get('branch'): r['label'] for t in matched.values() for r in t}
     for task_id, task_rows in matched.items():
         for row in task_rows:
@@ -175,11 +153,11 @@ def attention(plan, done, rows, live, risks=None):
         tid = task['id']
         unseen = sum(r.get('new', 0) for r in matched.get(tid, []))
         if stat[tid] == 'review':
-            notes.append(('review', f'{tid} stopped and has {unseen or "its"} evidence to review; press d to confirm it done'))
+            notes.append(('review', f'{tid} stopped and has {unseen or "its"} evidence to review; press d to mark it done'))
         elif stat[tid] == 'ready':
             notes.append(('ready', f"{tid} is ready to start" + (f" ({names[tid]['agent']})" if names[tid]['agent'] else '')))
     if stat and all(v == 'done' for v in stat.values()):
-        notes.append(('ready', 'Every task is confirmed done.'))
+        notes.append(('ready', 'Every task is marked done.'))
     return notes
 
 
@@ -205,45 +183,19 @@ def plan_lines(plan, done, rows, live, risks=None):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog='pageguide.py plan', description=__doc__)
-    sub = parser.add_subparsers(dest='action', required=True)
-    sub.add_parser('add', help='Save a plan from a JSON file').add_argument('file')
-    show = sub.add_parser('show', help='Print a plan by waves (default: the latest)')
-    show.add_argument('name', nargs='?')
-    for word, text in (('done', 'Confirm a task done'), ('undone', 'Mark a task not done again')):
-        p = sub.add_parser(word, help=text)
-        p.add_argument('task')
-        p.add_argument('--plan')
-    sub.add_parser('list', help='List saved plans')
-    sub.add_parser('remove', help='Delete a saved plan').add_argument('name')
+    parser = argparse.ArgumentParser(prog='pageguide.py plan', description='Read a plan file and print it by waves (read-only)')
+    parser.add_argument('file', nargs='?', help=f'Plan JSON (default: $PAGEGUIDE_PLAN or {DEFAULT_FILE})')
     args = parser.parse_args(argv)
     try:
-        if args.action == 'add':
-            data = json.loads(Path(args.file).expanduser().read_text(encoding='utf-8'))
-            plan = validate(data)
-            old = load(plan['name'])
-            save(plan, old['done'] & {t['id'] for t in plan['tasks']} if old else None)
-            print(f"Saved plan {plan['name']!r}: {len(plan['tasks'])} tasks in {max(waves(plan).values())} waves.")
-            print('Start each agent with PAGEGUIDE_LABEL=<task id> so the dashboard can match it to its task.')
-        elif args.action in ('done', 'undone'):
-            state = set_done(args.plan, args.task, args.action == 'done')
-            print(f"{args.task}: {'confirmed done' if args.action == 'done' else 'marked not done'} in {state['plan']['name']}.")
-        elif args.action == 'list':
-            folder = plans_dir()
-            found = sorted(f.stem for f in folder.glob('*.json')) if folder.is_dir() else []
-            print('\n'.join(found) if found else 'No plans saved. Create one with: pg plan add PLAN.json')
-        elif args.action == 'remove':
-            if not ID.match(args.name) or not state_path(args.name).is_file():
-                raise ValueError('No such plan.')
-            state_path(args.name).unlink()
-            print(f'Removed {args.name}.')
-        else:
-            state = load(args.name)
-            if not state:
-                raise ValueError('No plan saved. Create one with: pg plan add PLAN.json')
-            print(f"Plan {state['plan']['name']}")
-            for kind, text, _ in plan_lines(state['plan'], state['done'], [], {}):
-                print(text)
+        path = find_file(args.file)
+        if not path:
+            raise ValueError(f'No plan file. Pass one, set PAGEGUIDE_PLAN, or create {DEFAULT_FILE}.')
+        state = load_file(path)
+        plan = state['plan']
+        print(f"Plan {plan['name']}  ({state['path']})")
+        for kind, text, _ in plan_lines(plan, state['done'], [], {}):
+            print(text)
+        print(f"{len(plan['tasks'])} tasks in {max(waves(plan).values())} waves. Start each agent with PAGEGUIDE_LABEL=<task id>.")
         return 0
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         print('pageguide: ' + str(exc), file=sys.stderr)

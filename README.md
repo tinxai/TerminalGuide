@@ -251,7 +251,7 @@ Evidence from codex · retry-fix  (app@retry-fix)
 | `r` / `u` | Mark an agent's evidence seen / new again |
 | `x` / `X` | Stop the selected agent (asks first); `X` force-kills one that ignores `x` |
 | `c` | Recheck overlaps now |
-| `p` | Switch to the [plan view](#plan-how-the-agents-relate) |
+| `p` | Switch to the [plan view](#see-how-the-agents-relate) |
 | `q` | Quit |
 
 Each saved answer is one line, showing its first citation and `(+N more)`. Press `→` on it to
@@ -270,11 +270,12 @@ runs. The `⚠` warnings come from the same check as `pg conflicts` and refresh 
 seconds. `--agent`, `--repo`, `--branch` and `--label` narrow what it shows, and `--once`
 prints a single frame as text.
 
-### Plan how the agents relate
+### See how the agents relate
 
-Parallel agents are rarely independent: the retry change should wait for the auth refactor. Write
-the plan once, and the dashboard shows who waits for whom, as in ParallelPilot's planning
-step. A plan is a short JSON file:
+Parallel agents are rarely independent: the retry change should wait for the auth refactor.
+PageGuide does not plan or run agents. You (or an agent you ask) keep the plan in a file, and
+the dashboard **reads** it to show who waits for whom, as in ParallelPilot's planning step. A
+plan is a short JSON file, by default `pageguide-plan.json` in your repo:
 
 ```json
 {"name": "checkout", "tasks": [
@@ -286,16 +287,16 @@ step. A plan is a short JSON file:
 ```
 
 ```sh
-pg plan add plan.json          # saves it; rejects unknown ids and dependency loops
-PAGEGUIDE_LABEL=auth claude    # start each agent in its own worktree, labelled with its task id
-pg dashboard --plan checkout   # or press p inside the dashboard
+PAGEGUIDE_LABEL=auth claude     # start each agent in its own worktree, labelled with its task id
+pg dashboard --plan plan.json   # or press p; it finds pageguide-plan.json in your repo, or $PAGEGUIDE_PLAN
+pg plan plan.json               # just print the plan by waves (and check it is valid)
 ```
 
 ```text
 PageGuide plan  ·  checkout  ·  1/4 done  ·  1 running
 
 Needs attention
-⚠ retry started before auth was confirmed done
+⚠ retry started before auth was marked done
 ⚠ auth and retry changed the same lines (api.py)
 ● docs is ready to start (claude)
 
@@ -310,18 +311,18 @@ Wave 3  (after wave 2)
     ↳ after auth ▶
 ```
 
-Tasks are grouped into waves, and the **Needs attention** list is your triage: an agent that
-started before its dependency was confirmed done, two tasks that changed the same lines, work
-that stopped and waits for your review, and tasks that can start now. An agent is matched to its
-task by its label (`PAGEGUIDE_LABEL`), and a task counts as **done only when you confirm it**
-with `d` (the agents never do): `○` ready, `⏸` blocked, `▶` running, `◐` stopped with evidence
+Tasks are grouped into waves, and **Needs attention** is your triage: an agent that started
+before its dependency was marked done, two tasks that changed the same lines, work that stopped
+and waits for your review, and tasks that can start now. An agent is matched to its task by its
+label (`PAGEGUIDE_LABEL`). Status: `○` ready, `⏸` blocked, `▶` running, `◐` stopped with evidence
 to review, `✓` done.
 
-In the plan view: `↑↓` pick a task, `Enter` opens its newest evidence, `d` / `D` confirm or
-undo done, `x` stops its agent, `r` marks its evidence seen, `p` or `Esc` goes back to the agent
-list. From the shell, `pg plan show`, `pg plan done TASK`, `pg plan undone TASK`, `pg plan list`
-and `pg plan remove NAME` do the same. PageGuide records the plan and the relations. It does not
-start agents or create worktrees for you.
+**PageGuide never edits your plan file.** A task is done when you put `"done": true` on it in the
+file, or press `d` on it in the plan view, which is your own mark kept by the dashboard (like
+the seen marks) and never written to the plan. Agents are told not to mark tasks done.
+
+In the plan view: `↑↓` pick a task, `Enter` opens its newest evidence, `d` / `D` mark or unmark
+done, `x` stops its agent, `r` marks its evidence seen, `p` or `Esc` goes back to the agent list.
 
 ### Spot conflicts between agents
 
