@@ -89,6 +89,7 @@ class WorkspaceTests(unittest.TestCase):
         bad = copy.deepcopy(self.plan);bad['flow'].append(bad['flow'][0]);variants.append(bad)
         bad = copy.deepcopy(self.plan);bad['edges'][0]['to']='absent';variants.append(bad)
         bad = copy.deepcopy(self.plan);bad['edges'][0]['to']=[];variants.append(bad)
+        bad = copy.deepcopy(self.plan);bad['edges'][0]['style']='dotted';variants.append(bad)
         for value in variants:
             self.manifest.write_text(json.dumps(value))
             with self.subTest(plan=value),self.assertRaises(ValueError):self.document()
@@ -262,12 +263,27 @@ class WorkspaceTests(unittest.TestCase):
         doc = self.document()
         doc['flow'][0]['group'] = 'Intake'
         doc['flow'][1]['group'] = 'Execution'
+        doc['flow'][0]['short_label'] = 'Start'
+        doc['edges'][0]['style'] = 'dashed'
         overview, meta = render_v2(doc, width=100, root_dir=doc['root'])
         self.assertIn('STAGES · click to zoom', overview)
         self.assertIn('STAGE HANDOFFS', overview)
-        self.assertIn('[01a→02a] calls ▶', overview)
+        self.assertIn('[01a→02a] calls ▷', overview)
+        self.assertIn('Start', overview)
         self.assertEqual([node['address'] for node in meta['nodes']], ['01a', '02a'])
         self.assertEqual(meta['stage_routes'], 1)
+        edge_hit = meta['edge_hits'][-1]
+        self.assertEqual(hit_v2_target(meta, edge_hit['x'], edge_hit['y']),
+                         ('edge', 'edge:0'))
+        edge_detail, edge_meta = render_v2(doc, width=100, root_dir=doc['root'],
+                                           focus='edge:0')
+        self.assertIn('CONNECTION FOCUS · 01a → 02a', edge_detail)
+        self.assertIn('CONNECTION DETAIL', edge_detail)
+        self.assertEqual(edge_meta['focus_edge'], 0)
+        self.assertIsNone(parent_v2_focus(doc, edge_meta))
+        wide_detail, wide_meta = render_v2(doc, width=280, root_dir=doc['root'])
+        self.assertEqual(wide_meta['width'], 280)
+        self.assertIn('Start', wide_detail)
         stage = meta['stage_hits'][1]
         self.assertEqual(hit_v2_target(meta, stage['x'], stage['y']),
                          ('stage', 'Execution'))

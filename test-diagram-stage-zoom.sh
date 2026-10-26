@@ -51,11 +51,19 @@ assert 'STAGES · click to zoom' in overview_text
 assert 'STAGE 03 / ONLINE RAG' in overview_text
 assert 'STAGE HANDOFFS' in overview_text
 assert 'LEGEND' in overview_text
-assert 'label ▶ relationship' in overview_text
+assert 'solid ▶ primary' in overview_text and 'dashed ▷ return/async' in overview_text
 assert 'writes raw records ▶' in overview_text
-assert '[03d→04a] Context retriever · searches chunks · Vector index' in overview_text
+assert '[03d→04a] Retriever · searches chunks · Vector index' in overview_text
 assert '[03d→04a] searches chunks ▶' in overview_text
 assert overview_meta['stage_routes'] > 0
+assert overview_meta['width'] == 151
+edge_hit = [hit for hit in overview_meta['edge_hits'] if hit['index'] == 10][-1]
+assert hit_target(overview_meta, edge_hit['x'], edge_hit['y']) == ('edge', 'edge:10')
+edge_view, edge_meta = render(doc, width=220, root_dir=doc['root'], focus='edge:10')
+assert edge_meta['focus_edge'] == 10
+assert len(edge_meta['nodes']) == 2
+assert 'CONNECTION FOCUS · 03d → 04a' in plain(edge_view)
+assert edge_meta['width'] == 220
 
 online_rag = next(hit for hit in overview_meta['stage_hits']
                   if hit['group'] == 'Online RAG')
@@ -84,10 +92,10 @@ assert 'NODE FOCUS · API gateway' in component_text
 assert 'DIRECT CONNECTIONS' in component_text
 assert 'SOURCE EVIDENCE' in component_text
 assert 'result = orchestrator(request["question"])' in component_text
-assert 'User question · submits request · API gateway' in component_text
-assert 'API gateway · dispatches question · RAG orchestrator' in component_text
-assert 'Grounded response · returns response · API gateway' in component_text
-assert 'API gateway · updates interface · User question' in component_text
+assert 'Question · submits request · API' in component_text
+assert 'API · dispatches question · Orchestrator' in component_text
+assert 'Response · returns response · API' in component_text
+assert 'API · updates interface · Question' in component_text
 
 # Escape/back semantics: component -> stage -> map.
 assert parent_focus(doc, component_meta) == 'Online RAG'

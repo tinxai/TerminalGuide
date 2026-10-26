@@ -61,7 +61,7 @@ cross_stage = sum(
     != next(step for step in doc["flow"] if step["id"] == edge["to"])["group"])
 assert wmeta["stage_routes"] == cross_stage
 assert "LEGEND" in text and "database" in text, "component legend"
-assert "label ▶ relationship" in text, "relationship legend"
+assert "solid ▶ primary" in text and "dashed ▷ return/async" in text, "relationship style legend"
 assert "writes raw records ▶" in text, "relationship text should sit between components"
 
 # Tier 2 — braille-subpixel connectors

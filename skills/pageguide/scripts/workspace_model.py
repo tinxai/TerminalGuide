@@ -109,14 +109,22 @@ def validate_workspace(value):
         group = item.get('group', '')
         if group:
             group = text(group, 'step group')
-        steps.append(dict(id=key, label=text(item.get('label'), 'step label'), file=path,
+        label = text(item.get('label'), 'step label')
+        short_label = item.get('short_label', '')
+        if short_label:
+            short_label = text(short_label, 'step short label')
+        steps.append(dict(id=key, label=label, short_label=short_label, file=path,
                           annotation=anchor, kind=kind, group=group))
     links = []
     for item in edges:
         if (not isinstance(item, dict) or not isinstance(item.get('from'), str)
                 or not isinstance(item.get('to'), str) or item['from'] not in step_ids or item['to'] not in step_ids):
             raise ValueError('Flow edge references a missing step.')
-        links.append({'from': item['from'], 'to': item['to'], 'label': text(item.get('label'), 'edge label')})
+        style = item.get('style', 'solid')
+        if style not in ('solid', 'dashed'):
+            raise ValueError('Workspace edge style must be solid or dashed.')
+        links.append({'from': item['from'], 'to': item['to'],
+                      'label': text(item.get('label'), 'edge label'), 'style': style})
     # Rebuild the citation index rather than trusting saved, redundant indices.
     annotations = []
     for file_index, file in enumerate(normalized):

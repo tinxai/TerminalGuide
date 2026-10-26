@@ -6,7 +6,7 @@ cannot emit. Ctrl-clicking an evidence link opens this when the snapshot is a
 component diagram; it falls back to the classic curses workspace viewer when the
 terminal is not colour-capable or the raw-mode viewer cannot start.
 
-Scroll with the arrows / PgUp / PgDn. Click a stage or card for semantic zoom;
+Scroll with the arrows / PgUp / PgDn. Click a stage, card, or connection for semantic zoom;
 click the focused card again (or press Enter) to open its exact source in the
 classic workspace. Press 0 to restore the map, G to return to the normal
 workspace, and Q to close. OSC 8 links remain available in terminals that bypass mouse reporting
@@ -17,7 +17,7 @@ import sys
 
 from code_diagram_v2 import render
 
-FOOTER = (' Q quit · click stage/card to zoom · click ↗ for source · Esc back · '
+FOOTER = (' Q quit · click stage/card/line to zoom · click ↗ for source · Esc back · '
           '0 map · ↑/↓ or wheel scroll · G workspace ')
 
 
@@ -32,11 +32,16 @@ def hit_target(meta, x, y):
     for hit in meta.get('node_hits', []):
         if hit['x'] <= x < hit['x'] + hit['width'] and hit['y'] <= y < hit['y'] + hit['height']:
             return 'node', hit['id']
+    for hit in reversed(meta.get('edge_hits', [])):
+        if hit['x'] <= x < hit['x'] + hit['width'] and hit['y'] <= y < hit['y'] + hit['height']:
+            return 'edge', hit['edge']
     return None
 
 
 def parent_focus(doc, meta):
     """Move one semantic level up: node → stage → system map."""
+    if meta.get('focus_edge') is not None:
+        return None
     if meta.get('focus_node') is not None:
         return doc['flow'][meta['focus_node']].get('group') or 'Ungrouped'
     if meta.get('focus_group') is not None:
@@ -139,7 +144,7 @@ def view_diagram(doc, index=0, force=False):
                                     selected = value
                                     handoff = True
                                     break
-                                if kind == 'stage':
+                                if kind in ('stage', 'edge'):
                                     focus, top = value, 0
                                 else:
                                     selected = next(i for i, step in enumerate(doc['flow'])

@@ -1,5 +1,10 @@
 # Authoring source-linked terminal architecture diagrams
 
+Visual planning reference: [`assets/planner-flow-reference.png`](assets/planner-flow-reference.png).
+Use its wide swimlane composition, restrained card copy, visually distinct
+primary/exception paths, and direct endpoint routing as design guidance—not as
+source evidence or a layout to copy literally.
+
 Read this reference whenever the user asks for an architecture, component,
 pipeline, dependency or flow diagram. The diagram is a PageGuide code workspace,
 not an image, Mermaid document or inferred runtime trace. Every component opens
@@ -45,17 +50,19 @@ verified source from the immutable workspace snapshot.
     ]}
   ],
   "flow": [
-    {"id": "collector", "label": "Document collector", "kind": "input",
-     "group": "Ingestion", "file": "pipeline.py", "annotation": "collect"}
+    {"id": "collector", "label": "Document collector", "short_label": "Collector",
+     "kind": "input", "group": "Ingestion", "file": "pipeline.py", "annotation": "collect"}
   ],
   "edges": [
-    {"from": "collector", "to": "raw_store", "label": "writes raw records"}
+    {"from": "collector", "to": "raw_store", "label": "writes raw records", "style": "solid"}
   ]
 }
 ```
 
-Required flow fields are `id`, `label`, `file` and `annotation`. Optional `kind`
-controls the terminal badge and card treatment:
+Required flow fields are `id`, `label`, `file` and `annotation`. Use optional
+`short_label` for the compact card name while retaining `label` as the complete
+semantic name. Prefer one or two words on the card. Optional `kind` controls the
+terminal badge and card treatment:
 
 | kind | rendered badge | use for |
 |---|---|---|
@@ -67,7 +74,9 @@ controls the terminal badge and card treatment:
 | `output` | `⟦ ■ ⟧` | response or terminal result |
 
 `⛁` is intentionally used instead of `🗃`: emoji often occupies two terminal
-cells and breaks borders. Do not add drawing coordinates. Layout, colors, icons,
+cells and breaks borders. An edge may set `style` to `solid` (the default,
+primary flow) or `dashed` (return, asynchronous, optional or exception flow).
+Do not add drawing coordinates. Layout, colors, icons, terminal-width expansion,
 arrow-pane fallback and hit targets are renderer responsibilities.
 
 ## Grouping and 4×4 dashboards
@@ -124,7 +133,8 @@ order.
 ## Interaction supplied automatically
 
 The normal evidence workspace remains the entry point. Press **G** to open the
-truecolor viewer, where `group` values become numbered stages connected in an
+truecolor viewer. It consumes the full live terminal width and redistributes
+columns whenever the terminal is resized. `group` values become numbered stages connected in an
 always-visible stage strip and bounded stage lanes. Every component gets a distinct identity color while
 its icon preserves semantic kind. Adjacent connectors reserve a label lane so the
 relationship verb appears between the parts. Every cross-stage edge is also
@@ -133,8 +143,10 @@ corridor; the handoff ledger remains a textual summary rather than a substitute
 for the connection. Every card receives a stable stage-local address (`01a`,
 `01b`, …), and route labels use exact endpoint pairs such as `[03d→04a]` instead
 of naming only the two stages. The legend explains component/stage colors, kinds, handoffs,
-returns and self-links. Click a stage to isolate it; click a component to zoom
-again into its evidence and direct connections. The Source Evidence heading and
+returns and self-links. Solid arrows denote primary flow; dashed arrows denote
+return/asynchronous/exception flow. Click a stage to isolate it, click a
+component to zoom into its evidence, or click any visible connector/relationship
+label to isolate that exact source→target connection. The Source Evidence heading and
 **↗** affordance open its exact cited source. Arrow keys, Page Up/Down and the
 mouse wheel scroll the canvas. Escape moves back one level, **0** restores the
 system map, and **G** returns to the normal workspace. Enter on a focused
@@ -164,6 +176,8 @@ Before returning a citation, verify:
 - every node resolves to an existing file annotation;
 - every quote exists inside its declared line range;
 - every edge endpoint exists and its label describes an evidenced relationship;
+- card names use concise `short_label` values when full labels are long;
+- `style: "dashed"` is reserved for a meaningful alternate/return/asynchronous path;
 - the main path follows authored node order;
 - group members are contiguous and group names describe subsystems;
 - database/index/registry nodes use `kind: "database"`;
