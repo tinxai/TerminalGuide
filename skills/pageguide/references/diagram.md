@@ -77,6 +77,8 @@ terminal badge and card treatment:
 cells and breaks borders. Legacy edge `style` values are accepted but carry no
 meaning; do not encode primary, return, asynchronous or exception semantics in
 line style. The staged renderer uses one consistent dashed relationship style.
+Different-colored routes never fuse: converging edges use separate target ports,
+and crossings use a horizontal overpass with a one-cell gap in the vertical line.
 Do not add drawing coordinates. Layout, colors, icons, terminal-width expansion,
 arrow-pane fallback and hit targets are renderer responsibilities.
 
@@ -183,6 +185,7 @@ Before returning a citation, verify:
 - every relationship label contains no more than two words;
 - no meaning is assigned to solid versus dashed line styles;
 - multiple outgoing relationships share one source stem before branching;
+- different-colored routes use separate target ports and never merge at crossings;
 - the main path follows authored node order;
 - group members are contiguous and group names describe subsystems;
 - database/index/registry nodes use `kind: "database"`;

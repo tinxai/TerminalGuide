@@ -65,7 +65,9 @@ side corridors and enter their actual targets. Cards use stable stage-local
 addresses (`01a`, `01b`, …), so handoff routes and the ledger identify exact
 endpoints such as `[03d→04a]`; the ledger also preserves every label as a compact summary. The legend explains colors, kinds
 and route notation. Every node has one output stem; multiple outgoing
-relationships branch only after sharing that stem. Clicking a stage isolates its components;
+relationships branch only after sharing that stem. Different-colored routes
+enter separate target ports and use non-joining overpasses wherever they cross.
+Clicking a stage isolates its components;
 clicking a component zooms to its source evidence and direct relationships;
 clicking a connector or relationship label isolates that exact edge and its two
 endpoints without changing graph identity. Component headers use larger multi-cell badges such

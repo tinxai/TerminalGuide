@@ -447,7 +447,19 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
     # Cross-stage edges reserve corridors outside stage frames.
     arrows, edge_labels, handoff_labels, stage_paths, edge_hits = [], [], [], [], []
     source_ports = {}
+    # Converging relationships get separate entry ports. Their colors therefore
+    # remain distinct all the way to the target instead of merging into one rail.
+    incoming_counts = {}
+    target_port_offsets = {}
+    for edge_index, edge in enumerate(doc['edges']):
+        target_index = indices[edge['to']]
+        rank = incoming_counts.get(target_index, 0)
+        incoming_counts[target_index] = rank + 1
+        distance = (rank // 2 + 1) * 3
+        offset = -distance if rank % 2 == 0 else distance
+        target_port_offsets[edge_index] = offset
     handoff_slots = {}
+    target_slots = {}
     source_slots = {}
     stage_route_count = 0
     corridor_channels = max(1, ROUTE_GUTTER - 3)
@@ -476,19 +488,23 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
                             'down' if down else 'up')
                 slot = handoff_slots.get(slot_key, 0) % 5
                 handoff_slots[slot_key] = handoff_slots.get(slot_key, 0) + 1
+                target_side = 'top' if down else 'bottom'
+                target_key = (dst['group'], target_side)
+                target_slot = target_slots.get(target_key, 0) % 5
+                target_slots[target_key] = target_slots.get(target_key, 0) + 1
                 stage_route_count += 1
                 source_x = (node['x'] + CARD_W // 2) * 2
-                target_x = (dst['x'] + CARD_W // 2) * 2
+                target_x = (dst['x'] + CARD_W // 2 + target_port_offsets[edge_index]) * 2
                 source_y = (node['y'] + CARD_H) * 4
                 source_lane = (lane_bounds[node['group']][1] + 1 + slot) * 4
                 if down:
-                    target_lane = (lane_bounds[dst['group']][0] - 1) * 4
+                    target_lane = (lane_bounds[dst['group']][0] - 1 - target_slot) * 4
                     target_y = dst['y'] * 4
-                    arrow = (dst['x'] + CARD_W // 2, dst['y'] - 1, '▾', accent)
+                    arrow = (target_x // 2, dst['y'] - 1, '▾', accent)
                 else:
-                    target_lane = (lane_bounds[dst['group']][1] + 1) * 4
+                    target_lane = (lane_bounds[dst['group']][1] + max(1, 5 - target_slot)) * 4
                     target_y = (dst['y'] + CARD_H) * 4
-                    arrow = (dst['x'] + CARD_W // 2, dst['y'] + CARD_H, '▴', accent)
+                    arrow = (target_x // 2, dst['y'] + CARD_H, '▴', accent)
                 if adjacent_stages and down:
                     # Adjacent stages share the gap between their frames. Route
                     # directly between endpoint columns instead of taking every
@@ -525,7 +541,7 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
                         f"[{node['address']}→{dst['address']}] {label} {arrow_mark}", 44)
                     label_x = MARGIN + 2
                 char_points = [(x // 2, y // 4) for x, y in points]
-                stage_paths.append((char_points, color, edge_style, edge_index))
+                stage_paths.append((char_points, color, edge_style, edge_index, node['index']))
                 if edge_style == 'dashed':
                     arrow = (*arrow[:2], {'▾': '▿', '▴': '▵'}.get(arrow[2], arrow[2]), arrow[3])
                 arrows.append(arrow)
@@ -540,13 +556,13 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
                 # stem. Multiple outgoing edges share that stem, then branch in
                 # separate lanes instead of growing several independent ports.
                 source_x = node['x'] + CARD_W // 2
-                target_x = dst['x'] + CARD_W // 2
+                target_x = dst['x'] + CARD_W // 2 + target_port_offsets[edge_index]
                 source_y = node['y'] + CARD_H
                 route_y = source_y + 1 + source_slot
                 target_y = dst['y'] + CARD_H
                 char_points = [(source_x, source_y), (source_x, route_y),
                                (target_x, route_y), (target_x, target_y)]
-                stage_paths.append((char_points, color, 'dashed', edge_index))
+                stage_paths.append((char_points, color, 'dashed', edge_index, node['index']))
                 arrows.append((target_x, target_y, '▵', accent))
                 relation = short(label + ' ▷', CARD_W + 2)
                 midpoint = (source_x + target_x) // 2
@@ -559,13 +575,13 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
                                           height=max(1, abs(y1 - y0) + 1)))
             elif cls == 'wrap':
                 source_x = node['x'] + CARD_W // 2
-                target_x = dst['x'] + CARD_W // 2
+                target_x = dst['x'] + CARD_W // 2 + target_port_offsets[edge_index]
                 source_y = node['y'] + CARD_H
                 route_y = source_y + 1 + source_slot
                 target_y = dst['y']
                 char_points = [(source_x, source_y), (source_x, route_y),
                                (target_x, route_y), (target_x, target_y)]
-                stage_paths.append((char_points, color, 'dashed', edge_index))
+                stage_paths.append((char_points, color, 'dashed', edge_index, node['index']))
                 arrows.append((target_x, target_y - 1, '▿', accent))
                 for (x0, y0), (x1, y1) in zip(char_points, char_points[1:]):
                     edge_hits.append(dict(edge=f"edge:{edge_index}", index=edge_index,
@@ -577,20 +593,26 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
     # produce real corners/intersections instead of dotted parallel braille rails.
     route_cells = {}
     LEFT, RIGHT, UP, DOWN = 1, 2, 4, 8
-    for points, route_color, route_style, _ in stage_paths:
+    for path_order, (points, route_color, route_style, _, source_index) in enumerate(stage_paths):
         for (x0, y0), (x1, y1) in zip(points, points[1:]):
             if y0 == y1:
                 lo, hi = sorted((x0, x1))
                 for x in range(lo, hi + 1):
                     mask = (LEFT if x > lo else 0) | (RIGHT if x < hi else 0)
-                    old_mask, _, _ = route_cells.get((x, y0), (0, route_color, route_style))
-                    route_cells[(x, y0)] = (old_mask | mask, route_color, route_style)
+                    sources = route_cells.setdefault((x, y0), {})
+                    old_mask, _, _, _ = sources.get(
+                        source_index, (0, route_color, route_style, path_order))
+                    sources[source_index] = (
+                        old_mask | mask, route_color, route_style, path_order)
             else:
                 lo, hi = sorted((y0, y1))
                 for y in range(lo, hi + 1):
                     mask = (UP if y > lo else 0) | (DOWN if y < hi else 0)
-                    old_mask, _, _ = route_cells.get((x0, y), (0, route_color, route_style))
-                    route_cells[(x0, y)] = (old_mask | mask, route_color, route_style)
+                    sources = route_cells.setdefault((x0, y), {})
+                    old_mask, _, _, _ = sources.get(
+                        source_index, (0, route_color, route_style, path_order))
+                    sources[source_index] = (
+                        old_mask | mask, route_color, route_style, path_order)
     route_glyph = {
         LEFT | RIGHT: '─', UP | DOWN: '│', RIGHT | DOWN: '┌',
         LEFT | DOWN: '┐', RIGHT | UP: '└', LEFT | UP: '┘',
@@ -598,7 +620,22 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
         RIGHT | UP | DOWN: '├', LEFT | UP | DOWN: '┤',
         LEFT | RIGHT | UP | DOWN: '┼',
     }
-    for (route_x, route_y), (mask, route_color, route_style) in route_cells.items():
+    route_crossings = []
+    for (route_x, route_y), source_routes in route_cells.items():
+        contributions = list(source_routes.items())
+        if len(contributions) > 1:
+            # Never fuse differently colored sources into a junction. A straight
+            # horizontal route gets the visible overpass while the vertical line
+            # pauses for one cell, making the crossing clearly non-connecting.
+            route_crossings.append(dict(
+                x=route_x, y=route_y,
+                sources=[part_addresses[index] for index, _ in contributions]))
+            straight_horizontal = [item for item in contributions
+                                   if item[1][0] == LEFT | RIGHT]
+            source_index, selected = ((straight_horizontal or contributions)[-1])
+        else:
+            source_index, selected = contributions[0]
+        mask, route_color, route_style, _ = selected
         glyph = route_glyph.get(mask, '·')
         if route_style == 'dashed':
             glyph = {LEFT | RIGHT: '┄', UP | DOWN: '┊'}.get(mask, glyph)
@@ -706,7 +743,7 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
         run(grid, lx + 2, legend_y + 2, f"{key}  ", fg=MUTED, dim=True)
         lx += 2 + len(key) + 2
     run(grid, MARGIN, legend_y + 3,
-        '┄┄ relationship ▷   [03d→04a] exact handoff   one shared output stem   click line to zoom',
+        '┄┄ relationship ▷   exact handoff   shared output stem   color-safe crossing   click line to zoom',
         fg=MUTED, dim=True)
 
     out = serialize_html(grid) if fmt == 'html' else serialize(grid)
@@ -715,6 +752,8 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
                  for node in nodes]
     return out, dict(nodes=nodes, node_hits=node_hits, stage_hits=stage_hits,
                      edge_hits=edge_hits, source_ports=list(source_ports.values()),
+                     route_crossings=route_crossings,
+                     crossing_policy='horizontal-overpass',
                      source_hits=source_hits, stages=stages,
                      focus=focus, focus_group=focus_group, focus_node=focus_node,
                      focus_edge=focus_edge, columns=columns, width=width,

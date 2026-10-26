@@ -51,7 +51,8 @@ assert 'STAGES · click to zoom' in overview_text
 assert 'STAGE 03 / ONLINE RAG' in overview_text
 assert 'STAGE HANDOFFS' in overview_text
 assert 'LEGEND' in overview_text
-assert '┄┄ relationship ▷' in overview_text and 'one shared output stem' in overview_text
+assert '┄┄ relationship ▷' in overview_text and 'color-safe crossing' in overview_text
+assert overview_meta['crossing_policy'] == 'horizontal-overpass'
 assert 'writes raw ▷' in overview_text
 assert '[03d→04a] Retriever · searches chunks · Vector index' in overview_text
 assert '[03d→04a] searches chunks ▷' in overview_text

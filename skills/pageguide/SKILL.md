@@ -121,7 +121,8 @@ multi-file explanation, not only for an explicit "diagram" request:
 Optional node `kind` values select terminal badges; `short_label` keeps card
 names compact while preserving the full semantic label. Connections use one
 consistent dashed visual treatment with no semantic distinction between line
-styles. Multiple edges from a component share one output stem before branching.
+styles. Multiple edges from a component share one output stem before branching;
+different-colored routes use separate target ports and non-joining overpasses.
 The viewer consumes the live terminal width and supplies the
 responsive layout, 4×4 dashboard, numbered stages, distinct component colors,
 labeled between-card and cross-stage handoffs, a visual legend, click-to-zoom

@@ -61,7 +61,8 @@ cross_stage = sum(
     != next(step for step in doc["flow"] if step["id"] == edge["to"])["group"])
 assert wmeta["stage_routes"] == cross_stage
 assert "LEGEND" in text and "database" in text, "component legend"
-assert "┄┄ relationship ▷" in text and "one shared output stem" in text, "relationship legend"
+assert "┄┄ relationship ▷" in text and "color-safe crossing" in text, "relationship legend"
+assert wmeta['crossing_policy'] == 'horizontal-overpass'
 assert "writes raw ▷" in text, "relationship text should sit on its connection lane"
 
 # Tier 2 — consistent cell-aligned dashed connectors and hollow arrowheads
