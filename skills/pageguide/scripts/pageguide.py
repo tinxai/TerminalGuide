@@ -213,6 +213,9 @@ def main(argv=None):
         reexec_in_venv("pdf")
         from pdf_evidence import main as pdf_main
         return pdf_main(argv[1:])
+    if argv and argv[0] == "plan":
+        from plan import main as plan_main
+        return plan_main(argv[1:])
     if argv and argv[0] == "dashboard":
         from dashboard import main as dashboard_main
         return dashboard_main(argv[1:])
@@ -234,6 +237,7 @@ def main(argv=None):
     collection = sub.add_parser('collection',help='Group an answer and PDF/web/image citations in one evidence pane')
     collection.add_argument('manifest',help='JSON answer claims and explicit saved evidence citations')
     collection.add_argument('--json',action='store_true',help='Print structured citation data')
+    sub.add_parser("plan", help="Plan parallel agents: tasks, dependencies and who is blocked on whom")
     sub.add_parser("dashboard", help="Full-screen view of every agent and its evidence")
     sub.add_parser("conflicts", help="Find where parallel agents (git worktrees) changed the same lines")
     sub.add_parser("inbox", help="List recent evidence from every agent on this machine")

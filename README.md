@@ -251,6 +251,7 @@ Evidence from codex · retry-fix  (app@retry-fix)
 | `r` / `u` | Mark an agent's evidence seen / new again |
 | `x` / `X` | Stop the selected agent (asks first); `X` force-kills one that ignores `x` |
 | `c` | Recheck overlaps now |
+| `p` | Switch to the [plan view](#plan-how-the-agents-relate) |
 | `q` | Quit |
 
 Each saved answer is one line, showing its first citation and `(+N more)`. Press `→` on it to
@@ -268,6 +269,59 @@ itself; anything the agent already started may keep running.
 runs. The `⚠` warnings come from the same check as `pg conflicts` and refresh about every 15
 seconds. `--agent`, `--repo`, `--branch` and `--label` narrow what it shows, and `--once`
 prints a single frame as text.
+
+### Plan how the agents relate
+
+Parallel agents are rarely independent: the retry change should wait for the auth refactor. Write
+the plan once, and the dashboard shows who waits for whom, as in ParallelPilot's planning
+step. A plan is a short JSON file:
+
+```json
+{"name": "checkout", "tasks": [
+  {"id": "schema", "title": "Fix the orders schema", "agent": "codex"},
+  {"id": "auth",   "title": "Refactor login",        "agent": "claude", "depends_on": ["schema"]},
+  {"id": "retry",  "title": "Add request retry",     "agent": "pi",     "depends_on": ["auth"]},
+  {"id": "docs",   "title": "Update the docs",       "agent": "claude"}
+]}
+```
+
+```sh
+pg plan add plan.json          # saves it; rejects unknown ids and dependency loops
+PAGEGUIDE_LABEL=auth claude    # start each agent in its own worktree, labelled with its task id
+pg dashboard --plan checkout   # or press p inside the dashboard
+```
+
+```text
+PageGuide plan  ·  checkout  ·  1/4 done  ·  1 running
+
+Needs attention
+⚠ retry started before auth was confirmed done
+⚠ auth and retry changed the same lines (api.py)
+● docs is ready to start (claude)
+
+Wave 1  (can start now)
+▸ ✓ schema     codex    done            Fix the orders schema
+  ○ docs       claude   ready to start  Update the docs
+Wave 2  (after wave 1)
+  ▶ auth       claude   running · 1 new Refactor login
+    ↳ after schema ✓
+Wave 3  (after wave 2)
+  ◐ retry      pi       awaiting your review · 1 new
+    ↳ after auth ▶
+```
+
+Tasks are grouped into waves, and the **Needs attention** list is your triage: an agent that
+started before its dependency was confirmed done, two tasks that changed the same lines, work
+that stopped and waits for your review, and tasks that can start now. An agent is matched to its
+task by its label (`PAGEGUIDE_LABEL`), and a task counts as **done only when you confirm it**
+with `d` (the agents never do): `○` ready, `⏸` blocked, `▶` running, `◐` stopped with evidence
+to review, `✓` done.
+
+In the plan view: `↑↓` pick a task, `Enter` opens its newest evidence, `d` / `D` confirm or
+undo done, `x` stops its agent, `r` marks its evidence seen, `p` or `Esc` goes back to the agent
+list. From the shell, `pg plan show`, `pg plan done TASK`, `pg plan undone TASK`, `pg plan list`
+and `pg plan remove NAME` do the same. PageGuide records the plan and the relations. It does not
+start agents or create worktrees for you.
 
 ### Spot conflicts between agents
 

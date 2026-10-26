@@ -206,6 +206,50 @@ def render(rows, selected, focus, item_selected, risks, width, height, now_text=
     return lines
 
 
+PLAN_KEYS = '↑↓ task  Enter open evidence  d confirm done  D undo  x stop  r seen  p agents  q quit'
+
+
+def task_order(plan, done, rows, live):
+    import plan as planning
+    return [tid for kind, _, tid in planning.plan_lines(plan, done, rows, live) if kind == 'task']
+
+
+def plan_screen(state, rows, live, risks, selected, width, height, notice=''):
+    """The plan view: attention list, then tasks grouped by wave with what each waits for."""
+    import plan as planning
+    plan, done = state['plan'], state['done']
+    stat = planning.statuses(plan, done, rows, live)
+    lines = [(f"PageGuide plan  ·  {plan['name']}  ·  {sum(1 for v in stat.values() if v == 'done')}/{len(stat)} done"
+              f"  ·  {sum(1 for v in stat.values() if v == 'running')} running", 'head'), ('', 'plain')]
+    notes = planning.attention(plan, done, rows, live, risks)
+    if notes:
+        lines.append(('Needs attention', 'head'))
+        limit = max(1, min(5, (height - 8) // 3))  # leave the tasks room on a small screen
+        for kind, text in notes[:limit]:
+            lines.append((('⚠ ' if kind == 'warn' else '● ') + text, 'warn' if kind == 'warn' else 'new'))
+        if len(notes) > limit:
+            lines.append((f'  … {len(notes) - limit} more', 'dim'))
+        lines.append(('', 'plain'))
+    body = planning.plan_lines(plan, done, rows, live)
+    room = max(3, height - len(lines) - 2)
+    chosen = next((n for n, (k, _, t) in enumerate(body) if k == 'task' and t == selected), 0)
+    first = min(chosen - room + 2, max(0, len(body) - room)) if chosen >= room - 1 else 0
+    for kind, text, tid in body[first:first + room]:
+        if kind == 'task':
+            style = 'sel' if tid == selected else 'row'
+            text = ('▸ ' if tid == selected else '  ') + text
+        else:
+            style = {'head': 'head', 'dep': 'dim'}.get(kind, 'row')
+            text = text if kind == 'head' else text
+        lines.append((text, style))
+    while len(lines) < height - 2:
+        lines.append(('', 'plain'))
+    lines = [(t[:width], st) for t, st in lines[:height - 2]]
+    lines.append((notice[:width], 'warn' if notice else 'plain'))
+    lines.append((PLAN_KEYS[:width], 'dim'))
+    return lines
+
+
 def mark_row(row, seen, value):
     for e in row['entries']:
         (seen.add if value else seen.discard)(e['id'])
@@ -245,6 +289,7 @@ def run(args):
         selected = item = 0
         focus, risks, risk_time, expanded = 'rows', {}, 0, None
         live, live_time, notice, confirm = {}, 0, '', None
+        view, task_pick, plan_state = ('plan' if args.plan else 'agents'), None, None
         while True:
             seen = load_seen()
             rows = load()
@@ -253,14 +298,21 @@ def run(args):
                 risks, risk_time = conflict_risks({r['worktree'] for r in rows}), time.time()
             if time.time() - live_time > 3:
                 live, live_time = {r['key']: live_pid(r) for r in rows}, time.time()
+            import plan as planning
+            plan_state = planning.load(args.plan or None)
+            if view == 'plan' and not plan_state:
+                view, notice = 'agents', 'No plan saved. Create one with: pg plan add PLAN.json'
+            order = task_order(plan_state['plan'], plan_state['done'], rows, live) if plan_state else []
+            task_pick = task_pick if task_pick in order else (order[0] if order else None)
             row = rows[selected] if rows else None
             items = items_for(row, expanded) if row else []
             item = max(0, min(item, len(items) - 1)) if items else 0
             h, w = screen.getmaxyx()
             screen.erase()
             shown = confirm['prompt'] if confirm else notice
-            for y, (text, style) in enumerate(render(rows, selected, focus, item, risks, w - 1, h,
-                                                     expanded=expanded, live=live, notice=shown)):
+            frame = (plan_screen(plan_state, rows, live, risks, task_pick, w - 1, h, shown) if view == 'plan'
+                     else render(rows, selected, focus, item, risks, w - 1, h, expanded=expanded, live=live, notice=shown))
+            for y, (text, style) in enumerate(frame):
                 try:
                     screen.addstr(y, 0, text, styles.get(style, 0))
                 except curses.error:
@@ -281,9 +333,51 @@ def run(args):
                 else:
                     notice = 'Cancelled.'
                 continue
+            if key == -1:  # a refresh tick: keep any notice on screen until a real key
+                continue
             notice = ''
-            if key in (ord('q'), 27):
+            if key == ord('q') or (key == 27 and view == 'agents'):
                 return
+            if key == ord('p') or (key == 27 and view == 'plan'):
+                if view == 'plan':
+                    view = 'agents'
+                elif plan_state:
+                    view = 'plan'
+                else:
+                    notice = 'No plan saved. Create one with: pg plan add PLAN.json'
+                continue
+            if view == 'plan':
+                mine = planning.rows_by_task(plan_state['plan'], rows).get(task_pick, [])
+                if key in (curses.KEY_DOWN, ord('j')) and order:
+                    task_pick = order[min(order.index(task_pick) + 1, len(order) - 1)]
+                elif key in (curses.KEY_UP, ord('k')) and order:
+                    task_pick = order[max(order.index(task_pick) - 1, 0)]
+                elif key in (ord('d'), ord('D')) and task_pick:
+                    planning.set_done(plan_state['plan']['name'], task_pick, key == ord('d'))
+                elif key in (10, 13, curses.KEY_ENTER):
+                    target = next(((e, r) for r in mine for e in r['entries'] if e['id'] in r['unseen']), None) \
+                        or next(((r['entries'][0], r) for r in mine if r['entries']), None)
+                    cite = ((target[0].get('citations') or [None])[0]) if target else None
+                    if cite:
+                        seen.add(target[0]['id'])
+                        save_seen(seen)
+                        open_citation(cite['url'], screen, curses)
+                    else:
+                        notice = f'{task_pick} has no evidence yet. Start its agent with PAGEGUIDE_LABEL={task_pick}.'
+                elif key in (ord('r'), ord('u')):
+                    for r in mine:
+                        mark_row(r, seen, key == ord('r'))
+                    save_seen(seen)
+                elif key in (ord('x'), ord('X')):
+                    runner = next((r for r in mine if live.get(r['key'])), None)
+                    if not runner:
+                        notice = f'{task_pick} is not running, or its evidence has no recorded process.'
+                    else:
+                        pid = live[runner['key']]
+                        name = f"{row_name(runner)} (pid {pid})"
+                        confirm = dict(pid=pid, agent=runner['agent'], name=name, key=runner['key'], force=key == ord('X'),
+                                       prompt=f"{'Force-kill' if key == ord('X') else 'Stop'} {name}? Press y to confirm, any other key cancels.")
+                continue
             if not row:
                 continue
             if key in (curses.KEY_DOWN, ord('j')):
@@ -348,6 +442,7 @@ def main(argv=None):
     parser.add_argument('--repo')
     parser.add_argument('--branch')
     parser.add_argument('--label')
+    parser.add_argument('--plan', help='Open on this plan (default: press p for the latest)')
     parser.add_argument('--once', action='store_true', help='Print one frame as text and exit')
     args = parser.parse_args(argv)
     if args.once or not (sys.stdin.isatty() and sys.stdout.isatty()):
@@ -357,6 +452,17 @@ def main(argv=None):
         risks = conflict_risks({r['worktree'] for r in rows}) if rows else {}
         live = {r['key']: live_pid(r) for r in rows}
         width = os.get_terminal_size().columns if sys.stdout.isatty() else 100
+        if args.plan:
+            import plan as planning
+            state = planning.load(args.plan)
+            if not state:
+                print('pageguide: no such plan. Create one with: pg plan add PLAN.json', file=sys.stderr)
+                return 2
+            order = task_order(state['plan'], state['done'], rows, live)
+            for text, _ in plan_screen(state, rows, live, risks, order[0] if order else None, width, 30):
+                if text:
+                    print(text)
+            return 0
         for text, _ in render(rows, 0, 'rows', 0, risks, width, 24, live=live):
             if text:
                 print(text)
