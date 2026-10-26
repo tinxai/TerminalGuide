@@ -14,6 +14,7 @@ It brings the idea of the [PageGuide paper](https://pageguide.github.io/) to the
 | **A PDF or paper** | The exact passage highlighted on its page, in a color per claim. Open it in Skim. |
 | **A website** | Screenshots with arrows pointing to the evidence, from a real browser run. |
 | **A codebase, log or CSV file** | Numbered callouts on the exact lines or rows, and a clickable diagram across files. |
+| **A database** | The exact rows of a read-only query highlighted, from SQLite or a local or cloud Postgres such as Neon or Supabase. See [database results](#database-results). |
 | **Your Git changes** | A live, evidence-linked explanation of the current diff (`pg diff --watch`). |
 | **Jargon** | A plain-language explanation next to the original text. |
 
