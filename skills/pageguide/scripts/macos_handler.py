@@ -26,7 +26,7 @@ def applescript_source(python, script):
 	set theCommand to {applescript_string(command)} & quoted form of theURL
 	set choice to do shell script "cat \\"$HOME/.config/pageguide/terminal\\" 2>/dev/null || true"
 	if choice is "" then
-		if (do shell script "test -d /Applications/iTerm.app && echo yes || true") is "yes" then
+		if (do shell script "if test -d /Applications/iTerm.app || test -d \\\"$HOME/Applications/iTerm.app\\\"; then echo yes; fi") is "yes" then
 			set choice to "iterm"
 		else
 			set choice to "terminal"

@@ -72,6 +72,8 @@ class HandlerAppTests(unittest.TestCase):
         self.assertIn('on open location theURL', source)
         # The iTerm part is run as text so the script compiles on a Mac without iTerm2.
         self.assertIn('run script itermScript', source)
+        self.assertIn('/Applications/iTerm.app', source)
+        self.assertIn('$HOME/Applications/iTerm.app', source)
         self.assertNotIn('\n\t\t\ttell application "iTerm"', source)
 
     def test_plist_registers_the_scheme(self):
