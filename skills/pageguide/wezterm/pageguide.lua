@@ -7,6 +7,22 @@ do
   local wezterm = require 'wezterm'
   local act = wezterm.action
 
+  -- Use a dedicated Shift-click binding instead of WezTerm's default
+  -- CompleteSelectionOrOpenLink action, which can select text when an agent or
+  -- multiplexer has enabled mouse reporting. Captured links should use OSC 8;
+  -- the bundled smoke test emits that form explicitly.
+  config.mouse_bindings = config.mouse_bindings or {}
+  table.insert(config.mouse_bindings, {
+    event = { Down = { streak = 1, button = 'Left' } },
+    mods = 'SHIFT',
+    action = act.Nop,
+  })
+  table.insert(config.mouse_bindings, {
+    event = { Up = { streak = 1, button = 'Left' } },
+    mods = 'SHIFT',
+    action = act.OpenLinkAtMouseCursor,
+  })
+
   wezterm.on('open-uri', function(window, pane, uri)
     if not uri:find('^https://pageguide%.invalid/evidence/') then
       return

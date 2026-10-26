@@ -106,6 +106,7 @@ def main(argv=None):
                 outcome, path, saved = wezterm_setup.install()
                 print({'created': f'Created {path} with the PageGuide handler.',
                        'added': f'Added the PageGuide handler to {path} (backup: {saved}).',
+                       'updated': f'Updated the PageGuide handler in {path} (backup: {saved}).',
                        'present': f'The PageGuide handler is already in {path}; nothing changed.'}[outcome])
                 if outcome != 'present':
                     print('WezTerm reloads it by itself. Shift-click a citation to open it.')

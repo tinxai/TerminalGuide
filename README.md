@@ -353,9 +353,10 @@ Prefer to do it by hand? The handler is one small file in this repo,
 everything in it and paste it into `~/.wezterm.lua` above `return config`. It needs `pg` at
 `~/.local/bin/pg`; create it with `pg setup --launcher`.
 
-WezTerm reloads the file by itself. **Hold Shift and click** a citation: agents such as
-Claude Code capture the mouse, and Shift hands the click back to WezTerm. The evidence opens
-in a new tab, and `q` closes it. Other links still open in your browser.
+WezTerm reloads the file by itself. **Hold Shift and click** a citation. The installed
+binding opens the link directly instead of completing a text selection, including when an
+agent captures normal mouse input. The evidence opens in a new tab, and `q` closes it. Other
+links still open in your browser.
 
 ### iTerm2 (macOS)
 

@@ -54,9 +54,9 @@ The file is self-contained and assumes `pg` is at `~/.local/bin/pg` (create it w
 shell gives it your usual `PATH`, because a WezTerm started from the Dock has a short one.
 Other links still open in the browser. WezTerm reloads the file by itself.
 
-**Hold Shift when you click.** Agents like Claude Code capture the mouse, so a plain click
-goes to the agent, which opens the link in your browser itself and WezTerm never sees it.
-Shift-click makes WezTerm handle the link, which runs the handler.
+**Hold Shift when you click.** Agents and other mouse-aware terminal apps capture normal
+mouse events. The installed Shift binding bypasses that behavior and opens an explicit
+hyperlink instead of completing a text selection.
 
 Inside tmux with `mouse on`, tmux captures the mouse the same way. Shift-click works there
 too, or copy the link and run `pg open`.
@@ -89,6 +89,6 @@ always works.
 
 - The viewer runs and closes with `q` in a plain tmux session outside Herdr.
 - `pg open --popup` starts a tmux popup running the viewer.
-- In WezTerm 20240203, a Shift-click on a link opens the pane in a new tab. A plain click opened the browser, because Claude Code captures the mouse.
+- In WezTerm 20240203, the explicit Shift-click binding opens an OSC-8 link in a new tab without selecting text.
 - The macOS app opens a new iTerm2 window running the viewer when `open pageguide://evidence/...` runs. Cmd-clicking such a link in iTerm2 opened the viewer (confirmed by the user).
 - Not checked: images through tmux, the tmux key binding, and Linux clipboard tools.

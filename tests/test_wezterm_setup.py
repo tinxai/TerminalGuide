@@ -41,6 +41,14 @@ class WezTermSetupTests(unittest.TestCase):
         self.assertEqual(wz.install(self.config)[0], 'present')
         self.assertEqual(self.config.read_text(), once)
 
+    def test_updates_an_older_managed_handler_and_keeps_a_backup(self):
+        old = wz.STARTER + wz.BEGIN + "\n-- old handler\n" + wz.END + "\n\nreturn config\n"
+        self.config.write_text(old)
+        status, _, saved = wz.install(self.config)
+        self.assertEqual(status, 'updated')
+        self.assertEqual(saved.read_text(), old)
+        self.assertIn('OpenLinkAtMouseCursor', self.config.read_text())
+
     def test_a_hand_pasted_handler_counts_as_present(self):
         self.config.write_text(CONFIG.replace('return config', "-- x pageguide%.invalid/evidence/\nreturn config"))
         before = self.config.read_text()

@@ -88,6 +88,11 @@ PY
 printf '\n%s\n' '=== Plain evidence validation ==='
 python3 "$HELPER" show "$URL" --plain
 
+# Mark the test URL explicitly with OSC 8 so WezTerm does not need to infer a
+# hyperlink from terminal text produced by an agent or multiplexer.
+printf '\n%s\n' '=== WezTerm clickable evidence link ==='
+printf '\033]8;;%s\033\\%s\033]8;;\033\\\n' "$URL" "$URL"
+
 if [ "$CHECK_HERDR" -eq 1 ]; then
     command -v herdr >/dev/null 2>&1 || {
         echo "test.sh: Herdr is not installed; use --no-herdr for CLI-only testing." >&2
@@ -132,12 +137,17 @@ fi
 
 cat <<EOF
 
-=== Manual click test ===
-Inside Herdr, hold Control (also on macOS) and click this complete raw URL:
+=== Manual evidence-link test ===
+Open this complete raw citation URL:
 
 $URL
 
-If no overlay appears, run:
+  WezTerm: Shift-click the explicit link (opens evidence in a new tab)
+  Herdr:   Ctrl-click the URL (opens the evidence overlay)
+  Any terminal: copy the URL, then run:
+    pg open '$URL'
+
+If a Herdr overlay does not appear, run:
   herdr plugin log list --plugin pageguide.evidence
 
 Agent prompts:
