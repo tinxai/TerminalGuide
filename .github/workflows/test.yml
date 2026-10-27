@@ -1,14 +1,16 @@
 name: Tests
 
-# Kept cheap on purpose: macOS minutes cost ten times Linux ones, and a branch used to run
-# twice (push and pull_request). Pull requests run the Linux jobs; the macOS job runs when
-# something lands on main (or when started by hand).
+# Kept cheap on purpose. Pull requests run two Linux jobs (the oldest and newest Python).
+# The slow ones run less often: Chromium checks when something lands on main, and the
+# macOS job (ten times the cost of Linux) once a week. All can also be started by hand.
 on:
   push:
     branches: [main]
     paths-ignore: ['README.md', 'docs/**']
   pull_request:
     paths-ignore: ['README.md', 'docs/**']
+  schedule:
+    - cron: '0 6 * * 1'
   workflow_dispatch:
 
 # A newer push to the same branch replaces the run still going for the old one.
@@ -21,6 +23,8 @@ permissions:
 
 jobs:
   python:
+    # The oldest Python runs without the PDF packages; the newest runs the whole suite with them.
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -30,11 +34,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: .github/workflows/test.yml
+      - if: matrix.python == '3.13'
+        run: pip install 'PyMuPDF>=1.24' 'Pillow>=10' python-pptx
       - run: python -m unittest discover -s tests -p 'test_*.py' -v
       - run: sh -n install.sh
   python-macos:
-    # Not on pull requests: see the note at the top.
-    if: github.event_name != 'pull_request'
+    # Weekly and by hand only: see the note at the top.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -44,23 +52,18 @@ jobs:
       - run: python -m unittest discover -s tests -p 'test_*.py' -v
       - run: sh -n install.sh
   browser:
+    # Chromium takes the longest to install: not on pull requests.
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
+          cache: pip
+          cache-dependency-path: .github/workflows/test.yml
       - run: pip install playwright==1.51.0
       - run: python -m playwright install --with-deps chromium
       - run: python tests/browser_check.py
       - run: python tests/preview_check.py
       - run: python tests/web_check.py
-  pdf:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-      - run: pip install 'PyMuPDF>=1.24' 'Pillow>=10' python-pptx
-      - run: python -m unittest discover -s tests -p 'test_*.py' -v
