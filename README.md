@@ -372,6 +372,24 @@ flagged by the tool itself, not by the model. Open the links like any other evid
 pg clarify answer.md --flags spots.json     # --max-words N changes the sentence limit
 ```
 
+## Fewer repeated explanations
+
+PageGuide remembers the jargon it has already explained, so agents gloss only what is new
+to you. The list is one local file, shared by Claude Code, Codex and Pi.
+
+```bash
+pg terms check backoff idempotent     # new / explained / regloss / known
+pg terms add backoff "waiting before trying again"
+pg terms known idempotent             # stop explaining it, for good
+pg terms forget backoff               # explain it again next time
+pg terms list                         # this project's terms (--all for every project)
+```
+
+A term the agent explained is not repeated for 30 days, then it gets one short reminder.
+Only `known` is permanent, and only you set it. Terms are kept per project by default
+(`--global` for all), because words like "pipeline" mean different things in different repos.
+The file is `~/.local/state/pageguide/terms.json`; it stays on your machine.
+
 ## Opening the evidence
 
 Evidence appears as numbered links in the agent's answer. The links are IDs for evidence

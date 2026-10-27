@@ -134,6 +134,13 @@ their code workspace.
   text and give a plain version beside each. Read
   [references/clarify.md](references/clarify.md) first.
 
+**Explain only new terms.** Before an answer that uses specialised words, run
+`pg terms check TERM...` with the few terms a newcomer might not know. Gloss only
+those marked `new` or `regloss`, in a few words inline, at most three per answer;
+leave `explained` and `known` ones alone. Then save each with
+`pg terms add TERM "plain meaning"`. `pg terms known TERM` means stop explaining it
+(the user's choice, never yours); `pg terms forget TERM` explains it again.
+
 Use the current conversation, a user-specified file, or explicitly captured output.
 Do not claim to read arbitrary terminal scrollback. Do not silently inspect shell
 history, credentials, or unrelated conversations. If source text is unavailable,
