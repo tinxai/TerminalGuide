@@ -358,6 +358,20 @@ positions, not meaning: two agents can still break each other's logic in differe
 Citations made before this feature have no owner and don't appear in the inbox. Evidence
 from other machines isn't shared; the inbox lists this machine's.
 
+## Make a hard answer easier to read
+
+When an answer is hard to follow, ask for `/pg clarify`. It works only on the text you point
+at (the last answer in this session, a file, or text you paste) and does nothing on ordinary prompts.
+
+The hard spots are marked in the original text, each with a plain version beside it. The agent
+picks spots such as stacked nouns ("horror movie soundtrack generator"), made-up phrases, nouns
+used as verbs ("calendar it"), figurative wording and dropped "that". Sentences over 30 words are
+flagged by the tool itself, not by the model. Open the links like any other evidence.
+
+```bash
+pg clarify answer.md --flags spots.json     # --max-words N changes the sentence limit
+```
+
 ## Fewer repeated explanations
 
 PageGuide remembers the jargon it has already explained, so agents gloss only what is new

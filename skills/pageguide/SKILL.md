@@ -130,6 +130,10 @@ their code workspace.
 - **Guide:** annotate important regions of a code file in reading/execution order.
   Keep the full file available so the user can inspect context.
 
+- **Clarify:** only when asked (`/pg clarify`): mark the hard-to-read spots of one
+  text and give a plain version beside each. Read
+  [references/clarify.md](references/clarify.md) first.
+
 **Explain only new terms.** Before an answer that uses specialised words, run
 `pg terms check TERM...` with the few terms a newcomer might not know. Gloss only
 those marked `new` or `regloss`, in a few words inline, at most three per answer;
