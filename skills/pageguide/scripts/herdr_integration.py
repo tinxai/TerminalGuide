@@ -324,7 +324,8 @@ def plain_excerpt(doc, index, number=None):
     result += [f"{'>' if a['start_line'] <= n <= a['end_line'] else ' '} {n:>5} | {doc['lines'][n - 1]}"
                for n in range(first, last + 1)]
     if doc.get('source_url'):
-        result += ['', 'Website: ' + doc['source_url']]
+        label = 'GitHub: ' if re.match(r'https?://(?:www\.)?github\.com/', doc['source_url']) else 'Website: '
+        result += ['', label + doc['source_url']]
     if doc.get('screenshot'):
         image = doc['screenshot']
         result += [f"Screenshot: {image['width']}x{image['height']} PNG (embedded, SHA256 {image['sha256'][:12]})",

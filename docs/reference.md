@@ -526,6 +526,55 @@ the schema, limits and full controls, and the
 [diagram authoring guide](../skills/pageguide/references/diagram.md) for grouping,
 component kinds, relationship labels, 4×4 dashboards and validation.
 
+## Explain code from GitHub
+
+GitHub explanation is explicit opt-in. Give the agent a GitHub link together
+with the literal `$explain` marker:
+
+```text
+$pg $explain https://github.com/owner/repo/blob/main/src/app.py#L10-L40 and diagram how the request flows
+```
+
+A bare GitHub URL or `$pg` plus a URL does not initiate fetching; the agent asks
+you to add `$explain`. With the marker present, the agent first mirrors the source:
+
+```sh
+pg github fetch https://github.com/owner/repo/tree/main/src --explain -o ./github-run
+```
+
+The required `--explain` CLI flag is the command-level guard corresponding to
+the user's `$explain` marker. Omitting it stops before any GitHub request.
+`github fetch` resolves the branch or tag to an immutable commit, saves text
+files under `github-run/sources/` and writes `github-run/github.json`. A blob
+URL mirrors one file; a repository or tree URL mirrors matching text files. Use
+`--include '*.py'` or a narrower tree URL for a large repository, and set
+`GITHUB_TOKEN` or `GH_TOKEN` for a private repository.
+
+Author the workspace against `github-run/sources` and copy each file's
+`source_url` into its manifest entry:
+
+```json
+{"path": "src/app.py",
+ "source_url": "https://github.com/owner/repo/blob/<commit>/src/app.py",
+ "annotations": [{"id": "entry", "start_line": 10, "end_line": 14,
+                  "label": "Build the request", "note": "…", "quote": "…"}]}
+```
+
+Diagram cards, **↗** links and annotation notes then open the exact GitHub blob
+line range, while the evidence pane shows the saved snapshot. Source links fall
+back to local `file://` links when `source_url` is absent. The workspace citation
+embeds its selected source and remains immutable when the repository changes.
+For GitHub workspaces, save evidence and clean the temporary mirror in one command:
+
+```sh
+pg workspace github-run/workspace.json --json --cleanup-github-mirror
+```
+
+Cleanup runs only after the evidence snapshot is saved. It requires a private
+marker created by `github fetch` that matches `github.json`, so it refuses user
+checkouts, pre-existing output directories, arbitrary source trees, and the local
+evidence store. If workspace creation fails, the mirror remains for diagnosis.
+
 ## Slide evidence
 
 For a presentation exported to PDF, `$pg` uses the same evidence pane with the

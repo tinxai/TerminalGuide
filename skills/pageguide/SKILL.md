@@ -1,6 +1,6 @@
 ---
 name: pg
-description: Find evidence in logs, explain jargon, create code walkthroughs and source-linked terminal architecture diagrams, and retrieve visual image evidence with PixelRAG or image search. Use for PageGuide requests, code/log explanations, architecture/component/pipeline/flow diagrams, visual questions, and website FIND or GUIDE tasks.
+description: Find evidence in logs, explain jargon, mirror GitHub source when explicitly requested with $explain, create code walkthroughs and source-linked terminal architecture diagrams, and retrieve visual image evidence with PixelRAG or image search. Use for PageGuide requests, code/log explanations, explicitly gated GitHub code explanations, architecture/component/pipeline/flow diagrams, visual questions, and website FIND or GUIDE tasks.
 ---
 
 # PageGuide
@@ -114,6 +114,13 @@ their code workspace.
   Preserve the original wording in a source snapshot for the visual report.
 - **Guide:** annotate important regions of a code file in reading/execution order.
   Keep the full file available so the user can inspect context.
+- **GitHub:** this route is explicit opt-in. Activate it only when the current
+  request contains the literal `$explain` marker together with a GitHub URL.
+  Then mirror that URL with `github fetch` before explaining or diagramming the
+  mirror. A bare GitHub URL, `$pg` plus a URL, or the ordinary word `explain`
+  without the `$` marker must not trigger a fetch; ask the user to add
+  `$explain` if they want the GitHub explanation workflow. Do not fetch a
+  repository the user did not point at, and do not infer code from the URL alone.
 
 Use the current conversation, a user-specified file, or explicitly captured output.
 Do not claim to read arbitrary terminal scrollback. Do not silently inspect shell
@@ -156,6 +163,57 @@ the relevant source, verify quotes, and write the manifest before running
 citations beside your explanation. Do not write drawing coordinates or invent
 edges. No automatic repository scan or execution trace is implied. Keep web
 tasks in the web evidence workflow.
+
+For codebase-change questions, inspect the repository with Git directly, select
+the changed files that support the explanation, and use this same diagram-first
+workspace workflow. The returned citation must contain the file tree, verified
+source annotations, and the authored change flow; do not substitute a stacked
+patch snapshot or independent per-file citations.
+
+## GitHub repositories
+
+Enter this workflow only when the user's current request contains both a GitHub
+URL and the literal `$explain` marker. The intended invocation is:
+
+    $pg $explain https://github.com/owner/repo/tree/main/path
+
+Without `$explain`, do not fetch or explain the GitHub source; tell the user that
+GitHub explanation is opt-in and show the invocation above. When the gate is
+present, fetch the code first and treat the mirror as the source of truth:
+
+    python3 SKILL_DIR/scripts/pageguide.py github fetch URL --explain -o TASK_DIR
+
+The CLI requires `--explain` as a second guard corresponding to the user's
+literal `$explain` marker; a fetch command without it fails before network access.
+`github fetch` resolves the branch or tag to an immutable commit, writes text
+files under `TASK_DIR/sources/`, and writes `TASK_DIR/github.json`. A blob URL
+mirrors one file; a repository or tree URL mirrors matching text files (use
+`--include '*.py'` or a narrower tree URL for a large repository). Private
+repositories use `GITHUB_TOKEN` or `GH_TOKEN` when present. The command fails
+rather than guessing when the URL, ref or token is unusable.
+
+Read the mirror with the normal numbered guide, author the workspace against
+`TASK_DIR/sources` as its root, and copy each file's `source_url` into its
+manifest entry. Diagram cards, `↗` links and annotation notes then open the
+exact GitHub blob line range, while the evidence pane shows the saved mirror.
+Do not present GitHub content that was not fetched.
+
+### GitHub task cleanup
+
+`github fetch` creates a temporary local mirror; it does not install the GitHub
+repository. A successful workspace citation embeds the selected source,
+annotations, diagram, and GitHub URLs in its immutable evidence snapshot, so the
+task mirror is no longer required to open that citation. For every GitHub
+workspace, generate the citation and perform cleanup atomically with:
+
+    python3 SKILL_DIR/scripts/pageguide.py workspace MANIFEST.json --json --cleanup-github-mirror
+
+The cleanup flag runs only after evidence saving succeeds. It removes the task
+directory only when `github fetch` created it and its private marker matches
+`github.json`; it refuses existing output directories, user checkouts, arbitrary
+source directories, and evidence-store data. Do not substitute an unguarded
+`rm -rf`. If workspace generation fails, the mirror remains available for
+diagnosis; retry the workspace command after fixing the failure.
 
 ## Workflow
 

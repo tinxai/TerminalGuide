@@ -17,7 +17,7 @@ from code_diagram_v2 import (
     blend, compact_relation, draw_parts, new_grid, put, run, short,
 )
 from code_style import evidence_rgb
-from workspace_model import resolve_step
+from workspace_model import resolve_step, source_link
 
 CARD_W = 28
 CARD_H = 4
@@ -250,7 +250,6 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
             note = doc['files'][fi]['annotations'][ai]
             group = step.get('group') or 'Ungrouped'
             rel = step['file']
-            abspath = os.path.join(os.path.abspath(root_dir), rel)
             citation = citation_by_step[index]
             highlighted = (focus_edge is None and focus_node is None
                            and focus_group is None) or index in selected_nodes
@@ -267,7 +266,8 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
                 note=note['note'], quote=note['quote'],
                 source_lines=doc['files'][fi].get('lines', [])[
                     note['start_line'] - 1:note['end_line']],
-                link=f"file://{abspath}:{note['start_line']}",
+                link=source_link(doc, doc['files'][fi], note['start_line'],
+                                 note['end_line'], root_dir),
                 group=group, group_color=group_color[group], color=color,
                 highlighted=highlighted, chips=[],
                 summary=next((edge['label'] for edge in doc['edges']

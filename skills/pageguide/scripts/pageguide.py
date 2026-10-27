@@ -231,6 +231,22 @@ def main(argv=None):
     workspace = sub.add_parser("workspace", help="Save a multi-file code walkthrough with file tabs, a tree and a linked flow")
     workspace.add_argument("manifest", help="JSON manifest of explicit files, annotations and flow links")
     workspace.add_argument("--json", action="store_true", help="Print structured citation data")
+    workspace.add_argument(
+        "--cleanup-github-mirror", action="store_true",
+        help="After saving evidence, remove a fetch-created temporary GitHub mirror safely")
+    github = sub.add_parser("github", help="Mirror GitHub source for a source-linked workspace")
+    github_sub = github.add_subparsers(dest="github_action", required=True)
+    github_fetch = github_sub.add_parser("fetch", help="Download a GitHub file, tree or repository")
+    github_fetch.add_argument("url", help="github.com repository, blob, tree or raw.githubusercontent.com URL")
+    github_fetch.add_argument(
+        "--explain", action="store_true", required=True,
+        help="Confirm this fetch came from an explicit $pg + $explain request")
+    github_fetch.add_argument("-o", "--output", required=True, help="Local directory for sources/ and github.json")
+    github_fetch.add_argument("--include", action="append", default=[], help="Glob to include (repeatable)")
+    github_fetch.add_argument("--exclude", action="append", default=[], help="Glob to exclude (repeatable)")
+    github_fetch.add_argument("--max-files", type=int, default=64, help="Maximum files to mirror")
+    github_fetch.add_argument("--ref", help="Override the branch, tag or commit in the URL")
+    github_fetch.add_argument("--json", action="store_true", help="Print mirror metadata as JSON")
     collection = sub.add_parser('collection',help='Group an answer and PDF/web/image citations in one evidence pane')
     collection.add_argument('manifest',help='JSON answer claims and explicit saved evidence citations')
     collection.add_argument('--json',action='store_true',help='Print structured citation data')
@@ -282,10 +298,29 @@ def main(argv=None):
             else:
                 for item in citations: print(f"[{item['number']}] {item['label']} {item['url']}")
             return 0
+        if args.action == "github":
+            from github_source import write_mirror
+            result = write_mirror(args.url, args.output, include=args.include,
+                                  exclude=args.exclude, max_files=args.max_files,
+                                  ref=args.ref)
+            if args.json:
+                print(json.dumps(result, ensure_ascii=True))
+            else:
+                print(f"{result['owner']}/{result['repo']} @ {result['commit'][:12]}")
+                print(f"Mirrored {len(result['files'])} file(s) into {Path(args.output).resolve()/'sources'}")
+                print(f"Metadata: {Path(args.output).resolve()/'github.json'}")
+                for item in result['files']:
+                    print(f"  {item['path']}  ({item['lines']} lines)")
+                print("Add these files to a workspace manifest and copy each source_url for GitHub line links.")
+            return 0
         if args.action == "workspace":
             from workspace_model import build_workspace
             from herdr_integration import save_snapshot
             citations = save_snapshot(build_workspace(args.manifest))
+            cleaned = None
+            if args.cleanup_github_mirror:
+                from github_source import cleanup_workspace_mirror
+                cleaned = cleanup_workspace_mirror(args.manifest)
             if args.json:
                 print(json.dumps(citations, ensure_ascii=True))
             else:
@@ -293,6 +328,8 @@ def main(argv=None):
                     print(f"[{item['number']}] {item['file']}:L{item['start_line']}-{item['end_line']} {item['label']}")
                     print(item['url'])
                 print("Ctrl-click any citation to browse all selected files in one evidence pane.")
+            if cleaned is not None:
+                print(f"Removed temporary GitHub mirror: {cleaned}", file=sys.stderr)
             return 0
         if args.action == "overlay":
             specs = [(src, (args.annotations[i] or None) if i < len(args.annotations) else None)

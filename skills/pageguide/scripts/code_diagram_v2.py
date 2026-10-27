@@ -28,7 +28,7 @@ layers on a capability probe and fall back to code_diagram.py.
 import os
 import textwrap
 
-from workspace_model import resolve_step
+from workspace_model import resolve_step, source_link
 from code_style import evidence_rgb
 
 # --- geometry ---------------------------------------------------------------
@@ -333,7 +333,6 @@ def render_staged(doc, width=None, root_dir=None, fmt='ansi', focus=None):
         # authored global indices used by source citations and relationship chips.
         row, col = placements[local_index]
         rel = step['file']
-        abspath = os.path.join(os.path.abspath(root_dir), rel)
         self_loop = any(target == index for target, _, _, _ in outgoing[index])
         forward = [(target, label) for target, label, _, _ in outgoing[index] if target != index]
         summary = (forward[0][1] if forward else
@@ -352,7 +351,8 @@ def render_staged(doc, width=None, root_dir=None, fmt='ansi', focus=None):
             file=rel, start=note['start_line'], end=note['end_line'],
             note=note['note'], quote=note['quote'],
             source_lines=doc['files'][fi].get('lines', [])[note['start_line'] - 1:note['end_line']],
-            link=f"file://{abspath}:{note['start_line']}",
+            link=source_link(doc, doc['files'][fi], note['start_line'],
+                             note['end_line'], root_dir),
             summary=summary, self_loop=self_loop,
             group=group, group_color=group_color[group],
             color=component_color,

@@ -1,8 +1,10 @@
 """Explicit multi-file source snapshots and source-linked explanation graphs."""
 import hashlib
 import json
+import os
 from pathlib import Path, PurePosixPath
 import re
+from urllib.parse import urlsplit
 
 import pageguide as pg
 
@@ -31,6 +33,22 @@ def relative_path(value):
 def identifier(value, field):
     if not isinstance(value, str) or not ID.fullmatch(value):
         raise ValueError(f'Workspace {field} must use 1–80 letters, digits, underscores or hyphens.')
+    return value
+
+
+def source_url(value):
+    """Validate an optional remote blob URL used for line-addressable links."""
+    if value in (None, ''):
+        return ''
+    if not isinstance(value, str) or pg.clean(value) != value:
+        raise ValueError('Workspace file source URL must be plain text.')
+    parsed = urlsplit(value)
+    if parsed.scheme not in ('http', 'https') or not parsed.hostname:
+        raise ValueError('Workspace file source URL must be an http(s) URL.')
+    if parsed.username or parsed.password:
+        raise ValueError('Workspace file source URL must not contain credentials.')
+    if parsed.fragment:
+        raise ValueError('Workspace file source URL must not include a line fragment.')
     return value
 
 
@@ -83,7 +101,8 @@ def validate_workspace(value):
         lines = pg.source_lines(source)
         annotations = notes_for_file(item.get('annotations', []), lines)
         normalized.append(dict(path=path, source=source, lines=lines, sha256=digest,
-                               title=PurePosixPath(path).name, annotations=annotations))
+                               title=PurePosixPath(path).name, annotations=annotations,
+                               source_url=source_url(item.get('source_url'))))
     by_path = {f['path']: f for f in normalized}
     flow = value.get('flow', [])
     edges = value.get('edges', [])
@@ -173,10 +192,22 @@ def build_workspace(manifest_path):
         if total > MAX_WORKSPACE_BYTES:
             raise ValueError('Workspace source exceeds 40 MiB.')
         files.append(dict(path=relative, source=source, sha256=hashlib.sha256(source.encode()).hexdigest(),
-                          annotations=item.get('annotations', [])))
+                          source_url=item.get('source_url'), annotations=item.get('annotations', [])))
     return validate_workspace(dict(kind='workspace', title=plan.get('title', root.name), root=str(root),
                                    files=files, flow=plan.get('flow', []), edges=plan.get('edges', []),
                                    view=plan.get('view', 'code')))
+
+
+def source_link(doc, file, start_line, end_line=None, root_dir=None):
+    """Return a GitHub blob anchor or a local file link for a source region."""
+    url = file.get('source_url')
+    if url:
+        last = end_line or start_line
+        anchor = f'L{start_line}' + (f'-L{last}' if last != start_line else '')
+        return url + '#' + anchor
+    root = root_dir or doc.get('root') or '.'
+    abspath = os.path.join(os.path.abspath(root), file['path'])
+    return f'file://{abspath}:{start_line}'
 
 
 def resolve_step(doc, step_index):

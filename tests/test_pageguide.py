@@ -33,6 +33,31 @@ class PageGuideTests(unittest.TestCase):
         self.assertEqual(self.run_cli("find", "missing", "-", input="ok").returncode, 1)
         self.assertEqual(self.run_cli("find", "", "-", input="ok").returncode, 2)
 
+    def test_github_fetch_cli_wires_the_mirror(self):
+        import io
+        from contextlib import redirect_stdout
+        from unittest.mock import patch
+        import github_source
+        with tempfile.TemporaryDirectory() as tmp:
+            blocked = self.run_cli('github', 'fetch', 'https://github.com/acme/widget',
+                                   '-o', tmp, '--json')
+        self.assertEqual(blocked.returncode, 2)
+        self.assertIn('--explain', blocked.stderr)
+
+        payload = dict(kind='github-source', version=1, owner='acme', repo='widget',
+                       ref='main', commit='a' * 40,
+                       files=[dict(path='app.py', lines=1,
+                                   source_url='https://github.com/acme/widget/blob/' + 'a' * 40 + '/app.py')])
+        output = io.StringIO()
+        with tempfile.TemporaryDirectory() as tmp, \
+             patch.object(github_source, 'write_mirror', return_value=payload) as mirror, \
+             redirect_stdout(output):
+            code = pg.main(['github', 'fetch', 'https://github.com/acme/widget',
+                            '--explain', '-o', tmp, '--json'])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(output.getvalue())['owner'], 'acme')
+        mirror.assert_called_once()
+
     def test_terminal_controls_removed(self):
         raw = "\x1b[31mERROR\x1b[0m \x1b]8;;https://example.com\x07link\x1b]8;;\x07\r\nok\x00"
         self.assertEqual(pg.clean(raw), "ERROR link\nok")

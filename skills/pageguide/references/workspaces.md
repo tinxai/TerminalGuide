@@ -34,6 +34,14 @@ sidebar. Each edge has `from`, `to`, and a one-word or two-word `label`. Legacy
 single consistent dashed relationship treatment. No source is fetched or executed to
 validate a flow.
 
+A file entry may also set `source_url` to the GitHub blob URL for that file
+(without a line fragment). Diagram cards, `↗` links and annotation notes then
+use `<source_url>#Lx-Ly`, while the workspace source pane reads the embedded
+snapshot. Fetch the mirror with
+`python3 SKILL_DIR/scripts/pageguide.py github fetch URL --explain -o TASK_DIR`, then copy
+the `source_url` values from `TASK_DIR/github.json` into the manifest. A blob
+URL mirrors one file; a repository or tree URL mirrors matching text files.
+
 For an architecture/diagram request, add `"view": "diagram"` to enable the
 staged truecolor viewer from the normal evidence workspace with **G**. This is
 optional; existing manifests retain the classic diagram. Nodes reuse the
@@ -90,7 +98,9 @@ The following shows the shape; author actual ranges and quotes from the files:
   "title": "Follow task creation",
   "root": "/path/to/repository",
   "files": [
-    {"path": "app.py", "annotations": [
+    {"path": "app.py",
+     "source_url": "https://github.com/owner/repo/blob/<commit>/app.py",
+     "annotations": [
       {"id": "request", "start_line": 7, "end_line": 8,
        "label": "Request two tasks", "note": "Pass the same list to add_task twice.",
        "quote": "add_task(tasks, \"Install PageGuide\")"}

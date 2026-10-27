@@ -6,7 +6,7 @@ import sys
 import textwrap
 
 from terminal_ui import run_terminal
-from workspace_model import resolve_step, tree_rows
+from workspace_model import resolve_step, source_link, tree_rows
 from annotation_card import draw_annotation_card, card_height, CHROME_ROWS
 from code_style import evidence_slot, init_code_palette
 from code_diagram import diagram, hit_node, move_node
@@ -325,7 +325,10 @@ def run_workspace(screen,doc,state):
         if not file['annotations']: return ['Context file: no annotations.']
         a = file['annotations'][annotation]
         number = citation_numbers[(file['path'],annotation)]
-        return wrapped([f"[{number}] {a['label']}",f"{file['path']}:L{a['start_line']}-{a['end_line']}",'',a['note'],'','Exact quote:',a['quote'],'','SHA256: '+file['sha256'][:12]],width)
+        location = [f"{file['path']}:L{a['start_line']}-{a['end_line']}"]
+        if file.get('source_url'):
+            location.append('GitHub: '+source_link(doc,file,a['start_line'],a['end_line']))
+        return wrapped([f"[{number}] {a['label']}",*location,'',a['note'],'','Exact quote:',a['quote'],'','SHA256: '+file['sha256'][:12]],width)
     def copy_annotation(index):
         note = doc['annotations'][index]
         file = doc['files'][note['file_index']]
@@ -380,7 +383,10 @@ def run_workspace(screen,doc,state):
             tabs = file_tabs(doc,state.active,w-1)
             for tab in tabs:
                 put(3,tab['col'],tab['label'],attr=curses.A_REVERSE if tab['file']==state.active else curses.A_DIM)
-            put(4,0,'* annotated file | [ / ] files | Tab next evidence',attr=curses.A_DIM)
+            hint = '* annotated file | [ / ] files | Tab next evidence'
+            if any(f.get('source_url') for f in doc['files']):
+                hint += ' | source links open GitHub'
+            put(4,0,hint,attr=curses.A_DIM)
             boxes = layout(h,w,state)
             tree_box,content = boxes['tree'],boxes['content']
             if tree_box:

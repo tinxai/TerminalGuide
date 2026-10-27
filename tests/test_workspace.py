@@ -346,6 +346,36 @@ class WorkspaceTests(unittest.TestCase):
             self.assertEqual(node['citation_index'],node['citation']-1)
             self.assertEqual(node['color'],EVIDENCE_RGB[evidence_slot(node['citation'])])
 
+    def test_remote_source_url_drives_github_line_links(self):
+        commit = 'a' * 40
+        url = f'https://github.com/acme/repo/blob/{commit}/app.py'
+        self.plan['files'][0]['source_url'] = url
+        self.write_plan()
+        doc = self.document()
+        self.assertEqual(model.source_link(doc, doc['files'][0], 3), url + '#L3')
+        self.assertEqual(model.source_link(doc, doc['files'][0], 3, 5), url + '#L3-L5')
+        _, meta = render_v2(doc, width=100, root_dir=doc['root'])
+        node = next(node for node in meta['nodes'] if node['file'] == 'app.py')
+        self.assertEqual(node['link'], url + '#L3')
+        saved, _ = self.saved()
+        self.assertEqual(saved['files'][0]['source_url'], url)
+
+    def test_local_source_link_falls_back_to_file_url(self):
+        doc = self.document()
+        link = model.source_link(doc, doc['files'][0], 3, 5, doc['root'])
+        self.assertTrue(link.startswith('file://'))
+        self.assertTrue(link.endswith(':3'))
+
+    def test_remote_source_url_rejects_unsafe_values(self):
+        for value in ('file:///etc/passwd',
+                      'https://user:pass@github.com/acme/repo/blob/main/app.py',
+                      'https://github.com/acme/repo/blob/main/app.py#L1'):
+            with self.subTest(value=value):
+                self.plan['files'][0]['source_url'] = value
+                self.write_plan()
+                with self.assertRaises(ValueError):
+                    self.document()
+
     def test_diagram_selection_note_opens_selected_nodes_annotation(self):
         import curses
         state,screen=self.run_screen([ord('g'),curses.KEY_RIGHT,ord('v'),ord('q')])
@@ -564,6 +594,52 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(result.returncode,0,result.stderr)
         self.assertIn('pkg/worker.py : L1-2',result.stdout)
         self.assertIn('return "done"',result.stdout)
+
+    def test_cli_cleans_marked_github_mirror_only_after_snapshot_success(self):
+        task = self.root/'github-run'
+        sources = task/'sources'
+        sources.mkdir(parents=True)
+        (sources/'app.py').write_text('print("saved")\n', encoding='utf-8')
+        commit = 'a'*40
+        requested_url = 'https://github.com/acme/widget'
+        (task/'github.json').write_text(json.dumps(dict(
+            kind='github-source', commit=commit, requested_url=requested_url)), encoding='utf-8')
+        (task/'.pageguide-github-mirror').write_text(json.dumps(dict(
+            kind='pageguide-github-mirror', version=1, commit=commit,
+            requested_url=requested_url)), encoding='utf-8')
+        plan = dict(version=1, title='GitHub snapshot', root='sources', files=[dict(
+            path='app.py', annotations=[dict(id='saved', start_line=1, end_line=1,
+                label='Saved line', note='The snapshot retains this line.', quote='print("saved")')])])
+        manifest = task/'workspace.json'
+        manifest.write_text(json.dumps(plan), encoding='utf-8')
+        result = subprocess.run([
+            sys.executable, str(SCRIPTS/'pageguide.py'), 'workspace', str(manifest),
+            '--json', '--cleanup-github-mirror'], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        links = json.loads(result.stdout)
+        self.assertFalse(task.exists())
+        shown = subprocess.run([
+            sys.executable, str(SCRIPTS/'herdr_integration.py'), 'show', links[0]['url'], '--plain'],
+            capture_output=True, text=True)
+        self.assertEqual(shown.returncode, 0, shown.stderr)
+        self.assertIn('print("saved")', shown.stdout)
+
+        task.mkdir()
+        sources = task/'sources'
+        sources.mkdir()
+        (sources/'app.py').write_text('print("saved")\n', encoding='utf-8')
+        (task/'github.json').write_text(json.dumps(dict(
+            kind='github-source', commit=commit, requested_url=requested_url)), encoding='utf-8')
+        (task/'.pageguide-github-mirror').write_text(json.dumps(dict(
+            kind='pageguide-github-mirror', version=1, commit=commit,
+            requested_url=requested_url)), encoding='utf-8')
+        plan['files'][0]['annotations'][0]['quote'] = 'missing quote'
+        manifest.write_text(json.dumps(plan), encoding='utf-8')
+        failed = subprocess.run([
+            sys.executable, str(SCRIPTS/'pageguide.py'), 'workspace', str(manifest),
+            '--json', '--cleanup-github-mirror'], capture_output=True, text=True)
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertTrue(task.exists())
 
     @unittest.skipUnless(os.name=='posix','Requires a Unix PTY')
     def test_real_pty_switches_files_opens_diagram_and_closes(self):
