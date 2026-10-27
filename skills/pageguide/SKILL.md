@@ -130,6 +130,10 @@ their code workspace.
 - **Guide:** annotate important regions of a code file in reading/execution order.
   Keep the full file available so the user can inspect context.
 
+- **Clarify:** only when asked (`/pg clarify`): mark the hard-to-read spots of one
+  text and give a plain version beside each. Read
+  [references/clarify.md](references/clarify.md) first.
+
 Use the current conversation, a user-specified file, or explicitly captured output.
 Do not claim to read arbitrary terminal scrollback. Do not silently inspect shell
 history, credentials, or unrelated conversations. If source text is unavailable,
