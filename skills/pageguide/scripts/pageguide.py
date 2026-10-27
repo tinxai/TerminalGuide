@@ -225,6 +225,9 @@ def main(argv=None):
     if argv and argv[0] == "inbox":
         from evidence_index import main as inbox_main
         return inbox_main(argv[1:])
+    if argv and argv[0] == "terms":
+        from terms import main as terms_main
+        return terms_main(argv[1:])
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", action="version", version="PageGuide 0.2.0")
     sub = parser.add_subparsers(dest="action", required=True)
@@ -240,6 +243,7 @@ def main(argv=None):
     sub.add_parser("plan", help="Read a plan file of parallel tasks and dependencies (read-only)")
     sub.add_parser("dashboard", help="Full-screen view of every agent and its evidence")
     sub.add_parser("conflicts", help="Find where parallel agents (git worktrees) changed the same lines")
+    sub.add_parser("terms", help="Remember which jargon was already explained, so answers explain only new terms")
     sub.add_parser("inbox", help="List recent evidence from every agent on this machine")
     find = sub.add_parser("find", help="Find literal text in a saved log or source, with line references")
     find.add_argument("query")
