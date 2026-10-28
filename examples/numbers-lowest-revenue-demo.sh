@@ -34,23 +34,29 @@ print(f"{result['answer']} has the lowest revenue at ${result['value']:.2f}.")
 print(f"Apple Numbers highlights and selects {result['highlighted_range']} in yellow.")
 PY
 
-EVIDENCE_URL=$(python3 - "$RESULT" <<'PY'
+TEXT_EVIDENCE_URL=$(python3 - "$RESULT" <<'PY'
 import json
 import sys
 result = json.load(open(sys.argv[1], encoding='utf-8'))
-citations = result.get('citations') or []
-if not citations:
-    raise SystemExit('The Numbers demo did not return terminal evidence.')
-print(citations[0]['url'])
+print(result['citations'][0]['url'])
+PY
+)
+SCREENSHOT_EVIDENCE_URL=$(python3 - "$RESULT" <<'PY'
+import json
+import sys
+result = json.load(open(sys.argv[1], encoding='utf-8'))
+print(result['screenshot_citations'][0]['url'])
 PY
 )
 
 printf '\n%s\n' '=== ARTIFACT ==='
 printf '%s\n' "$ARTIFACT"
-printf '\n%s\n' '=== TERMINAL EVIDENCE ==='
-# OSC 8 keeps the complete local citation clickable in compatible terminals.
-printf '\033]8;;%s\033\\%s\033]8;;\033\\\n' "$EVIDENCE_URL" "$EVIDENCE_URL"
-printf '%s\n' "Open manually with: pg open '$EVIDENCE_URL'"
-printf '%s\n' 'The evidence opens with the captured Numbers window; press D for checked text details.'
+printf '\n%s\n' '=== TEXT EVIDENCE — NORMAL PAGEGUIDE WORKSPACE ==='
+printf '\033]8;;%s\033\\%s\033]8;;\033\\\n' "$TEXT_EVIDENCE_URL" "$TEXT_EVIDENCE_URL"
+printf '%s\n' "Open manually with: pg open '$TEXT_EVIDENCE_URL'"
+printf '\n%s\n' '=== SCREENSHOT EVIDENCE — NATIVE NUMBERS WINDOW ==='
+printf '\033]8;;%s\033\\%s\033]8;;\033\\\n' "$SCREENSHOT_EVIDENCE_URL" "$SCREENSHOT_EVIDENCE_URL"
+printf '%s\n' "Open manually with: pg open '$SCREENSHOT_EVIDENCE_URL'"
+printf '%s\n' 'Press D in screenshot evidence to toggle its checked text details.'
 printf '\n%s\n' '=== REPRODUCE ==='
 printf '%s\n' "$0"

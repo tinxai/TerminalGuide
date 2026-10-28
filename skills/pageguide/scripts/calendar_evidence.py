@@ -93,9 +93,10 @@ def evidence_document(result):
                 sha256=hashlib.sha256(source.encode()).hexdigest())
 
 
-def save_evidence(result):
+def save_evidence(result, screenshot=False):
     from herdr_integration import save_snapshot
-    return save_snapshot(evidence_document(result), screenshot=result.get('screenshot'))
+    image = result.get('screenshot') if screenshot else None
+    return save_snapshot(evidence_document(result), screenshot=image)
 
 
 def run_demo(calendar_name=CALENDAR_NAME, force=False, now=None):
@@ -141,13 +142,17 @@ def main(argv=None):
             from macos_screenshot import capture_front_window
             result.update(capture_front_window('Calendar'))
         citations = save_evidence(result) if args.cite or args.screenshot else []
+        screenshot_citations = save_evidence(result, screenshot=True) if args.screenshot else []
         if args.json:
-            print(json.dumps(dict(result, citations=citations), ensure_ascii=True))
+            print(json.dumps(dict(result, citations=citations,
+                                  screenshot_citations=screenshot_citations), ensure_ascii=True))
         else:
             print(f"Created {result['event_count']} events in calendar: {result['calendar']}")
             for event in result['events']:
                 citation = citations[event['index'] - 1]['url'] if citations else ''
-                suffix = f'  {citation}' if citation else ''
+                image = screenshot_citations[event['index'] - 1]['url'] if screenshot_citations else ''
+                suffix = f'  text: {citation}' if citation else ''
+                suffix += f'  screenshot: {image}' if image else ''
                 print(f"{event['index']:02d}. {event['title']}  {event['start']} - {event['end']}{suffix}")
         return 0
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:

@@ -14,6 +14,14 @@ import calendar_evidence as calendar
 
 
 class CalendarEvidenceTests(unittest.TestCase):
+    def test_reproducible_shell_demo_has_text_and_screenshot_evidence(self):
+        script = ROOT / 'examples/calendar-events-demo.sh'
+        text = script.read_text(encoding='utf-8')
+        self.assertIn('TEXT EVIDENCE', text)
+        self.assertIn('SCREENSHOT EVIDENCE', text)
+        result = subprocess.run(['sh', '-n', str(script)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_schedule_has_ten_half_hour_events_tomorrow(self):
         now = datetime(2026, 10, 27, 22, 0, tzinfo=timezone.utc)
         events = calendar.schedule(now)

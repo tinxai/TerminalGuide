@@ -521,7 +521,7 @@ selected revenue row, and print a terminal citation:
 
 ```sh
 pg numbers demo --select lowest --cite --screenshot -o ~/Desktop/PageGuide-Numbers-Demo.numbers
-./examples/numbers-lowest-revenue-demo.sh  # complete reproducible transcript
+./test-numbers-app-evidence.sh  # screenshot + normal text evidence
 ```
 
 It can also create ten private half-hour events in a dedicated `PageGuide Demo`
@@ -529,6 +529,7 @@ calendar and return one terminal citation per event:
 
 ```sh
 pg calendar demo --cite --screenshot
+./test-calendar-app-evidence.sh  # screenshot + ten normal text citations
 ```
 
 The Calendar events have no attendees or alerts. `--screenshot` embeds the actual

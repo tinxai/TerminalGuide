@@ -16,7 +16,8 @@ class NumbersEvidenceTests(unittest.TestCase):
     def test_reproducible_shell_demo_has_all_review_sections(self):
         script = ROOT / 'examples/numbers-lowest-revenue-demo.sh'
         text = script.read_text(encoding='utf-8')
-        for heading in ('USER INPUT', 'AGENT ANSWER', 'ARTIFACT', 'TERMINAL EVIDENCE', 'REPRODUCE'):
+        for heading in ('USER INPUT', 'AGENT ANSWER', 'ARTIFACT', 'TEXT EVIDENCE',
+                        'SCREENSHOT EVIDENCE', 'REPRODUCE'):
             self.assertIn(heading, text)
         result = subprocess.run(['sh', '-n', str(script)], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
