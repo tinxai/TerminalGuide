@@ -444,6 +444,41 @@ guessing; scanned PDFs need OCR, which this helper does not perform. Earlier
 citations retain their old pixels, so generate fresh links for highlighted
 evidence. See the [PDF workflow](skills/pageguide/references/pdfs.md).
 
+## Highlight a checked result in Apple Numbers
+
+On macOS, PageGuide can create a deterministic toy sales workbook, identify the
+highest-revenue product, and highlight and select that row in Apple Numbers:
+
+```sh
+pg numbers demo --select lowest --cite \
+  -o ~/Desktop/PageGuide-Numbers-Demo.numbers
+```
+
+With `--select lowest`, the demo highlights `A5:D5` (`Folder`, revenue `$37.50`)
+in yellow and leaves Numbers open for review. `--select highest` highlights the
+Desk Lamp row instead. `--cite` prints an immutable terminal evidence link for
+the checked row. The command refuses to overwrite an existing workbook unless
+`--force` is supplied. The first run may trigger a macOS Automation permission
+prompt for the terminal controlling Numbers. Run the complete reproducible demo—including
+the user input, agent answer, saved workbook and clickable terminal citation—with:
+
+```sh
+./examples/numbers-lowest-revenue-demo.sh
+```
+
+## Create Apple Calendar events with terminal evidence
+
+On macOS, create ten private half-hour demo events in a dedicated `PageGuide Demo`
+calendar and return one terminal evidence citation per event:
+
+```sh
+pg calendar demo --cite
+```
+
+The events run hourly from 9:00 AM through 6:30 PM on the next day and have no
+attendees or alerts. The command refuses to duplicate existing managed events;
+use `--force` only to replace events whose titles start with `PageGuide Demo Event`.
+
 ## Explain a process across several files
 
 A **code workspace** opens a repository explanation in one evidence pane:

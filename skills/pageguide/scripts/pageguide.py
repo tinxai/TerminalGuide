@@ -203,6 +203,12 @@ def main(argv=None):
     if argv and argv[0] == "pdf":
         from pdf_evidence import main as pdf_main
         return pdf_main(argv[1:])
+    if argv and argv[0] == "numbers":
+        from numbers_evidence import main as numbers_main
+        return numbers_main(argv[1:])
+    if argv and argv[0] == "calendar":
+        from calendar_evidence import main as calendar_main
+        return calendar_main(argv[1:])
     if argv and argv[0] == "diff":
         from git_diff import main as diff_main
         return diff_main(argv[1:])
@@ -212,6 +218,8 @@ def main(argv=None):
     sub.add_parser("web", help="Browse websites with Playwright: find, guide, session")
     sub.add_parser("visual",help="Retrieve images with PixelRAG or image search, inspect and cite pixels")
     sub.add_parser("pdf",help="Highlight a checked passage in a PDF and create evidence")
+    sub.add_parser("numbers", help="Create and highlight a checked result in Apple Numbers")
+    sub.add_parser("calendar", help="Create private Apple Calendar demo events with evidence")
     workspace = sub.add_parser("workspace", help="Save a multi-file code walkthrough with file tabs, a tree and a linked flow")
     workspace.add_argument("manifest", help="JSON manifest of explicit files, annotations and flow links")
     workspace.add_argument("--json", action="store_true", help="Print structured citation data")

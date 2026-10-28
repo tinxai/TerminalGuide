@@ -1,6 +1,6 @@
 ---
 name: pg
-description: Find evidence in logs, explain jargon, create code walkthroughs and source-linked terminal architecture diagrams, and retrieve visual image evidence with PixelRAG or image search. Use for PageGuide requests, code/log explanations, architecture/component/pipeline/flow diagrams, visual questions, and website FIND or GUIDE tasks.
+description: Find evidence in logs, explain jargon, create code walkthroughs and source-linked terminal architecture diagrams, highlight checked results in Apple Numbers, create private Apple Calendar events with terminal evidence, and retrieve visual image evidence with PixelRAG or image search. Use for PageGuide requests, code/log explanations, Apple Numbers spreadsheet tasks, Apple Calendar tasks, architecture/component/pipeline/flow diagrams, visual questions, and website FIND or GUIDE tasks.
 ---
 
 # PageGuide
@@ -54,6 +54,34 @@ return the collection's URLs. Each opens the same answer, evidence list and
 selected image in one pane, with source-linked explanation and annotation cards.
 Include only captures relevant to this answer. Code/process walkthroughs keep
 their code workspace.
+
+## Apple Numbers
+
+For an Apple Numbers spreadsheet task on macOS, use the deterministic Numbers
+helper rather than UI-coordinate clicking. The included demo creates a small
+sales table, checks the highest revenue, highlights the winning row in yellow,
+selects that range, saves the workbook and leaves Numbers visible:
+
+    python3 SKILL_DIR/scripts/pageguide.py numbers demo --select lowest --cite -o ~/Desktop/PageGuide-Numbers-Demo.numbers
+
+Use `--select highest` for the top-revenue row. `--cite` saves a tab-separated
+terminal snapshot and citation for the checked row while Numbers keeps the same
+row highlighted. Pass `--force` only when the user authorizes replacing that output. The command
+never edits an existing workbook by default. Treat the highlighted row as a
+checked result of the fixed toy data, not as a general spreadsheet-analysis
+engine. macOS may ask once for permission to let the terminal control Numbers.
+
+## Apple Calendar
+
+For an authorized Apple Calendar demo on macOS, create ten private events in a
+dedicated `PageGuide Demo` calendar and save one terminal citation per event:
+
+    python3 SKILL_DIR/scripts/pageguide.py calendar demo --cite
+
+The events have no attendees or alerts. If managed demo events already exist,
+the command refuses to duplicate them; pass `--force` only when the user asks
+to replace those PageGuide-prefixed events. Never add attendees, invitations or
+alerts without separate explicit authorization.
 
 ## Inputs and routing
 
