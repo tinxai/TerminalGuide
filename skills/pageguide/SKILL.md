@@ -1,6 +1,6 @@
 ---
 name: pg
-description: Find evidence in logs, explain jargon, create code walkthroughs and source-linked terminal architecture diagrams, highlight checked results in Apple Numbers, create private Apple Calendar events with terminal evidence, and retrieve visual image evidence with PixelRAG or image search. Use for PageGuide requests, code/log explanations, Apple Numbers spreadsheet tasks, Apple Calendar tasks, architecture/component/pipeline/flow diagrams, visual questions, and website FIND or GUIDE tasks.
+description: Find evidence in logs, explain jargon, create code walkthroughs and source-linked terminal architecture diagrams, verify local macOS app tasks with separate text and screenshot evidence, and retrieve visual image evidence with PixelRAG or image search. Use for PageGuide requests, code/log explanations, Apple Numbers, Calendar, Voice Memos, CapCut, Stickies, QuickTime Player or Weather tasks, architecture/component/pipeline/flow diagrams, visual questions, and website FIND or GUIDE tasks.
 ---
 
 # PageGuide
@@ -143,6 +143,21 @@ The events have no attendees or alerts. If managed demo events already exist,
 the command refuses to duplicate them; pass `--force` only when the user asks
 to replace those PageGuide-prefixed events. Never add attendees, invitations or
 alerts without separate explicit authorization.
+
+## Other native macOS apps through MCP
+
+The local `pageguide-native-apps` MCP example supports Voice Memos, CapCut,
+Stickies, QuickTime Player and Weather. Each toy task returns separate normal
+PageGuide text evidence and native-window screenshot evidence. The direct CLI is:
+
+    python3 SKILL_DIR/scripts/pageguide.py apps demo APP --cite --screenshot
+
+Voice Memos only launches (it never records); CapCut only launches (no import,
+edit, export, sign-in or publishing); Stickies creates a local test note;
+QuickTime opens a generated one-second tone; Weather searches for San Francisco.
+Voice Memos and CapCut screenshots require `--allow-private-window` because those
+windows may reveal existing item names. Do not bypass that gate without explicit
+user authorization.
 
 ## Inputs and routing
 

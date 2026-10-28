@@ -219,6 +219,9 @@ def main(argv=None):
     if argv and argv[0] == "calendar":
         from calendar_evidence import main as calendar_main
         return calendar_main(argv[1:])
+    if argv and argv[0] == "apps":
+        from native_app_evidence import main as native_apps_main
+        return native_apps_main(argv[1:])
     if argv and argv[0] == "plan":
         from plan import main as plan_main
         return plan_main(argv[1:])
@@ -245,6 +248,7 @@ def main(argv=None):
     sub.add_parser("pdf",help="Highlight a checked passage in a PDF and create evidence")
     sub.add_parser("numbers", help="Create and highlight a checked result in Apple Numbers")
     sub.add_parser("calendar", help="Create private Apple Calendar demo events with evidence")
+    sub.add_parser("apps", help="Run safe native app demos with text and screenshot evidence")
     workspace = sub.add_parser("workspace", help="Save a multi-file code walkthrough with file tabs, a tree and a linked flow")
     workspace.add_argument("manifest", help="JSON manifest of explicit files, annotations and flow links")
     workspace.add_argument("--json", action="store_true", help="Print structured citation data")

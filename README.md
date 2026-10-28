@@ -530,12 +530,29 @@ calendar and return one terminal citation per event:
 ```sh
 pg calendar demo --cite --screenshot
 ./test-calendar-app-evidence.sh  # screenshot + ten normal text citations
+./test-numbers-mcp-evidence.sh   # same toy task through real MCP stdio
+./test-calendar-mcp-evidence.sh  # same toy task through real MCP stdio
 ```
 
 The Calendar events have no attendees or alerts. `--screenshot` embeds the actual
 application window in every returned citation, so the terminal evidence pane opens
 visually; press **D** there for the checked text details. Both helpers refuse to
 replace their managed output by default; use `--force` only when replacement is intended.
+
+Five additional local macOS toy tasks have real MCP stdio tools, normal text evidence,
+and native-window screenshot evidence:
+
+```sh
+./test-voice-memos-mcp-evidence.sh  # opens without recording
+./test-capcut-mcp-evidence.sh       # opens without import/export/publish
+./test-stickies-mcp-evidence.sh     # creates a local PageGuide note
+./test-quicktime-mcp-evidence.sh    # opens a generated one-second test tone
+./test-weather-mcp-evidence.sh      # searches for San Francisco
+```
+
+Voice Memos and CapCut may expose existing item names in their windows. Their screenshot
+tests therefore require `PAGEGUIDE_ALLOW_PRIVATE_APP_SCREENSHOT=1` after review. Run all
+five with `test-native-apps-mcp-evidence.sh all` and that environment variable.
 
 ## Requirements
 

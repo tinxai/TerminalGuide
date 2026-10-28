@@ -119,6 +119,48 @@ Both scripts use an ephemeral Pi session and remove
 the raw tool-event log after evidence extraction. Set `PAGEGUIDE_PI_MODEL` to
 select a specific Pi model.
 
+## Numbers and Calendar MCP evidence tests
+
+The local `pageguide-numbers-calendar` stdio server exposes toy workbook and
+private-event tools. Both return separate normal text and screenshot citations:
+
+```sh
+./test-numbers-mcp-evidence.sh
+./test-calendar-mcp-evidence.sh
+```
+
+Numbers highlights the lowest-revenue row. Calendar replaces only its ten managed
+`PageGuide Demo Event` entries and adds no attendees or alerts.
+
+## Native macOS app evidence tests
+
+`native_apps_server.py` exposes five standard MCP tools. Every tool performs a
+small local toy task and returns two independent citations: a normal PageGuide
+text workspace and a native-window screenshot.
+
+```sh
+./test-stickies-mcp-evidence.sh
+./test-quicktime-mcp-evidence.sh
+./test-weather-mcp-evidence.sh
+PAGEGUIDE_ALLOW_PRIVATE_APP_SCREENSHOT=1 ./test-voice-memos-mcp-evidence.sh
+PAGEGUIDE_ALLOW_PRIVATE_APP_SCREENSHOT=1 ./test-capcut-mcp-evidence.sh
+```
+
+Voice Memos is opened without recording. CapCut is opened without importing,
+editing, exporting, signing in or publishing. Stickies creates a local-only note,
+QuickTime opens a generated one-second WAV, and Weather searches for San Francisco.
+The private-window gate exists because Voice Memos and CapCut can display existing
+item names. The server uses MCP over stdio and neither sends screenshots nor app
+data over the network.
+
+Register the server with Pi using the MCP Python environment:
+
+```sh
+pi mcp add pageguide-native-apps --exposure direct -- \
+  "$HOME/.local/share/pageguide-mcp-venv/bin/python" \
+  "$PWD/examples/mcp/native_apps_server.py"
+```
+
 ## Scratch MCP evidence test
 
 This example provides a real local MCP server over stdio. Its
