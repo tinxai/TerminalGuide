@@ -13,6 +13,16 @@ import wave
 
 from macos_screenshot import capture_front_window
 
+CONTROL_REGIONS = {
+    'voice-memos': (0.10, 0.78, 0.18, 0.20),
+    'capcut': (0.14, 0.02, 0.64, 0.22),
+    'stickies': (0.00, 0.00, 0.90, 0.38),
+    'quicktime': (0.18, 0.12, 0.70, 0.72),
+    'weather': (0.02, 0.04, 0.30, 0.38),
+    'notes': (0.04, 0.04, 0.75, 0.40),
+    'chess': (0.15, 0.15, 0.70, 0.70),
+}
+
 APP_CONFIG = {
     'voice-memos': dict(application='VoiceMemos', owner='Voice Memos', private=True,
                         description='Voice Memos launched; PageGuide did not record or modify any memo.'),
@@ -161,6 +171,72 @@ def run_demo(app, screenshot=False, allow_private_window=False):
     if screenshot:
         result.update(capture_front_window(config['application'], owner=config['owner'],
                                            screen_crop=config.get('screen_crop', False)))
+    return result
+
+
+def run_demo_trajectory(app, allow_private_window=False, progress=None):
+    """Run one adapter action at a time and capture evidence around each action."""
+    from mcp_step_evidence import ActionTrajectory
+    if sys.platform != 'darwin':
+        raise ValueError('Native application demos require macOS.')
+    if app == 'quicktimeplayer':
+        app = 'quicktime'
+    config = APP_CONFIG[app]
+    if config.get('private') and not allow_private_window:
+        raise ValueError(f"{config['owner']} may show existing private data; pass --allow-private-window only after review.")
+    subprocess.run(['open', '-a', config['application']], check=True, capture_output=True)
+    time.sleep(1)
+    def capture():
+        return capture_front_window(config['application'], owner=config['owner'],
+                                    screen_crop=config.get('screen_crop', False))['screenshot']
+    artifact = None
+    def app_state():
+        return {'application': config['owner'], 'artifact': artifact}
+    trajectory = ActionTrajectory(config['owner'], capture,
+                                  task=config['description'],
+                                  state_capture=app_state, progress=progress)
+    trajectory.observe('mcp-connect', 'MCP tool connected',
+                       f'Connect to {config["owner"]} through MCP stdio.',
+                       'The application window is visible and ready for the adapter action.',
+                       (0.01, 0.00, 0.70, 0.16),
+                       target={'role': 'window', 'name': config['owner']})
+    def perform_action():
+        nonlocal artifact
+        if app == 'stickies':
+            artifact = create_sticky()
+        elif app == 'quicktime':
+            artifact = str(create_test_tone(state_root() / 'pageguide-quicktime-test-tone.wav'))
+            subprocess.run(['open', '-a', config['application'], artifact], check=True, capture_output=True)
+            time.sleep(1)
+        elif app == 'weather':
+            artifact = open_weather()
+        elif app == 'notes':
+            artifact = create_note()
+        elif app == 'chess':
+            artifact = open_chess()
+        else:
+            artifact = 'No risky control activated.'
+        return artifact
+    region = CONTROL_REGIONS.get(app, (0.05, 0.05, 0.90, 0.60))
+    trajectory.perform('adapter-action', 'Application action', config['description'],
+                       perform_action,
+                       'The target control or content is visible before the adapter acts.',
+                       'The target application state is visible immediately after the adapter action.',
+                       region, region, verify=lambda outcome: outcome is not None,
+                       target={'name': 'Application action target',
+                               'bounds': list(region), 'source': 'checked-coordinates'},
+                       parent_step='mcp-connect')
+    trajectory.observe('verified-result', 'Verified application state',
+                       'Inspect and verify the resulting native window.',
+                       'The post-action state remains visible and no sharing or publishing occurred.',
+                       (0.03, 0.12, 0.94, 0.82),
+                       target={'role': 'window', 'name': config['owner']},
+                       parent_step='adapter-action')
+    result = dict(kind='native-app-demo', version=2, app=app,
+                  application=config['owner'], action=config['description'],
+                  artifact=artifact, captured_at=datetime.now(timezone.utc).isoformat(),
+                  screenshot=capture(), steps=trajectory.steps,
+                  trajectory=trajectory.manifest())
     return result
 
 

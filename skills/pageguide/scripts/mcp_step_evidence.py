@@ -3,6 +3,7 @@ import base64
 import copy
 from datetime import datetime, timezone
 import hashlib
+import json
 import struct
 import zlib
 from pathlib import Path
@@ -12,13 +13,83 @@ from herdr_integration import save_snapshot
 from png_viewport import PNGViewport
 
 
+def utc_now():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def canonical_hash(value):
+    """Hash JSON without depending on dictionary insertion order."""
+    encoded = json.dumps(value, ensure_ascii=True, sort_keys=True,
+                         separators=(',', ':')).encode('utf-8')
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def state_difference(before, after):
+    """Return changed state fields while preserving their before/after values."""
+    before = before or {}
+    after = after or {}
+    if not isinstance(before, dict) or not isinstance(after, dict):
+        return {} if before == after else {'value': {'before': before, 'after': after}}
+    difference = {}
+    for key in sorted(set(before) | set(after)):
+        old = before.get(key)
+        new = after.get(key)
+        if old != new:
+            difference[key] = {'before': old, 'after': new}
+    return difference
+
+
+def semantic_target(target, application):
+    """Normalize an accessible target; coordinates remain an explicit fallback."""
+    if target is None:
+        return None
+    if not isinstance(target, dict):
+        raise ValueError('A trajectory target must be a dictionary.')
+    result = {key: target.get(key) for key in
+              ('role', 'name', 'identifier', 'bounds', 'source') if target.get(key) is not None}
+    result['application'] = target.get('application') or application
+    if not any(result.get(key) for key in ('role', 'name', 'identifier', 'bounds')):
+        raise ValueError('A trajectory target needs a role, name, identifier, or bounds.')
+    if result.get('bounds') is not None:
+        bounds = result['bounds']
+        if (not isinstance(bounds, (list, tuple)) or len(bounds) != 4
+                or any(not isinstance(value, (int, float)) for value in bounds)):
+            raise ValueError('Target bounds must contain x, y, width, and height.')
+        result['bounds'] = list(bounds)
+    result.setdefault('source', 'coordinates' if result.get('bounds') is not None
+                      and not any(result.get(key) for key in ('role', 'name', 'identifier'))
+                      else 'accessibility')
+    return result
+
+
+def validate_manifest(manifest):
+    """Reject reordered or modified steps in a saved trajectory manifest."""
+    previous = None
+    steps = manifest.get('steps') if isinstance(manifest, dict) else None
+    if not isinstance(steps, list):
+        raise ValueError('A trajectory manifest needs a steps list.')
+    for expected_index, step in enumerate(steps, 1):
+        if step.get('index') != expected_index:
+            raise ValueError('Trajectory step indexes are not contiguous.')
+        if step.get('previous_hash') != previous:
+            raise ValueError('Trajectory previous-hash link is invalid.')
+        expected_hash = canonical_hash({key: value for key, value in step.items()
+                                        if key != 'hash'})
+        if step.get('hash') != expected_hash:
+            raise ValueError(f'Trajectory step {expected_index} hash is invalid.')
+        previous = step['hash']
+    if manifest.get('head_hash') != previous:
+        raise ValueError('Trajectory head hash is invalid.')
+    return True
+
+
 def step_document(application, index, label, action, observation):
     lines = [
         f'Step\t{index}',
         f'Application\t{application}',
         f'Action\t{action}',
         f'Observed\t{observation}',
-        f'Captured\t{datetime.now(timezone.utc).isoformat()}',
+        f'Captured\t{utc_now()}',
     ]
     source = '\n'.join(lines) + '\n'
     annotation = dict(start_line=3, end_line=4, label=f'Step {index}: {label}',
@@ -108,6 +179,127 @@ def save_step(application, index, step_id, label, action, observation,
     return dict(index=index, id=step_id, label=label, action=action,
                 observation=observation, text_evidence=text,
                 screenshot_evidence=visual, region=pixel_region)
+
+
+class ActionTrajectory:
+    """Capture evidence at the moment each adapter action runs."""
+    def __init__(self, application, capture, task=None, state_capture=None,
+                 text_capture=None, progress=None):
+        self.application = application
+        self.capture = capture
+        self.task = task
+        self.state_capture = state_capture or (lambda: {})
+        self.text_capture = text_capture or (lambda: [])
+        self.progress = progress
+        self.steps = []
+
+    def _finish(self, step):
+        previous = self.steps[-1]['hash'] if self.steps else None
+        step['previous_hash'] = previous
+        step['hash'] = canonical_hash({key: value for key, value in step.items()
+                                       if key != 'hash'})
+        self.steps.append(step)
+        if self.progress:
+            self.progress(dict(type='trajectory.step', index=step['index'],
+                               id=step['id'], label=step['label'],
+                               status=step['status'], verified=step['verified']))
+        return step
+
+    def manifest(self):
+        """Return a portable, hash-linked record of all captured actions."""
+        return dict(version=1, task=self.task, application=self.application,
+                    created_at=self.steps[0]['timestamp'] if self.steps else utc_now(),
+                    head_hash=self.steps[-1]['hash'] if self.steps else None,
+                    steps=copy.deepcopy(self.steps))
+
+    def write_manifest(self, path):
+        """Atomically persist the trajectory manifest."""
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_name('.' + path.name + '.tmp')
+        temporary.write_text(json.dumps(self.manifest(), ensure_ascii=False,
+                                        indent=2) + '\n', encoding='utf-8')
+        temporary.replace(path)
+        return path
+
+    def observe(self, step_id, label, action, observation, region, target=None,
+                parent_step=None):
+        """Record a state reached outside this adapter, such as MCP connection."""
+        screenshot = self.capture()
+        saved = save_step(self.application, len(self.steps) + 1, step_id, label,
+                          action, observation, screenshot=screenshot, region=region)
+        saved['phase'] = 'observed'
+        saved['status'] = 'completed'
+        saved['verified'] = True
+        saved['verification'] = {'passed': True, 'message': observation}
+        saved['timestamp'] = utc_now()
+        saved['parent_step'] = parent_step
+        saved['target'] = semantic_target(target, self.application)
+        saved['before'] = {}
+        saved['after'] = {'state': self.state_capture(), 'text': self.text_capture()}
+        saved['state_difference'] = {}
+        saved['before_screenshot_evidence'] = []
+        saved['action_screenshot_evidence'] = saved['screenshot_evidence']
+        saved['after_screenshot_evidence'] = saved['screenshot_evidence']
+        return self._finish(saved)
+
+    def perform(self, step_id, label, action, perform, before_observation,
+                after_observation, before_region, after_region=None, verify=None,
+                target=None, parent_step=None, state_capture=None, text_capture=None):
+        """Capture before, execute one action, capture after, then verify it."""
+        index = len(self.steps) + 1
+        capture_state = state_capture or self.state_capture
+        capture_text = text_capture or self.text_capture
+        timestamp = utc_now()
+        before_image = self.capture()
+        before_state = capture_state()
+        before_text = capture_text()
+        before = save_step(self.application, index, step_id + '-before',
+                           label + ' — before', 'Prepare to ' + action,
+                           before_observation, screenshot=before_image,
+                           region=before_region)
+        error = None
+        outcome = None
+        try:
+            outcome = perform()
+        except Exception as exc:
+            error = exc
+        # Capture the resulting UI before verification can perform more reads or waits.
+        after_image = self.capture()
+        after_state = capture_state()
+        after_text = capture_text()
+        verified = error is None
+        if verified and verify is not None:
+            try:
+                verified = bool(verify(outcome))
+            except Exception as exc:
+                error = exc
+                verified = False
+        after = save_step(self.application, index, step_id, label, action,
+                          after_observation, screenshot=after_image,
+                          region=after_region or before_region)
+        step = dict(after, phase='completed' if verified else 'failed',
+                    status='completed' if verified else 'failed', verified=verified,
+                    verification={'passed': verified,
+                                  'message': after_observation if verified else
+                                  (str(error) if error else 'Verification returned false.')},
+                    outcome=outcome, timestamp=timestamp, parent_step=parent_step,
+                    target=semantic_target(target, self.application),
+                    before={'state': before_state, 'text': before_text},
+                    after={'state': after_state, 'text': after_text},
+                    state_difference=state_difference(before_state, after_state),
+                    before_text_evidence=before['text_evidence'],
+                    before_screenshot_evidence=before['screenshot_evidence'],
+                    action_screenshot_evidence=before['screenshot_evidence'],
+                    after_screenshot_evidence=after['screenshot_evidence'])
+        step['screenshot_evidence'] = (before['screenshot_evidence']
+                                       + after['screenshot_evidence'])
+        self._finish(step)
+        if error is not None:
+            raise error
+        if not verified:
+            raise ValueError(f'MCP adapter verification failed after: {action}')
+        return step
 
 
 def capture_steps(application, specifications, screenshot=None):

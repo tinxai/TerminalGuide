@@ -8,8 +8,7 @@ from mcp.server.fastmcp import FastMCP
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'skills/pageguide/scripts'))
-from native_app_evidence import APP_CONFIG, run_demo, save_evidence
-from mcp_step_evidence import capture_steps
+from native_app_evidence import APP_CONFIG, run_demo_trajectory, save_evidence
 
 mcp = FastMCP(
     'pageguide-native-apps',
@@ -21,38 +20,16 @@ mcp = FastMCP(
 )
 
 
-CONTROL_REGIONS = {
-    'voice-memos': (0.10, 0.78, 0.18, 0.20),
-    'capcut': (0.14, 0.02, 0.64, 0.22),
-    'stickies': (0.00, 0.00, 0.90, 0.38),
-    'quicktime': (0.18, 0.12, 0.70, 0.72),
-    'weather': (0.02, 0.04, 0.30, 0.38),
-    'notes': (0.04, 0.04, 0.75, 0.40),
-    'chess': (0.15, 0.15, 0.70, 0.70),
-}
-
-
 def run_tool(app, allow_private_window=False):
-    result = run_demo(app, screenshot=True, allow_private_window=allow_private_window)
+    result = run_demo_trajectory(app, allow_private_window=allow_private_window)
     text = save_evidence(result, screenshot=False)
     screenshots = save_evidence(result, screenshot=True)
-    canonical = 'quicktime' if app == 'quicktimeplayer' else app
-    steps = capture_steps(result['application'], [
-        dict(id='mcp-connect', label='MCP tool connected',
-             action=f'Call the {canonical} demo through MCP stdio.',
-             observation='The server accepted the tool call and selected the requested local application.',
-             screenshot=True, region=(0.01, 0.00, 0.70, 0.16)),
-        dict(id='target-control', label='Relevant app control', action=result['action'],
-             observation='The focused crop records the button, control, or content directly related to this step.',
-             screenshot=True, region=CONTROL_REGIONS.get(canonical, (0.05, 0.05, 0.90, 0.60))),
-        dict(id='verified-result', label='Verified application state', action='Inspect the resulting native window.',
-             observation='The native window was captured after the toy task without sharing or publishing.',
-             screenshot=True, region=(0.03, 0.12, 0.94, 0.82)),
-    ], screenshot=result['screenshot'])
+    steps = result['steps']
     return dict(status='completed', task_completed=True, transport='MCP stdio',
                 app=app, application=result['application'], action=result['action'],
                 artifact=result['artifact'], text_evidence=text,
-                screenshot_evidence=screenshots, steps=steps)
+                screenshot_evidence=screenshots, steps=steps,
+                trajectory=result['trajectory'])
 
 
 @mcp.tool()
