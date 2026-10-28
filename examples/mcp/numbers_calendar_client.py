@@ -74,6 +74,13 @@ def main(argv=None):
     print('\nNative application screenshot evidence:')
     for citation in result['screenshot_evidence']:
         print(f"- {citation['label']}: {citation['url']}")
+    print('\nInspectable MCP steps:')
+    for step in result.get('steps', []):
+        print(f"{step['index']}. {step['label']}")
+        for citation in step['text_evidence']:
+            print(f"   text: {citation['url']}")
+        for citation in step['screenshot_evidence']:
+            print(f"   screenshot: {citation['url']}")
     return 0
 
 

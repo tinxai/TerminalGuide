@@ -540,7 +540,9 @@ visually; press **D** there for the checked text details. Both helpers refuse to
 replace their managed output by default; use `--force` only when replacement is intended.
 
 Five additional local macOS toy tasks have real MCP stdio tools, normal text evidence,
-and native-window screenshot evidence:
+and native-window screenshot evidence. MCP responses also contain an ordered `steps`
+list: connection, relevant button/control, and verified result. Visual steps open on
+a focused crop so reviewers can inspect the interaction instead of only the final state:
 
 ```sh
 ./test-voice-memos-mcp-evidence.sh  # opens without recording
