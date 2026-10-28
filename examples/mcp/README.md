@@ -123,9 +123,10 @@ select a specific Pi model.
 
 The local `pageguide-numbers-calendar` stdio server exposes toy workbook and
 private-event tools. Both return separate normal text and screenshot citations,
-plus an ordered `steps` list. Each step has its own highlighted Action/Observed
-text lines; visual steps draw a bright border around the relevant table row,
-button or calendar region and open on that focused crop. **C** toggles crop/full,
+plus an ordered `steps` list. Every step has highlighted Action/Observed text
+lines and a screenshot with a bright border around the relevant app title, table
+row, button, calendar region or verified result. Each opens on its focused crop.
+**C** toggles crop/full,
 **O** compares the untouched screenshot, and **D** shows the observation:
 
 ```sh
@@ -141,8 +142,8 @@ Numbers highlights the lowest-revenue row. Calendar replaces only its ten manage
 `native_apps_server.py` exposes standard MCP tools for the supported native apps.
 Every tool performs a small local toy task and returns final text/screenshot
 citations plus three inspectable stages: MCP connection, the relevant app control
-or content, and final verification. Every step highlights its Action/Observed
-text lines. Control-stage screenshots add a bright target rectangle and open on
+or content, and final verification. Every stage highlights its Action/Observed
+text lines and has a screenshot with a bright target rectangle that opens on
 a focused crop; **C** toggles crop/full, **O** shows the untouched original, and
 **N/P** moves through evidence.
 

@@ -40,13 +40,14 @@ def run_tool(app, allow_private_window=False):
     steps = capture_steps(result['application'], [
         dict(id='mcp-connect', label='MCP tool connected',
              action=f'Call the {canonical} demo through MCP stdio.',
-             observation='The server accepted the tool call and selected the requested local application.'),
+             observation='The server accepted the tool call and selected the requested local application.',
+             screenshot=True, region=(0.01, 0.00, 0.70, 0.16)),
         dict(id='target-control', label='Relevant app control', action=result['action'],
              observation='The focused crop records the button, control, or content directly related to this step.',
              screenshot=True, region=CONTROL_REGIONS.get(canonical, (0.05, 0.05, 0.90, 0.60))),
         dict(id='verified-result', label='Verified application state', action='Inspect the resulting native window.',
-             observation='The full native window was captured after the toy task without sharing or publishing.',
-             screenshot=True),
+             observation='The native window was captured after the toy task without sharing or publishing.',
+             screenshot=True, region=(0.03, 0.12, 0.94, 0.82)),
     ], screenshot=result['screenshot'])
     return dict(status='completed', task_completed=True, transport='MCP stdio',
                 app=app, application=result['application'], action=result['action'],

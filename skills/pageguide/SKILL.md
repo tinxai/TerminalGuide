@@ -149,9 +149,9 @@ alerts without separate explicit authorization.
 The local `pageguide-native-apps` MCP example supports Voice Memos, CapCut,
 Stickies, QuickTime Player and Weather. Each toy task returns separate normal
 PageGuide text evidence and native-window screenshot evidence plus ordered MCP
-steps. Each step highlights its Action/Observed text lines; control-related steps
-also draw a bright target rectangle and include a focused crop of the relevant
-button or content so the user can inspect the interaction rather than only its
+steps. Every step highlights its Action/Observed text lines and draws a bright
+target rectangle in a focused screenshot crop of the relevant app title, button,
+content or verified result, so the user can inspect the interaction rather than only its
 final state. The direct CLI is:
 
     python3 SKILL_DIR/scripts/pageguide.py apps demo APP --cite --screenshot
