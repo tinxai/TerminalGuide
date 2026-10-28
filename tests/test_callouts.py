@@ -71,3 +71,55 @@ class CalloutTests(unittest.TestCase):
 
 
 if __name__=='__main__': unittest.main()
+
+
+class FakePage:
+    def evaluate(self, script):
+        return dict(x=0, y=0, width=1000, height=700)
+
+
+class FakeElement:
+    def __init__(self, box): self.box, self.scrolled = box, False
+    def scroll_into_view_if_needed(self): self.scrolled = True
+    def bounding_box(self): return self.box
+
+
+class RegionTests(unittest.TestCase):
+    def test_fraction_of_the_viewport(self):
+        from web_callout import RegionTarget
+        box = RegionTarget(FakePage(), dict(x=0.5, y=0.25, width=0.1, height=0.2)).bounding_box()
+        self.assertEqual(box, dict(x=500, y=175, width=100, height=140))
+
+    def test_fraction_of_an_element_scrolls_it_into_view(self):
+        from web_callout import RegionTarget
+        canvas = FakeElement(dict(x=100, y=200, width=400, height=300))
+        target = RegionTarget(FakePage(), dict(x=0.25, y=0.5, width=0.5, height=0.2), canvas)
+        target.scroll_into_view_if_needed()
+        self.assertTrue(canvas.scrolled)
+        self.assertEqual(target.bounding_box(), dict(x=200, y=350, width=200, height=60))
+
+    def test_pixels_inside_an_element(self):
+        from web_callout import RegionTarget
+        canvas = FakeElement(dict(x=100, y=200, width=400, height=300))
+        box = RegionTarget(FakePage(), dict(x=10, y=20, width=50, height=30), canvas, 'px').bounding_box()
+        self.assertEqual(box, dict(x=110, y=220, width=50, height=30))
+
+    def test_bad_regions_are_refused(self):
+        from web_callout import RegionTarget
+        for region, unit in [(dict(x=0.9, y=0, width=0.5, height=0.1), 'fraction'),
+                             (dict(x=0, y=0, width=0, height=0.1), 'fraction'),
+                             (dict(x=-1, y=0, width=1, height=1), 'px'),
+                             (dict(x=0, y=0, width='1', height=1), 'px'),
+                             (dict(x=0, y=0, width=1), 'px'),
+                             (dict(x=0, y=0, width=float('nan'), height=1), 'px')]:
+            with self.subTest(region=region), self.assertRaises(ValueError):
+                RegionTarget(FakePage(), region, None, unit)
+        with self.assertRaises(ValueError):
+            RegionTarget(FakePage(), dict(x=0, y=0, width=1, height=1), None, 'inch')
+
+    def test_a_region_cannot_be_clicked_or_asserted(self):
+        import web_browser
+        with self.assertRaises(ValueError):
+            web_browser.element(FakePage(), dict(region=dict(x=0, y=0, width=1, height=1)))
+        with self.assertRaises(ValueError):
+            web_browser.locator(FakePage(), dict(region=dict(x=0, y=0, width=1, height=1), css='canvas'))

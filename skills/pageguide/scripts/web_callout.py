@@ -139,6 +139,42 @@ def svg_callout(layout):
     return tostring(svg,encoding='unicode')
 
 
+class RegionTarget:
+    """A rectangle chosen from a screenshot, for content with no page element: a canvas map,
+    a chart drawn in a canvas, a picture of a table. It answers the two calls a callout needs."""
+
+    def __init__(self, page, region, within=None, unit='fraction'):
+        if unit not in ('fraction', 'px'):
+            raise ValueError('unit must be fraction or px.')
+        if not isinstance(region, dict) or set(region) != {'x', 'y', 'width', 'height'}:
+            raise ValueError('region needs exactly x, y, width and height.')
+        values = {}
+        for key, value in region.items():
+            if type(value) not in (int, float) or not math.isfinite(value):
+                raise ValueError('region values must be numbers.')
+            values[key] = float(value)
+        if values['width'] <= 0 or values['height'] <= 0 or values['x'] < 0 or values['y'] < 0:
+            raise ValueError('region needs a positive size and a position that is not negative.')
+        if unit == 'fraction' and (values['x'] + values['width'] > 1.0001 or values['y'] + values['height'] > 1.0001):
+            raise ValueError('A fraction region must stay inside 0 to 1.')
+        self.page, self.values, self.within, self.unit = page, values, within, unit
+
+    def scroll_into_view_if_needed(self):
+        if self.within is not None:
+            self.within.scroll_into_view_if_needed()
+
+    def bounding_box(self):
+        base = self.within.bounding_box() if self.within is not None else \
+            self.page.evaluate('({x: 0, y: 0, width: innerWidth, height: innerHeight})')
+        if not base:
+            return None
+        v, across, down = self.values, 1, 1
+        if self.unit == 'fraction':
+            across, down = base['width'], base['height']
+        return dict(x=base['x'] + v['x'] * across, y=base['y'] + v['y'] * down,
+                    width=v['width'] * across, height=v['height'] * down)
+
+
 def capture_callout(page, path, target, label, options=None):
     """Keep original pixels, then add a temporary, noninteractive SVG overlay."""
     path=Path(path)
