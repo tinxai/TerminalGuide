@@ -44,6 +44,13 @@ class MCPStepEvidenceTests(unittest.TestCase):
         self.assertEqual(result[1]['region']['width'], 10)
         self.assertIn('detail_screenshot', calls[-1])
         self.assertIn('original_screenshot', calls[-1])
+        self.assertIn('target_region', calls[-1])
+        self.assertGreaterEqual(calls[-1]['detail_screenshot']['width'],
+                                result[1]['region']['width'])
+        self.assertGreaterEqual(calls[-1]['detail_screenshot']['height'],
+                                result[1]['region']['height'])
+        self.assertEqual(result[1]['context_region']['width'], 20)
+        self.assertFalse(result[1]['source_resolution']['high_definition'])
         self.assertNotEqual(calls[-1]['screenshot']['sha256'],
                             calls[-1]['original_screenshot']['sha256'])
         self.assertEqual(calls[-1]['annotations'][0]['start_line'], 3)
@@ -128,6 +135,37 @@ class MCPStepEvidenceTests(unittest.TestCase):
             _, region = steps.normalized_region(str(image), (0.9, 0.8, 0.5, 0.5))
         self.assertEqual(region['width'], 2)
         self.assertEqual(region['height'], 2)
+
+    def test_contextual_region_keeps_target_and_surrounding_area_visible(self):
+        target = {'x': 1000, 'y': 50, 'width': 80, 'height': 40}
+        context = steps.contextual_region(target, 1344, 1008)
+        self.assertGreaterEqual(context['width'], 640)
+        self.assertGreaterEqual(context['height'], 360)
+        self.assertLessEqual(context['x'], target['x'])
+        self.assertGreaterEqual(context['x'] + context['width'], target['x'] + target['width'])
+        self.assertLessEqual(context['y'], target['y'])
+        self.assertGreaterEqual(context['y'] + context['height'], target['y'] + target['height'])
+
+    def test_evidence_view_uses_after_state_for_completion_and_pairs_for_guide(self):
+        first = {'id': 'click', 'label': 'Click button', 'status': 'completed',
+                 'verified': True, 'target': {'role': 'button'},
+                 'action_screenshot_evidence': ['action-1'],
+                 'after_screenshot_evidence': ['after-1'],
+                 'verification': {'passed': True}}
+        last = {'id': 'verify', 'label': 'Verify result', 'status': 'completed',
+                'verified': True, 'action_screenshot_evidence': ['action-2'],
+                'after_screenshot_evidence': ['after-2'],
+                'verification': {'passed': True}}
+        completion = steps.evidence_view([first, last], 'completion')
+        guide = steps.evidence_view([first, last], 'guide')
+        self.assertEqual(completion['steps'][0]['after_screenshot_evidence'], ['after-2'])
+        self.assertNotIn('action_screenshot_evidence', completion['steps'][0])
+        self.assertEqual(guide['steps'][0]['action_screenshot_evidence'], ['action-1'])
+        self.assertEqual(guide['steps'][0]['after_screenshot_evidence'], ['after-1'])
+
+    def test_evidence_view_rejects_unknown_mode(self):
+        with self.assertRaisesRegex(ValueError, 'completion or guide'):
+            steps.evidence_view([], 'invented')
 
 
 if __name__ == '__main__':

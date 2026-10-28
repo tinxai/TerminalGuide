@@ -151,13 +151,20 @@ alerts without separate explicit authorization.
 
 ## Other native macOS apps through MCP
 
+Before performing or explaining any application task through MCP, read
+[references/mcp-apps.md](references/mcp-apps.md). Classify the response as
+**completion mode** or **guide mode**. Completion answers cite the final verified
+after-state. Step-by-step guides show the highlighted action target first and its
+independently captured after-state second for every interaction; never link only the
+after-state when teaching which button to use.
+
 The local `pageguide-native-apps` MCP example supports Voice Memos, CapCut,
 Stickies, QuickTime Player and Weather. Each toy task returns separate normal
 PageGuide text evidence and native-window screenshot evidence plus ordered MCP
-steps. Every step highlights its Action/Observed text lines and draws a bright
-target rectangle in a focused screenshot crop of the relevant app title, button,
-content or verified result, so the user can inspect the interaction rather than only its
-final state. The direct CLI is:
+steps. Every action keeps the exact target outline separate from a native-resolution
+contextual crop (at least 640×360 when the source permits), then captures the after
+state independently. This keeps buttons sharp and preserves enough toolbar and window
+context to teach where they are. The direct CLI is:
 
     python3 SKILL_DIR/scripts/pageguide.py apps demo APP --cite --screenshot
 

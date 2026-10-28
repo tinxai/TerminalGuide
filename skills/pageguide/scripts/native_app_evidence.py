@@ -236,7 +236,9 @@ def run_demo_trajectory(app, allow_private_window=False, progress=None):
                   application=config['owner'], action=config['description'],
                   artifact=artifact, captured_at=datetime.now(timezone.utc).isoformat(),
                   screenshot=capture(), steps=trajectory.steps,
-                  trajectory=trajectory.manifest())
+                  trajectory=trajectory.manifest(),
+                  evidence_views={'completion': trajectory.evidence('completion'),
+                                  'guide': trajectory.evidence('guide')})
     return result
 
 

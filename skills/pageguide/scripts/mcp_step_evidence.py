@@ -12,6 +12,11 @@ from evidence_image import read_screenshot
 from herdr_integration import save_snapshot
 from png_viewport import PNGViewport
 
+MIN_CONTEXT_WIDTH = 640
+MIN_CONTEXT_HEIGHT = 360
+HD_WIDTH = 1280
+HD_HEIGHT = 720
+
 
 def utc_now():
     return datetime.now(timezone.utc).isoformat()
@@ -114,6 +119,17 @@ def normalized_region(screenshot, region):
     return image, dict(x=x, y=y, width=w, height=h, source_sha256=image['sha256'])
 
 
+def contextual_region(target, image_width, image_height):
+    """Expand a small action target into a readable crop with surrounding UI."""
+    desired_width = min(image_width, max(target['width'] * 5, MIN_CONTEXT_WIDTH))
+    desired_height = min(image_height, max(target['height'] * 4, MIN_CONTEXT_HEIGHT))
+    center_x = target['x'] + target['width'] / 2
+    center_y = target['y'] + target['height'] / 2
+    x = max(0, min(image_width - desired_width, round(center_x - desired_width / 2)))
+    y = max(0, min(image_height - desired_height, round(center_y - desired_height / 2)))
+    return dict(x=x, y=y, width=desired_width, height=desired_height)
+
+
 def png_chunk(kind, payload):
     return (struct.pack('!I', len(payload)) + kind + payload
             + struct.pack('!I', zlib.crc32(kind + payload) & 0xffffffff))
@@ -154,9 +170,14 @@ def save_step(application, index, step_id, label, action, observation,
     text = save_snapshot(doc)
     visual = []
     pixel_region = None
+    context_region = None
+    source_resolution = None
     if screenshot:
         visual_doc = copy.deepcopy(doc)
         image, pixel_region = normalized_region(screenshot, region)
+        source_resolution = {'width': image['width'], 'height': image['height'],
+                             'high_definition': (image['width'] >= HD_WIDTH
+                                                 and image['height'] >= HD_HEIGHT)}
         visual_doc['screenshot'] = image
         if pixel_region:
             original_data = base64.b64decode(image['png_base64'])
@@ -168,17 +189,48 @@ def save_step(application, index, step_id, label, action, observation,
                                             png_base64=base64.b64encode(annotated_data).decode('ascii'))
             pixel_region['source_sha256'] = annotated_hash
             pixel_region['source_variant'] = 'annotated'
-            crop = PNGViewport(annotated_data).crop(pixel_region['x'], pixel_region['y'],
-                                                    pixel_region['width'], pixel_region['height'])
-            visual_doc['evidence_region'] = pixel_region
+            context_region = contextual_region(pixel_region, image['width'], image['height'])
+            context_region['source_sha256'] = annotated_hash
+            context_region['source_variant'] = 'annotated'
+            crop = PNGViewport(annotated_data).crop(context_region['x'], context_region['y'],
+                                                    context_region['width'], context_region['height'])
+            visual_doc['target_region'] = pixel_region
+            visual_doc['evidence_region'] = context_region
+            visual_doc['source_resolution'] = source_resolution
             visual_doc['detail_screenshot'] = dict(
-                mime='image/png', width=pixel_region['width'], height=pixel_region['height'],
+                mime='image/png', width=context_region['width'], height=context_region['height'],
                 sha256=hashlib.sha256(crop).hexdigest(),
                 png_base64=base64.b64encode(crop).decode('ascii'))
         visual = save_snapshot(visual_doc)
     return dict(index=index, id=step_id, label=label, action=action,
                 observation=observation, text_evidence=text,
-                screenshot_evidence=visual, region=pixel_region)
+                screenshot_evidence=visual, region=pixel_region,
+                context_region=context_region, source_resolution=source_resolution)
+
+
+def evidence_view(steps, mode='completion'):
+    """Select after-state evidence for completion or action/result pairs for a guide."""
+    if mode not in ('completion', 'guide'):
+        raise ValueError('Evidence mode must be completion or guide.')
+    if mode == 'completion':
+        completed = [step for step in steps if step.get('verified') is True
+                     and step.get('status', 'completed') == 'completed']
+        if not completed:
+            return {'mode': mode, 'steps': []}
+        step = completed[-1]
+        return {'mode': mode, 'steps': [{
+            'id': step['id'], 'label': step['label'],
+            'after_screenshot_evidence': step.get('after_screenshot_evidence', []),
+            'verification': step.get('verification'),
+        }]}
+    return {'mode': mode, 'steps': [{
+        'id': step['id'], 'label': step['label'], 'target': step.get('target'),
+        'action_screenshot_evidence': step.get('action_screenshot_evidence', []),
+        'after_screenshot_evidence': step.get('after_screenshot_evidence', []),
+        'action_context_region': step.get('action_context_region'),
+        'action_source_resolution': step.get('action_source_resolution'),
+        'verification': step.get('verification'),
+    } for step in steps]}
 
 
 class ActionTrajectory:
@@ -212,6 +264,10 @@ class ActionTrajectory:
                     head_hash=self.steps[-1]['hash'] if self.steps else None,
                     steps=copy.deepcopy(self.steps))
 
+    def evidence(self, mode='completion'):
+        """Return citations ordered for a completion answer or teaching guide."""
+        return evidence_view(self.steps, mode)
+
     def write_manifest(self, path):
         """Atomically persist the trajectory manifest."""
         path = Path(path)
@@ -240,6 +296,8 @@ class ActionTrajectory:
         saved['state_difference'] = {}
         saved['before_screenshot_evidence'] = []
         saved['action_screenshot_evidence'] = saved['screenshot_evidence']
+        saved['action_context_region'] = saved.get('context_region')
+        saved['action_source_resolution'] = saved.get('source_resolution')
         saved['after_screenshot_evidence'] = saved['screenshot_evidence']
         return self._finish(saved)
 
@@ -291,6 +349,8 @@ class ActionTrajectory:
                     before_text_evidence=before['text_evidence'],
                     before_screenshot_evidence=before['screenshot_evidence'],
                     action_screenshot_evidence=before['screenshot_evidence'],
+                    action_context_region=before.get('context_region'),
+                    action_source_resolution=before.get('source_resolution'),
                     after_screenshot_evidence=after['screenshot_evidence'])
         step['screenshot_evidence'] = (before['screenshot_evidence']
                                        + after['screenshot_evidence'])

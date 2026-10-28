@@ -29,7 +29,8 @@ def run_tool(app, allow_private_window=False):
                 app=app, application=result['application'], action=result['action'],
                 artifact=result['artifact'], text_evidence=text,
                 screenshot_evidence=screenshots, steps=steps,
-                trajectory=result['trajectory'])
+                trajectory=result['trajectory'],
+                evidence_views=result['evidence_views'])
 
 
 @mcp.tool()
