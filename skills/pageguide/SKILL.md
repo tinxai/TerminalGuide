@@ -124,7 +124,7 @@ their code workspace.
 For an authorized Apple Numbers task on macOS, create the toy sales workbook,
 check and highlight the selected revenue row, and save terminal evidence with:
 
-    python3 SKILL_DIR/scripts/pageguide.py numbers demo --select lowest --cite -o ~/Desktop/PageGuide-Numbers-Demo.numbers
+    python3 SKILL_DIR/scripts/pageguide.py numbers demo --select lowest --cite --screenshot -o ~/Desktop/PageGuide-Numbers-Demo.numbers
 
 Use `--select highest` for the top-revenue row. Pass `--force` only when the user
 authorizes replacing that output. The command never edits an existing workbook
@@ -135,8 +135,10 @@ by default. macOS may ask once for permission to let the terminal control Number
 For an authorized Apple Calendar demo on macOS, create ten private events in a
 dedicated `PageGuide Demo` calendar and save one terminal citation per event:
 
-    python3 SKILL_DIR/scripts/pageguide.py calendar demo --cite
+    python3 SKILL_DIR/scripts/pageguide.py calendar demo --cite --screenshot
 
+Use `--screenshot` when the user wants visual verification in the terminal pane;
+it embeds the actual native app window and the checked text remains under **D**.
 The events have no attendees or alerts. If managed demo events already exist,
 the command refuses to duplicate them; pass `--force` only when the user asks
 to replace those PageGuide-prefixed events. Never add attendees, invitations or

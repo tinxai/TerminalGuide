@@ -20,6 +20,7 @@ printf '%s\n' "Creating an Apple Numbers workbook, checking the lowest revenue, 
 python3 "$PAGEGUIDE" numbers demo \
   --select lowest \
   --cite \
+  --screenshot \
   --force \
   -o "$ARTIFACT" \
   --json > "$RESULT"
@@ -50,5 +51,6 @@ printf '\n%s\n' '=== TERMINAL EVIDENCE ==='
 # OSC 8 keeps the complete local citation clickable in compatible terminals.
 printf '\033]8;;%s\033\\%s\033]8;;\033\\\n' "$EVIDENCE_URL" "$EVIDENCE_URL"
 printf '%s\n' "Open manually with: pg open '$EVIDENCE_URL'"
+printf '%s\n' 'The evidence opens with the captured Numbers window; press D for checked text details.'
 printf '\n%s\n' '=== REPRODUCE ==='
 printf '%s\n' "$0"

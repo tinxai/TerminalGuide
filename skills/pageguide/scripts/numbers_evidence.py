@@ -154,7 +154,7 @@ def evidence_document(result):
 
 def save_evidence(result):
     from herdr_integration import save_snapshot
-    return save_snapshot(evidence_document(result))
+    return save_snapshot(evidence_document(result), screenshot=result.get('screenshot'))
 
 
 def main(argv=None):
@@ -166,11 +166,16 @@ def main(argv=None):
     demo.add_argument('--select', choices=('highest', 'lowest'), default='highest',
                       help='Revenue row to check and highlight')
     demo.add_argument('--cite', action='store_true', help='Save terminal evidence for the checked row')
+    demo.add_argument('--screenshot', action='store_true',
+                      help='Capture the Numbers window and open evidence visually')
     demo.add_argument('--json', action='store_true', help='Print result metadata as JSON')
     args = parser.parse_args(argv)
     try:
         result = run_demo(args.output, force=args.force, select=args.select)
-        citations = save_evidence(result) if args.cite else []
+        if args.screenshot:
+            from macos_screenshot import capture_front_window
+            result.update(capture_front_window('Numbers'))
+        citations = save_evidence(result) if args.cite or args.screenshot else []
         if args.json:
             print(json.dumps(dict(result, citations=citations), ensure_ascii=True))
         else:

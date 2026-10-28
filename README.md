@@ -520,7 +520,7 @@ On macOS, PageGuide can create a checked Apple Numbers workbook, highlight the
 selected revenue row, and print a terminal citation:
 
 ```sh
-pg numbers demo --select lowest --cite -o ~/Desktop/PageGuide-Numbers-Demo.numbers
+pg numbers demo --select lowest --cite --screenshot -o ~/Desktop/PageGuide-Numbers-Demo.numbers
 ./examples/numbers-lowest-revenue-demo.sh  # complete reproducible transcript
 ```
 
@@ -528,11 +528,13 @@ It can also create ten private half-hour events in a dedicated `PageGuide Demo`
 calendar and return one terminal citation per event:
 
 ```sh
-pg calendar demo --cite
+pg calendar demo --cite --screenshot
 ```
 
-The Calendar events have no attendees or alerts. Both helpers refuse to replace
-their managed output by default; use `--force` only when replacement is intended.
+The Calendar events have no attendees or alerts. `--screenshot` embeds the actual
+application window in every returned citation, so the terminal evidence pane opens
+visually; press **D** there for the checked text details. Both helpers refuse to
+replace their managed output by default; use `--force` only when replacement is intended.
 
 ## Requirements
 

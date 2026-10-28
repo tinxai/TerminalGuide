@@ -102,7 +102,20 @@ project with `PAGEGUIDE_PROGRESS_TEST_PROJECT` or the app bundle with
 `PAGEGUIDE_PROGRESS_APP`. macOS Screen Recording permission is required for the
 terminal or Herdr process; the script checks this before creating test data.
 Neither script records OAuth credentials or bearer tokens; Pi resolves its
-existing MCP authentication. Both scripts use an ephemeral Pi session and remove
+existing MCP authentication. Native MCP application runs accept a screenshot
+artifact through `remote_evidence.py --screenshot FILE`; the resulting citation
+opens the real app window in PageGuide's visual evidence pane, with **D** toggling
+the verified tool-result details. `capture_macos_window.py` captures obscured
+windows by ID and does not require PyObjC:
+
+```sh
+python3 examples/mcp/capture_macos_window.py \
+  --app '/Applications/Progress Tracker.app' \
+  --owner 'Progress Tracker' \
+  --output /tmp/progress-tracker.png
+```
+
+Both scripts use an ephemeral Pi session and remove
 the raw tool-event log after evidence extraction. Set `PAGEGUIDE_PI_MODEL` to
 select a specific Pi model.
 

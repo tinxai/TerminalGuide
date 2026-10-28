@@ -95,7 +95,7 @@ def evidence_document(result):
 
 def save_evidence(result):
     from herdr_integration import save_snapshot
-    return save_snapshot(evidence_document(result))
+    return save_snapshot(evidence_document(result), screenshot=result.get('screenshot'))
 
 
 def run_demo(calendar_name=CALENDAR_NAME, force=False, now=None):
@@ -131,11 +131,16 @@ def main(argv=None):
     demo.add_argument('--calendar', default=CALENDAR_NAME, help='Calendar used for the demo')
     demo.add_argument('--force', action='store_true', help='Replace existing PageGuide demo events')
     demo.add_argument('--cite', action='store_true', help='Save terminal evidence for every event')
+    demo.add_argument('--screenshot', action='store_true',
+                      help='Capture the Calendar window and open evidence visually')
     demo.add_argument('--json', action='store_true', help='Print result metadata as JSON')
     args = parser.parse_args(argv)
     try:
         result = run_demo(args.calendar, force=args.force)
-        citations = save_evidence(result) if args.cite else []
+        if args.screenshot:
+            from macos_screenshot import capture_front_window
+            result.update(capture_front_window('Calendar'))
+        citations = save_evidence(result) if args.cite or args.screenshot else []
         if args.json:
             print(json.dumps(dict(result, citations=citations), ensure_ascii=True))
         else:
