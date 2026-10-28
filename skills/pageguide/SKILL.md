@@ -62,7 +62,9 @@ bundle screenshots and text inside the evidence pane. Arrow callouts point to
 matched elements; **o** compares the annotated image with its original. Web
 evidence keeps the screenshot visible beside its details panel; **v** restores
 the full image, **d** toggles details, and **t** reads captured text. Code and log
-evidence retain a separate source walkthrough. Summarize the observed
+evidence retain a separate source walkthrough. Content drawn in a canvas (maps,
+charts) or shown as a picture has no element to select: point at it with a `region`
+target, described in the web reference. Summarize the observed
 result and cite the final state that supports it. The existing
 terminal workflow below also works on saved webpage text.
 
