@@ -541,7 +541,8 @@ replace their managed output by default; use `--force` only when replacement is 
 
 Five additional local macOS toy tasks have real MCP stdio tools, normal text evidence,
 and native-window screenshot evidence. MCP responses also contain an ordered `steps`
-list: connection, relevant button/control, and verified result. Visual steps open on
+list: connection, relevant button/control, and verified result. Each step highlights
+its Action/Observed text lines; visual steps add a bright target rectangle and open on
 a focused crop so reviewers can inspect the interaction instead of only the final state:
 
 ```sh

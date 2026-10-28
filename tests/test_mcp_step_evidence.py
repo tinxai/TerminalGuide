@@ -43,6 +43,11 @@ class MCPStepEvidenceTests(unittest.TestCase):
         self.assertTrue(result[1]['screenshot_evidence'])
         self.assertEqual(result[1]['region']['width'], 10)
         self.assertIn('detail_screenshot', calls[-1])
+        self.assertIn('original_screenshot', calls[-1])
+        self.assertNotEqual(calls[-1]['screenshot']['sha256'],
+                            calls[-1]['original_screenshot']['sha256'])
+        self.assertEqual(calls[-1]['annotations'][0]['start_line'], 3)
+        self.assertEqual(calls[-1]['annotations'][0]['end_line'], 4)
 
     def test_normalized_region_is_bounded(self):
         with tempfile.TemporaryDirectory() as temp:
