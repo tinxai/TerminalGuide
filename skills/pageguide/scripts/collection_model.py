@@ -45,7 +45,9 @@ def validate_collection(value,selected=None,verify_all=False):
             raise ValueError('Collection item references an invalid document or annotation.')
         citation=text(item.get('citation'),'source citation',200)
         group,original_index=parse_url(citation)
-        if not isinstance(documents[di],dict) or group!=documents[di].get('id') or original_index!=ai:
+        doc_id=documents[di].get('id') if isinstance(documents[di],dict) else None
+        # a short link names its snapshot by the first 16 characters of the stored id
+        if not isinstance(doc_id,str) or not (doc_id==group or (len(group)<len(doc_id) and doc_id.startswith(group))) or original_index!=ai:
             raise ValueError('Collection source citation does not match its embedded evidence.')
         if (di,ai) in refs: raise ValueError('Duplicate collection evidence; reuse its ID in answer claims.')
         refs.add((di,ai));normalized.add(di)

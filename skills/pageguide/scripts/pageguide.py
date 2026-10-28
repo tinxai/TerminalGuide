@@ -194,13 +194,23 @@ def capture(args):
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "setup":
+        from setup_env import main as setup_main
+        return setup_main(argv[1:])
+    if argv and argv[0] == "open":
+        from open_viewer import main as open_main
+        return open_main(argv[1:])
     if argv and argv[0] == "web":
+        from setup_env import reexec_in_venv
+        reexec_in_venv("web")
         from web_browser import main as web_main
         return web_main(argv[1:])
     if argv and argv[0] == "visual":
         from visual_retrieval import main as visual_main
         return visual_main(argv[1:])
     if argv and argv[0] == "pdf":
+        from setup_env import reexec_in_venv
+        reexec_in_venv("pdf")
         from pdf_evidence import main as pdf_main
         return pdf_main(argv[1:])
     if argv and argv[0] == "numbers":
@@ -209,9 +219,24 @@ def main(argv=None):
     if argv and argv[0] == "calendar":
         from calendar_evidence import main as calendar_main
         return calendar_main(argv[1:])
-    if argv and argv[0] == "diff":
-        from git_diff import main as diff_main
-        return diff_main(argv[1:])
+    if argv and argv[0] == "plan":
+        from plan import main as plan_main
+        return plan_main(argv[1:])
+    if argv and argv[0] == "dashboard":
+        from dashboard import main as dashboard_main
+        return dashboard_main(argv[1:])
+    if argv and argv[0] == "conflicts":
+        from conflicts import main as conflicts_main
+        return conflicts_main(argv[1:])
+    if argv and argv[0] == "clarify":
+        from clarify import main as clarify_main
+        return clarify_main(argv[1:], make_document)
+    if argv and argv[0] == "inbox":
+        from evidence_index import main as inbox_main
+        return inbox_main(argv[1:])
+    if argv and argv[0] == "terms":
+        from terms import main as terms_main
+        return terms_main(argv[1:])
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", action="version", version="PageGuide 0.2.0")
     sub = parser.add_subparsers(dest="action", required=True)
@@ -226,7 +251,12 @@ def main(argv=None):
     collection = sub.add_parser('collection',help='Group an answer and PDF/web/image citations in one evidence pane')
     collection.add_argument('manifest',help='JSON answer claims and explicit saved evidence citations')
     collection.add_argument('--json',action='store_true',help='Print structured citation data')
-    sub.add_parser("diff", help="Explain a Git working-tree diff, optionally continuously")
+    sub.add_parser("plan", help="Read a plan file of parallel tasks and dependencies (read-only)")
+    sub.add_parser("dashboard", help="Full-screen view of every agent and its evidence")
+    sub.add_parser("conflicts", help="Find where parallel agents (git worktrees) changed the same lines")
+    sub.add_parser("clarify", help="Mark the hard-to-read spots in a text and show a plain version beside each")
+    sub.add_parser("terms", help="Remember which jargon was already explained, so answers explain only new terms")
+    sub.add_parser("inbox", help="List recent evidence from every agent on this machine")
     find = sub.add_parser("find", help="Find literal text in a saved log or source, with line references")
     find.add_argument("query")
     find.add_argument("source", help="File, or - for stdin")
@@ -234,7 +264,7 @@ def main(argv=None):
     find.add_argument("--case-sensitive", action="store_true")
     find.add_argument("--json", action="store_true")
     for name in ("view", "guide", "cite"):
-        p = sub.add_parser(name, help={"view": "Create a local annotated HTML report", "guide": "Print numbered terminal callouts", "cite": "Save evidence and print Herdr citation links"}[name])
+        p = sub.add_parser(name, help={"view": "Create a local annotated HTML report", "guide": "Print numbered terminal callouts", "cite": "Save evidence and print citation links"}[name])
         if name == "cite":
             p.add_argument("source", nargs="+", help="One or more files; multiple files are shown as separated cards")
             p.add_argument("--annotations", action="append", default=[],
@@ -334,7 +364,10 @@ def main(argv=None):
                 for citation in citations:
                     print(f"[{citation['number']}] {citation['label']} (L{citation['start_line']}-{citation['end_line']})")
                     print(citation['url'])
-                print("Ctrl-click a URL in Herdr to open its evidence overlay (PageGuide plugin required).")
+                if os.environ.get("HERDR_ENV") == "1":
+                    print("Ctrl-click a URL in Herdr to open its evidence overlay (PageGuide plugin required).")
+                else:
+                    print("Copy a URL and run `pg open` (or `pg open --popup` in tmux) to view its evidence.")
         elif args.action == "guide":
             doc = make_document(args.source, args.annotations, args.title)
             print_guide(doc)

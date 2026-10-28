@@ -1,9 +1,11 @@
 """Website evidence workspace: persistent screenshot with optional reading panel."""
 from dataclasses import dataclass
 import os
+import sys
 import textwrap
 
 import evidence_image
+from pdf_reader import PDFNavigator,available as pdf_available,current_page
 from terminal_ui import run_terminal
 
 
@@ -20,15 +22,29 @@ class WebState:
     original: bool = False
     crop: bool = False
     status: str = ''
+    pdf_page: int = 0
     frame: int = 0
     playing: bool = True
     delay: int = 600
 
 
-def toolbar(width, multiple, original, crop=False, collection=False, animated=False):
+def is_slide(doc):
+    pdf = doc.get('pdf_evidence')
+    return isinstance(pdf,dict) and pdf.get('document_kind')=='slides'
+
+
+def initial_crop(doc):
+    """New PDF citations start fitted to the page; legacy captures keep their view."""
+    meta=doc.get('pdf_evidence')
+    full=isinstance(meta,dict) and meta.get('initial_view')=='page'
+    return bool(doc.get('detail_screenshot')) and not (is_slide(doc) or full)
+
+
+def toolbar(width, multiple, original, crop=False, collection=False, pdf=False, skim=False):
     buttons=[('v','Image'),('0','Fit'),('+','Zoom +'),('-','Zoom -')]
-    if animated: buttons.append(('u','Replay'))
     if collection: buttons=[('a','Answer'),('l','Evidence')]+buttons
+    if pdf: buttons=[('{','Prev page'),('}','Next page'),('e','Cited page')]+buttons
+    if skim: buttons=[('x','Skim')]+buttons
     if original: buttons.append(('o','Original'))
     if crop: buttons.append(('c','Crop'))
     buttons += [('d','Details'),('?','Help')]
@@ -83,7 +99,7 @@ def detail_lines(doc,state,width):
         return [('> ' if a['start_line']<=i<=a['end_line'] else '  ')+line
                 for i,line in enumerate(doc['lines'],1)]
     if state.tab=='help':
-        paragraphs=['This is a saved PDF page.' if doc.get('pdf_evidence') else 'This is a saved webpage, not a live browser.',
+        paragraphs=['This is a full slide exported to PDF, with verified text highlights.' if is_slide(doc) else 'This is a saved PDF page.' if doc.get('pdf_evidence') else 'This is a saved webpage, not a live browser.',
                     'The screenshot stays on screen while you read details.',
                     'V Image: restore the full image and reset zoom.',
                     '+/-: zoom. Arrow keys or mouse wheel pan a zoomed image.',
@@ -92,12 +108,17 @@ def detail_lines(doc,state,width):
                     'Tab: move keyboard focus between image and details.',
                     'O Original: compare the original and annotated image.',
                     'C Crop: inspect the saved pixel region; V returns to the full image.',
-                    'Animated captures play once and stay on the completed final frame.',
-                    'U Replay: restart the animation from frame one.',
-                    'Space: play or pause. Left/Right or , .: step frames. [ and ]: slower / faster.',
+                    'Space: play or pause an animated capture.',
+                    'Left/Right or , .: step frames. [ and ]: slower / faster.',
                     'N/P: choose another citation from this snapshot.',
                     'Clicking the screenshot does not navigate the live site.',
                     'Q or Escape: close the evidence pane.']
+        if pdf_available(doc):
+            paragraphs += ['Page Up/Down (image focus) or { / }: previous/next PDF page.',
+                           'E Cited page: return to the full page containing this citation.',
+                           'T Text always shows the cited passage, even while browsing another page.',
+                           'Document pages are rendered locally; hyperlinks and scripts are not executed.']
+            if sys.platform=='darwin':paragraphs+=['X Skim: open a full PDF copy with native evidence highlights in Skim.']
     else:
         paragraphs=[a['label'],'',a['note'],'','Quoted evidence:',a.get('quote') or '(No quote recorded)',
                     '', ('Document: ' if doc.get('pdf_evidence') else 'Website: ')+(doc.get('source_url') or doc['path']),
@@ -142,6 +163,7 @@ def apply_action(state,action,doc,has_original):
         else: state.status='This snapshot has no separate original image.'
     elif action=='c':
         if doc.get('detail_screenshot'):
+            state.pdf_page=0
             state.crop=not state.crop;state.original=False;state.focus='image'
             state.zoom,state.pan_x,state.pan_y=1.0,.5,.5
         else: state.status='This snapshot has no saved pixel crop.'
@@ -161,7 +183,7 @@ def view_web(doc,index):
             if doc.get('original_screenshot'): graphics['original']=evidence_image.KittyImage(doc['original_screenshot'])
             if doc.get('detail_screenshot'): graphics['crop']=evidence_image.KittyImage(doc['detail_screenshot'])
             frames=[evidence_image.KittyImage(frame) for frame in doc.get('frames') or []]
-        state=WebState(index=index,crop='crop' in graphics,playing=bool(frames),
+        state=WebState(index=index,crop='crop' in graphics and initial_crop(doc),playing=bool(frames),
                        delay=int(doc.get('frame_delay_ms') or 600))
         run_terminal(lambda screen: run_web(screen,doc,state,graphics,frames=frames))
     finally:
@@ -170,7 +192,16 @@ def view_web(doc,index):
 
 
 def run_web(screen,doc,state,graphics,collection=None,frames=()):
+    navigator=PDFNavigator(collection)
+    try:
+        return _run_web(screen,doc,state,graphics,collection,navigator,frames)
+    finally:navigator.close()
+
+
+def _run_web(screen,doc,state,graphics,collection,navigator,frames):
     import curses
+    from skim_evidence import SkimBridge
+    skim=SkimBridge()
     try: curses.curs_set(0)
     except curses.error: pass
     screen.keypad(True)
@@ -183,6 +214,7 @@ def run_web(screen,doc,state,graphics,collection=None,frames=()):
     previous=None
     startup_replay=True
     force_upload=False
+    base_graphics=graphics
     def put(row,col,text,width=None,attr=0):
         h,w=screen.getmaxyx()
         if 0<=row<h and 0<=col<w-1:
@@ -192,6 +224,16 @@ def run_web(screen,doc,state,graphics,collection=None,frames=()):
         if collection:
             doc,state,graphics=collection.source,collection.state,collection.graphics()
             collection.clicks=[]
+        saved_graphics=graphics
+        if not collection:
+            # The next iteration must start with the immutable citation images,
+            # not the graphics for the last browsed document page.
+            saved_graphics=base_graphics
+        if graphics and os.environ.get('PAGEGUIDE_IMAGES')!='off':
+            try:graphics=navigator.graphics(doc,state,saved_graphics)
+            except (ValueError,OSError,RuntimeError) as exc:
+                state.pdf_page=0;graphics=saved_graphics
+                state.status='PDF reading unavailable: '+str(exc)
         screen.erase()
         h,w=screen.getmaxyx()
         if h<(14 if collection else 12) or w<40:
@@ -202,13 +244,14 @@ def run_web(screen,doc,state,graphics,collection=None,frames=()):
             if screen.getch() in (ord('q'),ord('Q'),27): return
             continue
         a=doc['annotations'][state.index]
-        evidence_kind = 'ANSWER' if collection else 'PDF' if doc.get('pdf_evidence') else 'WEB'
+        evidence_kind = 'ANSWER' if collection else 'SLIDE' if is_slide(doc) else 'PDF' if doc.get('pdf_evidence') else 'WEB'
         heading=(f"[{collection.active+1}/{len(collection.doc['items'])}] "+collection.doc['title'] if collection
                  else f"[{state.index+1}/{len(doc['annotations'])}] {a['label']}")
         put(0,0,f"PAGEGUIDE / {evidence_kind} EVIDENCE  "+heading,attr=curses.A_BOLD)
         put(1,0,doc.get('source_url') or doc['path'],attr=curses.A_DIM)
         hits,body_top=toolbar(w,len(collection.doc['items'])>1 if collection else len(doc['annotations'])>1,
-                             'original' in graphics,'crop' in graphics,bool(collection),bool(frames))
+                             'original' in graphics,'crop' in graphics,bool(collection),pdf_available(doc),
+                             pdf_available(doc) and sys.platform=='darwin')
         for hit in hits: put(hit['row'],hit['col'],hit['caption'],attr=curses.A_REVERSE)
         if collection:
             for tab in collection.tabs(w-1):
@@ -226,6 +269,15 @@ def run_web(screen,doc,state,graphics,collection=None,frames=()):
         else:
             current=graphics.get('original' if state.original else 'annotated')
             variant='Original' if state.original else 'Annotated' if 'original' in graphics else 'Screenshot'
+        if is_slide(doc):
+            if not state.crop: variant='Full slide (original)' if state.original else 'Full slide (highlighted)'
+            pdf=doc['pdf_evidence']
+            variant=f"Slide {pdf.get('page', '?')}/{pdf.get('page_count', '?')} | "+variant
+        if pdf_available(doc):
+            meta=doc['pdf_evidence'];page=current_page(doc,state)
+            kind='Slide' if is_slide(doc) else 'PDF page'
+            variant=f"{kind} {page}/{meta['page_count']} | "+('Crop' if state.crop else 'Original' if state.original else 'Full page (highlighted)' if page==meta['page'] else 'Full page')
+            if page!=meta['page']:variant+=f" | cited page {meta['page']} (E)"
         metadata=f"{variant} | Zoom {state.zoom:.1f}x | Saved {doc['captured_at'][:19]} UTC"
         if not current: metadata='Images disabled by PAGEGUIDE_IMAGES=off' if doc.get('screenshot') else 'No screenshot was captured; saved webpage text is available below.'
         put(body_top-1,0,metadata,attr=curses.A_DIM)
@@ -252,9 +304,7 @@ def run_web(screen,doc,state,graphics,collection=None,frames=()):
                     put(row,x,line,width=cols)
         animating_view=bool(frames) and not state.original and not state.crop
         if animating_view:
-            hint=('Animation complete; U replays from the start.'
-                  if not state.playing and state.frame == len(frames)-1
-                  else 'Animated evidence plays once. U replay; Space pause; left/right step.')
+            hint='Animated evidence. Space play/pause; left/right step frames; [ ] speed.'
         elif current:
             hint='Screenshot stays visible. V Image resets it; D toggles details.'
         else:
@@ -263,7 +313,7 @@ def run_web(screen,doc,state,graphics,collection=None,frames=()):
         if collection:
             footer='N/P evidence | A answer | S note | R/F review | Tab focus: '+state.focus+' | Q/Esc close'
         elif animating_view:
-            footer='U replay | Space play/pause | </> step frame | [ ] speed | Q/Esc close'
+            footer='Space play/pause | </> step frame | [ ] speed | Q/Esc close'
         else:
             footer='+/- Zoom | arrows pan | Tab focus: '+state.focus+' | Q/Esc close'
         put(h-1,0,footer,attr=curses.A_REVERSE)
@@ -298,20 +348,12 @@ def run_web(screen,doc,state,graphics,collection=None,frames=()):
             current.draw(*area,zoom=state.zoom,pan_x=state.pan_x,pan_y=state.pan_y,force_upload=True)
             startup_replay=False
             if animating:
-                if state.frame < len(frames)-1:
-                    state.frame += 1
-                else:
-                    state.playing = False
-                    state.status = 'Animation complete. Press U or click U Replay to watch again.'
+                state.frame=(state.frame+1)%len(frames)
                 continue
             screen.timeout(-1)
             key=screen.getch()
         elif key==-1 and animating:
-            if state.frame < len(frames)-1:
-                state.frame += 1
-            else:
-                state.playing = False
-                state.status = 'Animation complete. Press U or click U Replay to watch again.'
+            state.frame=(state.frame+1)%len(frames)
             continue
         if key==-1: continue
         if key==curses.KEY_RESIZE: force_upload=True
@@ -323,10 +365,10 @@ def run_web(screen,doc,state,graphics,collection=None,frames=()):
                 state.status='Playing.' if state.playing else 'Paused. Use left/right to step.'
                 continue
             if key in (curses.KEY_LEFT,ord(',')):
-                state.playing=False;state.frame=max(0,state.frame-1)
+                state.playing=False;state.frame=(state.frame-1)%len(frames)
                 state.status=f'Paused on frame {state.frame+1}/{len(frames)}.';continue
             if key in (curses.KEY_RIGHT,ord('.')):
-                state.playing=False;state.frame=min(len(frames)-1,state.frame+1)
+                state.playing=False;state.frame=(state.frame+1)%len(frames)
                 state.status=f'Paused on frame {state.frame+1}/{len(frames)}.';continue
             if key==ord('['):
                 state.delay=min(3000,int(state.delay*1.5)+1)
@@ -360,21 +402,25 @@ def run_web(screen,doc,state,graphics,collection=None,frames=()):
         elif key in (curses.KEY_DOWN,ord('j')):dy=1
         elif key==curses.KEY_LEFT:dx=-1
         elif key==curses.KEY_RIGHT:dx=1
-        elif key==curses.KEY_NPAGE:dy=8
-        elif key==curses.KEY_PPAGE:dy=-8
+        elif key==curses.KEY_NPAGE:
+            if pdf_available(doc) and state.focus=='image':action='}'
+            else:dy=8
+        elif key==curses.KEY_PPAGE:
+            if pdf_available(doc) and state.focus=='image':action='{'
+            else:dy=-8
         elif key==9:action='tab'
         elif key in (curses.KEY_HOME,):action='v'
         elif 0<=key<256:
             action=chr(key).lower()
             if action=='=':action='+'
         if action:
-            if action == 'u' and frames:
-                state.original=False;state.crop=False;state.focus='image'
-                state.frame=0;state.playing=True
-                state.status='Replaying animation from frame 1.'
-                continue
             try:
-                handled=collection.action(action) if collection else False
+                if action=='x' and pdf_available(doc):
+                    skim.open(collection.doc if collection else doc,collection.active if collection else state.index)
+                    state.status='Opened the full PDF with evidence highlights in Skim.'
+                    continue
+                handled=navigator.action(action,doc,state,bool(graphics))
+                if not handled:handled=collection.action(action) if collection else False
                 if not handled:
                     apply_action(state,action,doc,'original' in graphics)
                     if collection and action in ('v','i','e'):

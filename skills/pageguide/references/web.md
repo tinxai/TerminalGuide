@@ -2,7 +2,9 @@
 
 Use the Python interpreter where Playwright is installed. The helper is
 `SKILL_DIR/scripts/pageguide.py web`. Terminal-only commands need no Playwright.
-Setup is documented in the repository README. Do not silently substitute static
+If Playwright is missing, run `python3 SKILL_DIR/scripts/pageguide.py setup` (it also
+downloads Chromium), then retry; the web command reruns itself in that environment.
+Setup is also documented in the repository README. Do not silently substitute static
 HTTP text for an interactive browser task.
 
 ## FIND

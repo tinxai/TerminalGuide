@@ -107,35 +107,17 @@ class WebEvidenceTests(unittest.TestCase):
         self.assertEqual(state.delay,601)      # ] (600->400) then [ (400->601)
         self.assertTrue(frames[0].draw.called and frames[1].draw.called and frames[2].draw.called)
 
-    def test_animation_stops_on_last_frame_and_u_replays(self):
-        import curses
-        frames=[MagicMock(),MagicMock(),MagicMock()]
-        state=web.WebState(playing=True,delay=600)
-        # Three idle ticks reach frame 3 and stop there instead of wrapping.
-        completed=screen_with([-1,-1,-1,ord('q')])
-        with patch.object(curses,'curs_set'),patch.object(curses,'mousemask'):
-            web.run_web(completed,document(),state,{'annotated':MagicMock()},frames=frames)
-        self.assertEqual(state.frame,2)
-        self.assertFalse(state.playing)
-        # U restarts at frame 1 and is exposed as a clickable toolbar action.
-        replayed=screen_with([ord('u'),ord('q')])
-        with patch.object(curses,'curs_set'),patch.object(curses,'mousemask'):
-            web.run_web(replayed,document(),state,{'annotated':MagicMock()},frames=frames)
-        self.assertEqual(state.frame,0)
-        self.assertTrue(state.playing)
-        self.assertTrue(any('Replaying animation' in call.args[2]
-                            for call in replayed.addnstr.call_args_list))
-        self.assertIn(('u','Replay'),[(hit['action'],hit['caption'].strip('[]').split(' ',1)[-1])
-                                     for hit in web.toolbar(120,False,False,animated=True)[0]])
-
     def test_web_and_code_route_to_different_viewers(self):
-        with patch.object(integration,'_view_code_terminal') as code,patch.object(web,'view_web') as browser:
-            integration.view_terminal({'path':'tasks.py'},0)
-            code.assert_called_once();browser.assert_not_called()
+        code_doc = dict(path='tasks.py', title='tasks.py', source='run()\n', lines=['run()'],
+                        annotations=[dict(start_line=1, end_line=1, label='Run', note='Entry.', quote='run()')])
+        with patch('workspace_evidence.view_workspace') as workspace,patch.object(web,'view_web') as browser:
+            integration.view_terminal(code_doc,0)
+            workspace.assert_called_once();browser.assert_not_called()
+            self.assertEqual(workspace.call_args.args[0]['kind'], 'workspace')
             integration.view_terminal({'source_url':'https://example.com'},0)
             integration.view_terminal({'screenshot':{'width':1}},0)
             self.assertEqual(browser.call_count,2)
-            self.assertEqual(code.call_count,1)
+            self.assertEqual(workspace.call_count,1)
 
     def test_crop_and_full_image_switch_keep_saved_pixels_visible(self):
         doc=document();doc['detail_screenshot']={'fixture':True}
@@ -166,6 +148,24 @@ class WebEvidenceTests(unittest.TestCase):
         self.assertEqual(original.draw.call_count,1)
         self.assertEqual(full.draw.call_count,1)
         self.assertTrue(any('PDF EVIDENCE' in c.args[2] for c in screen.addnstr.call_args_list))
+
+    def test_slide_opens_full_page_and_keeps_crop_and_original_available(self):
+        doc=document();doc['pdf_evidence']={'page':2,'page_count':4,'document_kind':'slides'}
+        doc['screenshot']={'fixture':'full'};doc['detail_screenshot']={'fixture':'crop'}
+        with patch.dict(web.os.environ,{'PAGEGUIDE_IMAGES':'on'}),patch.object(web.evidence_image,'KittyImage'),patch.object(web,'run_web') as rendered,patch.object(web,'run_terminal',side_effect=lambda fn:fn(MagicMock())):
+            web.view_web(doc,0)
+        state=rendered.call_args.args[2]
+        self.assertFalse(state.crop)
+        full,crop,original=MagicMock(),MagicMock(),MagicMock()
+        screen=screen_with([ord('c'),ord('v'),ord('o'),ord('v'),ord('q')])
+        self.run_screen(screen,state=state,doc=doc,graphics={'annotated':full,'crop':crop,'original':original})
+        self.assertEqual(full.draw.call_count,3)
+        self.assertEqual(crop.draw.call_count,1)
+        self.assertEqual(original.draw.call_count,1)
+        self.assertFalse(state.crop);self.assertFalse(state.original)
+        rendered='\n'.join(c.args[2] for c in screen.addnstr.call_args_list)
+        self.assertIn('SLIDE EVIDENCE',rendered)
+        self.assertIn('Slide 2/4 | Full slide (highlighted)',rendered)
 
     def test_first_idle_frame_reuploads_once_without_zoom_or_screen_erase(self):
         screen=screen_with([-1,ord('q')])

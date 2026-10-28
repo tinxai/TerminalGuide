@@ -1,0 +1,6 @@
+region,product,units,revenue
+North,Widget,120,2400.50
+South,Widget,80,1600.00
+East,Gadget,45,2250.75
+West,Gadget,200,10000.00
+North,Gizmo,15,"1,200.00"

@@ -82,7 +82,7 @@ def locate(blocks, quote, occurrence=None):
 
 
 def cite_pdf(source, page_number, quote, note, output, label='Supporting passage',
-             source_url=None, occurrence=None, color='yellow', dpi=120):
+             source_url=None, occurrence=None, color='yellow', dpi=120, slides=False, pptx=None):
     try:
         import pymupdf as fitz
     except ImportError:
@@ -91,6 +91,12 @@ def cite_pdf(source, page_number, quote, note, output, label='Supporting passage
         raise ValueError('PDF page must be a positive one-based integer.')
     if type(dpi) is not int or not 72<=dpi<=180 or color not in COLORS:
         raise ValueError('PDF resolution must be 72–180 DPI and color must be a supported highlight color.')
+    if type(slides) is not bool:
+        raise ValueError('Slides mode must be a boolean.')
+    if pptx:
+        pptx = Path(pptx).expanduser().absolute()
+        if not slides or pptx.suffix.lower() != '.pptx' or not pptx.is_file():
+            raise ValueError('--pptx needs an existing .pptx deck and --slides.')
     if any(not isinstance(v,str) or not v.strip() or pg.clean(v)!=v for v in (quote,note,label)):
         raise ValueError('PDF quote, note and label must be nonempty clean text.')
     output = Path(output).expanduser().absolute()
@@ -154,7 +160,8 @@ def cite_pdf(source, page_number, quote, note, output, label='Supporting passage
         notes = [dict(start_line=match['line'],end_line=match['line'],label=label,note=note,
                       quote=match['quote'],kind='evidence')]
         (output/'annotations.json').write_text(json.dumps(notes,ensure_ascii=False,indent=2),encoding='utf-8')
-        doc = pg.make_document(str(text_path),str(output/'annotations.json'),title=f'PDF page {page_number}: {label}')
+        location = f'Slide {page_number}' if slides else f'PDF page {page_number}'
+        doc = pg.make_document(str(text_path),str(output/'annotations.json'),title=f'{location}: {label}')
         doc['glossary'] = []
         doc['screenshot'] = read_screenshot(output/'highlighted.png')
         doc['original_screenshot'] = read_screenshot(output/'original.png')
@@ -162,10 +169,16 @@ def cite_pdf(source, page_number, quote, note, output, label='Supporting passage
         doc['evidence_region'] = dict(x=x,y=y,width=right-x,height=bottom-y,
             source_variant='annotated',source_sha256=doc['screenshot']['sha256'])
         doc['pdf_evidence'] = dict(page=page_number,page_count=len(pdf),sha256=hashlib.sha256(data).hexdigest(),
+            document_kind='slides' if slides else 'pdf',
+            initial_view='page',reader=True,
             requested_quote=quote,matched_quote=match['quote'],occurrence=match['occurrence'],
             match_count=match['match_count'],color=color,dpi=dpi,
             rectangles=[list(rect) for rect in rects],coordinates='unrotated PDF points',
             matching='case-sensitive; whitespace and Unicode ligatures normalized; line-ending hyphens joined; no OCR')
+        if pptx:
+            doc['pdf_evidence']['pptx'] = dict(path=str(pptx),sha256=hashlib.sha256(pptx.read_bytes()).hexdigest())
+        from pdf_reader import store_pdf
+        store_pdf(data)
         if source_url: source_url = urldefrag(source_url)[0]+f'#page={page_number}'
         citations = save_snapshot(doc,source_url=source_url)
         result = dict(citations=citations,output=str(output),
@@ -187,12 +200,36 @@ def main(argv=None):
     cite.add_argument('--occurrence',type=int,help='Explicit one-based match if the phrase repeats')
     cite.add_argument('--color',choices=COLORS,default='yellow')
     cite.add_argument('--dpi',type=int,default=120)
+    cite.add_argument('--slides',action='store_true',help='PDF exported from slides: open the full highlighted slide; keep the crop optional')
+    cite.add_argument('--pptx',help='The .pptx the slides were exported from, so a click can open it and circle the evidence (with --slides)')
     cite.add_argument('-o','--output',required=True,help='New directory for evidence artifacts')
     cite.add_argument('--json',action='store_true',help='Print structured citation data (default)')
+    skim=sub.add_parser('skim',help='Export a cited PDF with native highlights for Skim')
+    skim.add_argument('citation',help='Saved PageGuide PDF or collection citation URL')
+    skim.add_argument('-o','--output',required=True,help='New directory for the full annotated PDF and evidence notes')
+    skim.add_argument('--open',action='store_true',help='Open the exported PDF at the cited page in Skim (macOS)')
+    skim.add_argument('--json',action='store_true',help='Print structured export data (default)')
+    deck=sub.add_parser('pptx',help='Circle a cited slide passage on a copy of its PowerPoint deck')
+    deck.add_argument('citation',help='Saved slide citation URL (cited with --pptx)')
+    deck.add_argument('-o','--output',required=True,help='New .pptx file for the marked copy')
+    deck.add_argument('--open',action='store_true',help='Open the marked copy at the cited slide in PowerPoint (macOS)')
     args = parser.parse_args(argv)
     try:
-        result = cite_pdf(args.source,args.page,args.quote,args.note,args.output,args.label,
-                          args.source_url,args.occurrence,args.color,args.dpi)
+        if args.action=='pptx':
+            from herdr_integration import load_snapshot
+            from pptx_evidence import mark_deck,open_powerpoint
+            doc,index=load_snapshot(args.citation,verify_crop=False)
+            result=mark_deck(doc,index,args.output)
+            if args.open:open_powerpoint(result['pptx'],result['slide'])
+        elif args.action=='skim':
+            from herdr_integration import load_snapshot
+            from skim_evidence import export_pdf,open_skim
+            doc,index=load_snapshot(args.citation,verify_crop=False)
+            result=export_pdf(doc,index,args.output)
+            if args.open:open_skim(result['pdf'],result['page'])
+        else:
+            result = cite_pdf(args.source,args.page,args.quote,args.note,args.output,args.label,
+                              args.source_url,args.occurrence,args.color,args.dpi,args.slides,args.pptx)
         print(json.dumps(result,ensure_ascii=True))
         return 0
     except (ValueError,OSError,RuntimeError) as exc:

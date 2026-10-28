@@ -1,940 +1,603 @@
 # 🍊 PageGuide Terminal
 
-**Find information in terminal output. Understand the jargon in AI answers.**
-PageGuide pairs source lines with numbered, colored explanations so you can
-check what an assistant means without losing the original context.
+**Answers you can check.** Ask your coding agent a question about a PDF, a website,
+a codebase or a log, and PageGuide shows the exact evidence: the highlighted passage,
+the boxed element on the page, or the cited lines of code, with a plain-language
+explanation beside it.
 
-**Using Codex inside Herdr? Ctrl-click a PageGuide citation to open its evidence
-in a terminal overlay in the same workspace. No browser or HTML file is needed.**
-The standalone HTML viewer remains available as an optional export.
+It brings the idea of the [PageGuide paper](https://pageguide.github.io/) to the terminal.
 
-## Evidence previews inside Herdr
+## What you can do
 
-Requires Herdr 0.9.3+, Python 3.9+, and Linux or macOS. Run this inside a
-Herdr terminal from your own clone. Installing the Codex skill alone does not
-register the evidence overlay, and links copied from someone else's conversation
-will not work: generate new citations on your own machine.
+| Ask about | What you get |
+|---|---|
+| **A slide deck** | The cited words circled in red on the slide, in your own PowerPoint deck. See [slide decks](#open-slide-evidence-in-powerpoint-macos). |
+| **A PDF or paper** | The exact passage highlighted on its page, in a color per claim. Open it in Skim. |
+| **A website** | Screenshots with arrows pointing to the evidence, from a real browser run. |
+| **A codebase, log or CSV file** | Numbered callouts on the exact lines or rows, and a clickable diagram across files. |
+| **A database** | The exact rows of a read-only query highlighted, from SQLite or a local or cloud Postgres such as Neon or Supabase. See [database results](#database-results). |
+| **Several agents at once** | Every citation tagged with the agent that made it, a live inbox and full-screen dashboard, and a warning when two agents changed the same lines. See [running several agents](#running-several-agents-at-once). |
+| **Jargon** | A plain-language explanation next to the original text. |
 
-For the complete Codex, Pi, Claude Code, CLI, PATH, and Herdr setup:
+Several pieces of evidence for one answer open together: evidence list on the left,
+explanation on the right.
 
-~~~sh
-./setup.sh
-export PATH="$HOME/.local/bin:$PATH"
-herdr plugin list
-pageguide cite examples/terminal.log --annotations examples/annotations.json
-~~~
+## Quick start
 
-Setup also configures Pi to use regular TUI mode with OSC 8 hyperlinks enabled;
-this lets Herdr receive ordinary Ctrl-clicks instead of Pi fullscreen mode
-capturing them. It preserves unrelated Pi settings. Fully restart Pi afterward,
-or pass `--no-pi-config` to keep your existing Pi display mode.
+You need **Python 3.9+** and macOS or Linux. [Herdr](https://herdr.dev) 0.9.3 or newer
+is one way to click evidence open; WezTerm and iTerm2 work too (see
+[Opening the evidence](#opening-the-evidence)).
 
-The lower-level `sh install.sh --herdr` remains available for a Codex-only
-installation that does not edit shell startup files. See
-[Herdr evidence troubleshooting](docs/troubleshooting.md) if a link is visible
-but its overlay does not open.
+**1. Install the skill**
 
-The installer registers the `pageguide.evidence` plugin and its link handler.
-**Hold Ctrl and click a generated citation URL** (also Ctrl on macOS).
-Herdr intercepts the link and opens the saved source and explanation in an
-overlay. Press **q** or **Escape** to close it and return to your conversation.
-Use **n/p** for next/previous callout, arrows or Page Up/Down to scroll,
-**Ctrl+/** to toggle search, and **e** to return to the cited evidence. Cited lines are
-bold and marked with `>`; left/right scroll long lines horizontally.
+```sh
+npx skills add tinxai/pageguide_terminal -g
+```
 
-### Code and log walkthrough
+This uses the [skills](https://github.com/vercel-labs/skills) installer (Node.js 22.20+)
+and works with Claude Code, Codex, Cursor, OpenCode and the other agents it supports.
+Choose your agents when it asks, or pass `-a claude-code`. It installs the skill as
+`pg`, so the command is `/pg` (Codex: `$pg`).
 
-The code/log evidence pane combines a citation overview with source and explanation
-views, inspired by the overview and detail interactions in
-[ParallelPilot](https://arxiv.org/abs/2609.33113). It browses the citations in
-one saved snapshot; it does not monitor live agents or infer task status.
+**2. Set up PDF and website support** (skip if you only need code, log and CSV evidence)
 
-- **See code locations:** at 100 columns or wider, outlined annotation cards
-  use matching colors and routed arrows that point to exact source
-  lines. Other visible citations receive their own matching color and card.
-- **Select evidence:** click an annotation card or use **n/p**. Press **c** to
-  focus the full citation index, then use **Up/Down** to move through evidence.
-  **Right** returns focus to the source; **Left** returns to the open index.
-- **Move between evidence:** **Tab** selects the next annotation and
-  **Shift+Tab** selects the previous one. **n/p** remain available as aliases.
-- **Read the explanation:** **v** switches between source and the full,
-  scrollable explanation with exact quote and snapshot metadata.
-- **Track your review:** **r** toggles reviewed, **f** toggles flagged. Counts
-  update at the top. Marks last only until the pane closes and represent your
-  reading progress, not a correctness verdict. The saved evidence stays unchanged.
-- **Find text:** **Ctrl+/** toggles search; **Enter** moves to the next match and **Cmd+Enter** moves to the previous match.
-- **Navigate:** arrows move one step; **Shift+Up/Down** moves by a page in the
-  source or five entries in the citation index, while **Shift+Left/Right** moves
-  horizontally by half a pane; Page Up/Page Down scroll by a page; **e** returns
-  to cited source; **q/Esc** closes. Click **▲ UP/▼ DOWN** for reliable mouse
-  scrolling when the host does not forward the wheel. Click **COPY** on a card
-  (or press **y**) to copy its explanation and exact source lines.
+```sh
+python3 ~/.claude/skills/pg/scripts/pageguide.py setup --launcher
+```
 
-In Codex, use the same skill invocation:
+Use the skill folder your agent installed to (for example `~/.agents/skills/pg`). This
+creates a private Python environment with PyMuPDF, Pillow and Playwright, and downloads
+Chromium. It is safe to run again, and `setup --check` only reports what is installed.
+`--launcher` adds the `pg` command (used below); put `~/.local/bin` on your `PATH`. Other
+options: `--no-browser` (skip Chromium), `--herdr`, `--macos-handler` and `--link-scheme`
+(terminal setup, see [Opening the evidence](#opening-the-evidence)).
 
-~~~text
-$pg explain examples/terminal.log with evidence citations
-~~~
+If you skip this step, the agent tells you and runs it the first time a PDF or website
+task needs it.
 
-When the Herdr plugin is enabled, the skill now produces inline evidence
-citations by default. A citation can appear as `[1]` beside the explanation.
-This uses **Ctrl-click**, not hover; Herdr's plugin API exposes link activation,
-not arbitrary pointer-hover callbacks. It works in Herdr's terminal surface,
-not in every app that can display a Codex conversation.
+<details>
+<summary>Install from a clone instead (no Node.js)</summary>
 
-The `https://pageguide.invalid/evidence/...` URLs are local routing markers,
-not hosted pages. The plugin never fetches them. Without the enabled link
-handler, opening one in a browser will not work. Test registration with
-`herdr plugin list`. For an existing skill-only install, link the actual folder:
-
-~~~sh
-herdr plugin link "$HOME/.agents/skills/pageguide"
-~~~
-
-If you installed with a custom `--skill-dir`, use that directory instead.
-That folder must contain the updated `herdr-plugin.toml` and scripts. For a
-fresh install use `sh install.sh --herdr` instead. You can also register a
-checkout directly with `herdr plugin link /absolute/path/to/skills/pageguide`.
-Linked directories must remain on disk. To remove the integration without
-deleting snapshots: `herdr plugin unlink pageguide.evidence`.
-
-Snapshots store the normalized source, annotations, capture time, and source
-SHA-256 under `${XDG_STATE_HOME:-$HOME/.local/state}/pageguide/evidence`.
-They are local to this user and machine, written with owner-only permissions,
-and retained until you delete them. Keep the same XDG_STATE_HOME in the agent
-and Herdr server if you customize it. Source edits do not change old citations.
-The viewer checks the source hash and annotation ranges before opening.
-Do not share a citation as though it were a public URL: another machine will
-not have its snapshot. Generate an HTML export when you want a portable file.
-
-For troubleshooting or a terminal without Herdr, print an excerpt directly.
-Replace `CITATION_URL` with the complete generated URL; it is not a literal
-command argument:
-
-~~~sh
-python3 skills/pageguide/scripts/herdr_integration.py show 'CITATION_URL' --plain
-~~~
-
-For an explicitly requested direct open, focus the intended Herdr pane and run:
-
-~~~sh
-python3 skills/pageguide/scripts/herdr_integration.py open 'CITATION_URL' --target-pane "$HERDR_PANE_ID"
-~~~
-
-The helper verifies the target is focused because Herdr overlays use the active
-pane. It does not trust daemon-inherited pane IDs or switch to another project.
-
-Inspired by [PageGuide's grounded web assistance](https://pageguide.github.io/)
-and adapted from the author's local Claude Code PageGuide pane.
-
-## Citations missing or not opening?
-
-First run the commands in **Evidence previews inside Herdr** above.
-`herdr plugin list` must show `pageguide.evidence` as **enabled**. The `cite`
-command prints fresh URLs backed by snapshots on your machine. Ctrl-click one
-of those URLs in Herdr; press q or Escape to close the evidence overlay.
-
-| Symptom | What to check |
-| --- | --- |
-| No citations in the assistant response | Run Codex inside Herdr with the plugin enabled, then request a fresh `$pg` explanation. Existing responses are not rewritten. |
-| `herdr` command unavailable | The native overlay requires Herdr 0.9.3+. A skill installation cannot add the overlay to other terminal apps. |
-| Plugin absent | Run `sh install.sh --herdr`; plain `sh install.sh` installs only the skill and CLI. |
-| Clicking opens a browser or fails | Use Ctrl-click inside Herdr and check that the plugin is enabled. `.invalid` URLs are local plugin links, not websites. |
-| Snapshot missing | Generate a new citation locally. Links from a friend's chat point to files on their machine. Herdr and the helper need the same user and snapshot storage. |
-| `$pg` unavailable or old behavior | Restart Codex after installing; check for an older PageGuide copy in a custom skill directory. |
-
-If a freshly generated link still fails, include your Herdr version, operating
-system, `herdr plugin list` output, and the error text in a bug report. You can
-check the snapshot independently with the `show CITATION_URL --plain` command
-above. Do not use another person's citation as an installation test.
-
-## What you get
-
-- **Find:** literal search across a log or source file, with exact line numbers
-  and surrounding context. Ask Codex natural-language questions to find and
-  interpret relevant evidence.
-- **Explain:** plain-language, contextual explanations written by Codex, plus
-  a small offline glossary of common programming and AI terms.
-- **Guide:** numbered code callouts, native Herdr evidence overlays, and an optional HTML report
-  with colored source regions, clickable notes, search, and a glossary.
-- **Capture:** explicitly run a command, save its combined output, and preserve
-  its exit status.
-- **Semantic diff:** explain the intent, important behavior changes, risks, and
-  useful checks for the current Git diff. Add `--watch` to refresh after saves.
-
-Terminal runtime: Python **3.9+**, no pip packages, no API key, no background service.
-Website automation optionally requires Playwright and Chromium.
-
-## Watch a semantic Git diff
-
-Run this inside any Git repository after installing PageGuide and authenticating
-at least one supported coding agent:
-
-~~~sh
-pg diff --watch
-~~~
-
-PageGuide watches every file in the ordinary unstaged Git diff plus untracked
-files. Each settled file change regenerates an exhaustive **CHANGES** list with
-at least one explanation bullet per active file and highlighted line evidence.
-Running `git add` removes that file from the active snapshot, so it simply
-disappears from the next list. Starting watch mode clears old terminal
-output, explains every file already in the diff, and replaces the view after each
-settled edit so only the current diff remains. Pass `--no-clear` to append lists
-instead. Each highlighted `(Lx-Ly)` reference is a Ctrl-clickable link to those
-exact diff lines. Press Ctrl-C to stop; no session summary is generated unless the
-user separately requests one. Citations stay inline with hanging-indented bullets;
-PageGuide does not duplicate them in a large evidence footer. Bullets have extra
-vertical spacing, and each evidence overlay shows only that citation's focused
-explanation rather than the complete list. Multi-file diffs render as separate,
-color-coded stacked file cards with labelled dividers and spacing between files.
-Every bullet also shows deterministic
-green `+N` and red `-N` counts calculated from its cited diff range. Git collection is performed
-locally and identically on every refresh. PageGuide prefers a local Ollama model as
-the watcher first (flint, then qwen), falling back to the active coding agent when
-detectable, otherwise the first installed agent in this order: Codex, Claude Code,
-Pi, then OpenCode. The request is non-interactive and isolated;
-the agent receives the finished line-numbered diff and instructions not to use tools.
-A visible loading indicator reports the selected agent, number of diff changes
-(patch hunks), affected-file count, and elapsed time while generation runs.
-
-Useful variants:
-
-~~~sh
-pg diff --once                        # one semantic snapshot
-pg diff --watch --path src            # only changes under src
-pg diff --watch --debounce 2          # wait longer after rapid saves
-pg diff --watch --no-clear            # preserve output from an earlier session
-pg diff --watch --agent ollama        # force the local model watcher
-pg diff --watch --agent codex         # explicitly select an installed agent
-pg diff --once --no-cache             # force a fresh explanation
-~~~
-
-Explanations are cached locally by the SHA-256 digest of the exact diff, selected
-agent, model, and prompt version. Returning to an identical change loads the prior
-explanation immediately; any byte-level diff change causes a fresh request. Use
-`--no-cache` to bypass it. Large diffs are capped at 2 MiB. Select an agent with
-`--agent ollama|pi|opencode|codex|claude`, use `--executable PATH` for a custom
-binary, or set `PAGEGUIDE_OLLAMA`, `PAGEGUIDE_PI`, `PAGEGUIDE_OPENCODE`,
-`PAGEGUIDE_CODEX`, or `PAGEGUIDE_CLAUDE`. `--model` is passed to the selected agent.
-The local `ollama` watcher runs fully offline: with no `--model` it uses the first
-installed model whose name contains `flint`, then `qwen`. Override that order with
-`PAGEGUIDE_LOCAL_MODELS="qwen,flint"`, or pin one with `--model qwen3-coder:30b`.
-Reasoning-model `<think>` output is stripped automatically. OpenCode additionally
-selects an authenticated fast model when no model is specified, then falls back to
-its normal default if that model is unavailable.
-
-## Install in Codex
-
-Supported installer targets: macOS and Linux. Run these commands in your own
-terminal with access to your Codex user directories.
-
-**For clickable terminal evidence, add `--herdr` to the install command in any
-of the methods below**, for example `sh /tmp/pageguide-install.sh --herdr`.
-Without that option, these commands install the skill and CLI only. After
-installation, follow **Evidence previews inside Herdr** to verify registration
-and generate your own test citation.
-
-### This repository is private
-
-Authenticate GitHub CLI first, then clone and install:
-
-~~~sh
-gh auth login
-gh repo clone tinxai/pageguide_terminal
+```sh
+git clone https://github.com/tinxai/pageguide_terminal.git
 cd pageguide_terminal
-sh install.sh
-~~~
-
-Already authenticated? Skip gh auth login. Alternatively clone with your
-normal authenticated Git credentials and run sh install.sh.
-
-### Install via curl while the repository is private
-
-Requires an authenticated GitHub CLI, curl, git, and Python 3.9+.
-Download the script, review it, then run it:
-
-~~~sh
-curl -fLsS \
-  -H "Authorization: Bearer $(gh auth token)" \
-  -H "Accept: application/vnd.github.raw+json" \
-  https://api.github.com/repos/tinxai/pageguide_terminal/contents/install.sh \
-  -o /tmp/pageguide-install.sh
-less /tmp/pageguide-install.sh
-sh /tmp/pageguide-install.sh
-~~~
-
-The bootstrap clones the same private repository using gh. Do not paste your
-GitHub token into a command, a report, or an issue.
-
-If the repository is made **public**, the shorter command works:
-
-~~~sh
-curl -fLsS https://raw.githubusercontent.com/tinxai/pageguide_terminal/main/install.sh \
-  -o /tmp/pageguide-install.sh
-sh /tmp/pageguide-install.sh
-~~~
-
-The unauthenticated raw URL does **not** work while the repository is private.
-These bootstrap commands track main; for a reproducible installation, clone and
-check out a reviewed commit before running install.sh.
-
-### What the installer changes
-
-- Copies the self-contained skill to ~/.agents/skills/pageguide.
-- Installs the pageguide launcher in ~/.local/bin.
-- Does not change Codex configuration or your shell startup files.
-- Updates an existing installer-managed copy; refuses to replace unrelated files.
-- Does not modify your existing Claude Code plugin.
-
-If pageguide is not found in your shell:
-
-~~~sh
-export PATH="$HOME/.local/bin:$PATH"
-pageguide --version
-~~~
-
-Add that export to your shell configuration if you want it to persist.
-Custom destinations:
-
-~~~sh
-sh install.sh --skill-dir "$HOME/.codex/skills/pageguide" --bin-dir "$HOME/bin"
-~~~
-
-The default uses the user skill location documented in
-[Codex skill discovery](https://developers.openai.com/codex/skills/).
-In Codex, select PageGuide through /skills or type $pg.
-If it does not appear, restart Codex.
-
-The agent skill is named `pg`; the shell command remains `pageguide`.
-
-## Use it in Codex
-
-~~~text
-$pg find why the command failed in ./build.log
-
-$pg explain the jargon in your last answer, with examples
-
-$pg walk me through ./src/agent.ts with numbered callouts
-~~~
-
-Codex reads the source, writes contextual annotations, validates the quoted
-evidence, and generates native evidence citations when the Herdr plugin is
-enabled, or an HTML report otherwise. It also explains the source directly
-in the conversation.
-
-**Compatibility:** the original Claude plugin registers /pageguide and uses
-Claude-specific UI pane APIs. Those APIs do not run inside Codex. This version
-uses a Codex skill, a Herdr terminal plugin, and an optional browser report. It does not
-patch Codex's terminal UI or register a new native slash command. The original
-plugin's code-callout fields (start_line, end_line, label, note) are accepted.
-The original PNG image pane is not included in this first Codex version.
-
-## Try the included example
-
-From a clone of this repository:
-
-~~~sh
-pageguide guide examples/terminal.log --annotations examples/annotations.json
-
-pageguide view examples/terminal.log \
-  --annotations examples/annotations.json \
-  --title "Understand a retry" \
-  -o /tmp/pageguide-demo.html --open
-~~~
-
-Or run the helper without installing:
-
-~~~sh
-python3 skills/pageguide/scripts/pageguide.py view examples/terminal.log \
-  --annotations examples/annotations.json -o /tmp/pageguide-demo.html --open
-~~~
-
-The report shows the source on the left and colored explanation cards on the
-right. Click a card to highlight its lines. Use the Jargon tab to find definitions
-and jump to their occurrences. Search with /, then Enter or Shift+Enter to move
-through matching lines. Esc clears search. On narrow screens the panels stack.
-
-**Preview evidence without losing your place:** hover over a numbered
-“Preview evidence” citation to see the saved source excerpt, line numbers,
-highlighted quote, and two nearby context lines on each side. The preview uses
-the report's embedded snapshot, so later edits to the original file do not change
-its evidence. It is a text snapshot, not a screenshot of the terminal.
-
-Click or tap a citation to keep its preview open. Choose **Jump to source** to
-highlight the full range. Keyboard users can Tab to a citation, press Enter to
-keep it open, or press Down Arrow to enter its controls. Escape, the close button,
-or a click outside dismisses it. Large ranges show at most 100 preview lines;
-the full source remains available. These previews work inside PageGuide HTML
-reports, not on native file links in the coding agent's chat UI. Regenerate old
-reports with the updated renderer to get this feature.
-
-On a remote/headless host, omit --open and download the HTML file to open locally.
-There is no server or port to expose.
-
-## Keep one answer and all its evidence in one pane
-
-For an answer supported by several PDF passages, web pages or screenshot
-observations, `$pg` can create an **evidence collection**. Every citation opens
-the same collection with the clicked source selected:
-
-- The explanation and its clickable source numbers stay beside the image.
-- Evidence tabs and a list switch between PDF passages, web screenshots and
-  visual observations. Each item keeps its source URL, highlight, original,
-  crop, zoom and reading position.
-- **S Note** uses the code viewer's rounded annotation cards with exact quotes
-  and COPY. **R/F** tracks reviewed or flagged items while the pane is open.
-- **N/P** or **[ / ]** navigates evidence; **A** shows the answer, **L** lists
-  sources, **T** reads captured text and **Q** closes. Narrow panes use a drawer
-  and tabs so the image remains available.
-
-Ask:
-
-```text
-$pg explain how this paper's system works, using one evidence collection with the explanation and all supporting highlighted passages.
-```
-
-For web research:
-
-```text
-$pg find the project's installation instructions and source repository. Keep the answer and both screenshot evidence items in one pane.
-```
-
-The CLI groups already saved evidence without fetching pages or generating
-another model answer:
-
-```sh
-pg collection answer-evidence.json --json
-```
-
-The manifest has `version: 1`, `title`, `items` with unique IDs and saved citation
-URLs, and `answer` claims with `text` and referenced evidence IDs. Use the new
-collection URLs in the response. Captures are embedded and survive deletion of
-the originals; image pixels are verified on demand before display. See the
-[collection authoring reference](skills/pageguide/references/collections.md)
-for the schema, controls and limits. Existing separate citations remain separate
-until a collection is explicitly generated.
-
-## Highlight evidence inside a paper or PDF
-
-`$pg explain this paper` can cite the supporting passage **highlighted on the
-paper page**, rather than returning an unmarked screenshot. The citation opens
-on a highlighted crop in the same evidence pane. **O** compares the original
-page; **V** returns to the full highlighted page; **C** toggles the crop.
-
-PDF highlighting needs an optional isolated dependency:
-
-```sh
 python3 -m venv ~/.local/share/pageguide-pdf-venv
-~/.local/share/pageguide-pdf-venv/bin/pip install 'PyMuPDF>=1.24'
-source ~/.local/share/pageguide-pdf-venv/bin/activate
-pg pdf cite paper.pdf --page 6 \
-  --quote 'A dedicated evidence annotator call then receives the current screenshot' \
-  --label 'Visual evidence annotator' \
-  --note 'A separate model call uses the screenshot to locate visual evidence.' \
-  --source-url https://arxiv.org/pdf/2604.23772 \
-  -o pageguide-output/paper-passage-1 --json
+~/.local/share/pageguide-pdf-venv/bin/pip install 'PyMuPDF>=1.24' 'Pillow>=10' playwright
+~/.local/share/pageguide-pdf-venv/bin/python -m playwright install chromium
+
+# Claude Code
+python3 install.py --skill-dir ~/.claude/skills/pageguide \
+  --image-python ~/.local/share/pageguide-pdf-venv/bin/python --herdr
+# Codex (default location is ~/.agents/skills/pageguide)
+python3 install.py --image-python ~/.local/share/pageguide-pdf-venv/bin/python --herdr
+export PATH="$HOME/.local/bin:$PATH"
 ```
 
-A PDF URL can replace `paper.pdf`. Page numbers are one-based PDF pages. The
-helper matches actual text coordinates, preserves the original PDF and saves a
-separate one-page `highlighted-page.pdf` with native highlights. Multiple matches
-require `--occurrence N` or a more specific quote. Missing text fails rather than
-guessing; scanned PDFs need OCR, which this helper does not perform. Earlier
-citations retain their old pixels, so generate fresh links for highlighted
-evidence. See the [PDF workflow](skills/pageguide/references/pdfs.md).
+Leave out `--herdr` if you don't use Herdr. `./setup.sh` is an all-in-one alternative
+that also edits your shell startup file and configures Pi, but it does not create the
+PDF and website environment.
 
-## Highlight a checked result in Apple Numbers
+</details>
 
-On macOS, PageGuide can create a deterministic toy sales workbook, identify the
-highest-revenue product, and highlight and select that row in Apple Numbers:
+**3. Try it**
+
+```text
+/pageguide read examples/papers/pageguide.pdf and cite the passage that says what current web agents lack
+```
+
+In Codex use `$pg ...`; in Pi use `/skill:pg ...`. If you installed with `npx`, use `/pg ...`.
+
+## Example queries
+
+```text
+/pageguide read paper.pdf and explain its motivation, citing the passages
+/pageguide find 2 mangos on amazon.com, my zipcode is 36830
+/pageguide can you explain the codebase of this repo
+/pageguide explain the jargon in your last answer, with examples
+/pageguide find why the command failed in ./build.log
+/pageguide in examples/csv/sales.csv, which row has the highest revenue? Cite that row and also explain why one revenue value is wrapped in quotes.
+```
+
+CSV and other text files are cited by row. PageGuide doesn't parse columns, so it
+can't mark a whole column.
+
+### Database results
+
+PageGuide doesn't connect to a database. It saves the output of a read-only query
+with `pg capture`, then cites the rows like any text file:
+
+```text
+/pageguide run "select id, email, total from orders order by total desc limit 5" read-only on my database with psql, save the result, and cite the row of the top spender
+```
+
+The agent runs the equivalent of
+`pg capture -o orders.txt -- psql --csv -c "select ..."`. The database can be remote or
+private, as long as your own `psql` can reach it (VPN or tunnel included). Keep
+passwords out of the command by using `PGPASSWORD` or `~/.pgpass`, and add `limit`.
+
+The result is a snapshot saved in plain text on your machine and read by the agent, so
+use a read-only user and avoid sensitive columns. Highlights mark whole rows, not cells.
+
+#### Set up a cloud database to try it
+
+Checked with SQLite, Neon and Supabase (both Postgres). The free tiers and the names in
+each dashboard change, so follow the current provider docs if a menu differs.
+
+1. **Install `psql`.** On macOS: `brew install libpq`, then
+   `export PATH=/opt/homebrew/opt/libpq/bin:$PATH`. On Debian or Ubuntu:
+   `sudo apt install postgresql-client`.
+2. **Create a project** on [Neon](https://neon.com) or [Supabase](https://supabase.com)
+   and find its connection details (host, port, user, database, and the password you chose):
+   - **Neon:** open the project and copy the connection string from **Connect**. The host
+     ends in `neon.tech`. Neon's default role owns the database, so prefer a read-only role
+     for anything real.
+   - **Supabase:** click **Connect** and choose the **Session pooler**. The user looks like
+     `postgres.<project-ref>` and the host like `aws-0-<region>.pooler.supabase.com`.
+     The direct host (`db.<ref>.supabase.co`) is IPv6-only and fails on IPv4 networks.
+3. **Set the details as environment variables** in your terminal, before starting your
+   agent. Never paste the connection string into the chat, because it contains the password:
+
+   ```sh
+   export PGHOST=<host> PGPORT=5432 PGUSER=<user> PGDATABASE=<database> PGSSLMODE=require
+   read -s PGPASSWORD && export PGPASSWORD    # type the password; it isn't shown
+   psql -c "select 1"                         # should print a row
+   ```
+
+4. **Load fake data** (use test data, not real records):
+
+   ```sh
+   psql -c "create table orders(id int, email text, total numeric);
+   insert into orders values (4012,'alice@example.com',9800),(3877,'bob@example.com',7450.5),(4190,'carol@example.com',6120),(3501,'dave@example.com',5990.25);"
+   ```
+
+5. **Ask the agent** from that same terminal, using the example query above. Ctrl-click
+   the citation to see the row highlighted.
+
+When you are done, delete the test project or reset its password.
+
+## Checking one answer across apps
+
+Real questions rarely live in one file. Ask one question that names several sources and the
+answer comes back with a separate citation for each, so every claim can be checked in the
+place it came from. Each citation opens the way its own type does: a slide in PowerPoint, a
+PDF in Skim, everything else in the evidence pane.
+
+| Use case | Ask something like | Evidence you get back |
+|---|---|---|
+| **Is the deck telling the truth?** | "Check `sales-review.pptx` against `orders.csv`. Which numbers on the slides are wrong?" | Each claim circled on its slide, next to the CSV rows that confirm or contradict it |
+| **Why did the deploy fail?** | "Why did `build.log` fail, and which commit or code caused it?" | The failing log lines, the Git diff hunk, the retry code, and the vendor page that explains the error |
+| **Contract versus reality** | "Does the invoice in `invoices.csv` match the price clause in `contract.pdf`?" | The clause highlighted on its PDF page and the invoice rows highlighted |
+| **Policy check** | "Does what HR recorded in our database follow `remote-work-policy.pdf`?" | The policy sentence on its page and the exact database rows from a read-only query |
+| **Paper claim versus code** | "The paper says it uses exponential backoff. Does `retry.py` do that?" | The paper passage highlighted and the function lines that implement it |
+| **Review a data change** | "What did this PR change, and did the report numbers move?" | The diff, the query result before and after, and the slide or PDF that quotes the number |
+
+A few things to know:
+
+- Name the files or sources in your question. PageGuide reads only what you point it at.
+- Each source gets its own link, so a wrong claim is checked at its source, not in a summary.
+- For a slide deck, export it to PDF first and keep the `.pptx` next to it, and the agent can
+  link the deck so a click opens PowerPoint (see
+  [slide evidence](#open-slide-evidence-in-powerpoint-macos)).
+- Email, chat and Excel or Word files are not supported yet. Export a spreadsheet to CSV, and
+  a document to PDF, to cite them.
+
+## Running several agents at once
+
+When you run agents in parallel, in separate worktrees or panes, the hard part is judging
+what each one did. PageGuide tags every citation with the agent that made it, the
+repository and branch, and an optional label you choose, then collects them in one inbox:
 
 ```sh
-pg numbers demo --select lowest --cite \
-  -o ~/Desktop/PageGuide-Numbers-Demo.numbers
+pg inbox                       # newest evidence from every agent
+pg inbox --agent codex         # one agent
+pg inbox --repo app --since 2h # one repository, recent only
+pg open --latest               # open the newest citation
+pg inbox --watch               # leave it open in a pane; new evidence appears live
+pg dashboard                   # full-screen view of every agent (below)
 ```
 
-With `--select lowest`, the demo highlights `A5:D5` (`Folder`, revenue `$37.50`)
-in yellow and leaves Numbers open for review. `--select highest` highlights the
-Desk Lamp row instead. `--cite` prints an immutable terminal evidence link for
-the checked row. The command refuses to overwrite an existing workbook unless
-`--force` is supplied. The first run may trigger a macOS Automation permission
-prompt for the terminal controlling Numbers. Run the complete reproducible demo—including
-the user input, agent answer, saved workbook and clickable terminal citation—with:
+```text
+  2m ago  codex · retry-fix · app@retry-fix  (2 citations)
+          [1] Tests pass  https://pageguide.invalid/evidence/94f7.../1
+ 12m ago  claude · auth-refactor · app@auth-refactor  (1 citation)
+          [1] Login flow changed  https://pageguide.invalid/evidence/ae44.../1
+```
+
+Open any link as usual. The inbox and the dashboard show who made each one
+(`codex · retry-fix · app@retry-fix`). Claude Code, Codex, Pi and OpenCode are recognised automatically, including one started
+from inside another. To name an agent's task, start it with `PAGEGUIDE_LABEL=auth-refactor`
+(and `PAGEGUIDE_AGENT=...` for any other agent). Ask each agent to cite its completion
+claims, such as the diff and the test output, and you can check them without reading five
+transcripts.
+
+### Try it in two minutes
 
 ```sh
-./examples/numbers-lowest-revenue-demo.sh
+git init -q demo && cd demo && seq 1 30 | sed 's/^/line /' > api.py
+git add . && git commit -qm base
+git worktree add -q ../auth  -b auth-refactor     # one worktree per agent
+git worktree add -q ../retry -b retry-fix
+sed -i.bak 's/^line 10$/line 10 AUTH/'  ../auth/api.py  && rm ../auth/api.py.bak
+sed -i.bak 's/^line 10$/line 10 RETRY/' ../retry/api.py && rm ../retry/api.py.bak
+pg conflicts      # reports the overlap and cites both edits side by side
+pg dashboard      # in another pane
 ```
 
-## Create Apple Calendar events with terminal evidence
+Then start an agent in each worktree (`PAGEGUIDE_LABEL=auth-refactor claude`, and so on) and
+ask each one to cite what it changed. Their rows appear in the dashboard as they work.
 
-On macOS, create ten private half-hour demo events in a dedicated `PageGuide Demo`
-calendar and return one terminal evidence citation per event:
+### The dashboard
+
+`pg dashboard` is a full-screen view in your terminal (no browser, works over SSH). Leave it
+open in a pane while agents work:
+
+```text
+PageGuide dashboard  ·  3 agents  ·  3 new
+
+▸ codex · retry-fix         1 new    just now  app@retry-fix  ⚠ overlaps auth-refactor
+  claude · auth-refactor    1 new      2m ago  app@auth-refactor  ⚠ overlaps retry-fix
+  pi · tests-fix             seen     12m ago  app@tests-fix
+
+Evidence from codex · retry-fix  (app@retry-fix)
+  ● [1] Retry added                                      just now
+⚠ Same lines as auth-refactor: api.py
+```
+
+| Key | Action |
+|---|---|
+| `↑` `↓` | Choose an agent (or an evidence item once you press `→`) |
+| `→` / `←` | Move into the evidence list / back to the agents |
+| `Enter` | Open the evidence in the viewer; `q` brings you back here. On an agent row it opens the newest evidence you haven't opened yet |
+| `r` / `u` | Mark an agent's evidence seen / new again |
+| `x` / `X` | Stop the selected agent (asks first); `X` force-kills one that ignores `x` |
+| `c` | Recheck overlaps now |
+| `p` | Switch to the [plan view](#see-how-the-agents-relate) |
+| `q` | Quit |
+
+Each saved answer is one line, showing its first citation and `(+N more)`. Press `→` on it to
+list its citations, `←` to fold it again, and `Enter` to open one. Agents are asked to cite only
+the main evidence, so a long run does not bury the answer.
+
+**Stopping an agent.** A `▶` after a name means that agent's process is still running. `x`
+asks to stop it (`y` confirms, any other key cancels) by sending the normal "please quit"
+signal; `X` force-kills if it ignores that. PageGuide checks that the process id still belongs to
+that agent before sending anything, so it can't hit an unrelated program. This works only for
+evidence made after this feature; older evidence has no recorded process. It stops the agent
+itself; anything the agent already started may keep running.
+
+**New** counts the evidence you haven't opened from the dashboard. It is remembered between
+runs. The `⚠` warnings come from the same check as `pg conflicts` and refresh about every 15
+seconds. `--agent`, `--repo`, `--branch` and `--label` narrow what it shows, and `--once`
+prints a single frame as text.
+
+### See how the agents relate
+
+Parallel agents are rarely independent: the retry change should wait for the auth refactor.
+PageGuide does not plan or run agents. You (or an agent you ask) keep the plan in a file, and
+the dashboard **reads** it to show who waits for whom, as in ParallelPilot's planning step. A
+plan is a short JSON file, by default `pageguide-plan.json` in your repo:
+
+```json
+{"name": "checkout", "tasks": [
+  {"id": "schema", "title": "Fix the orders schema", "agent": "codex"},
+  {"id": "auth",   "title": "Refactor login",        "agent": "claude", "depends_on": ["schema"]},
+  {"id": "retry",  "title": "Add request retry",     "agent": "pi",     "depends_on": ["auth"]},
+  {"id": "docs",   "title": "Update the docs",       "agent": "claude"}
+]}
+```
+
+```sh
+PAGEGUIDE_LABEL=auth claude     # start each agent in its own worktree, labelled with its task id
+pg dashboard --plan plan.json   # or press p; it finds pageguide-plan.json in your repo, or $PAGEGUIDE_PLAN
+pg plan plan.json               # just print the plan by waves (and check it is valid)
+```
+
+```text
+PageGuide plan  ·  checkout  ·  1/4 done  ·  1 running
+
+Needs attention
+⚠ retry started before auth was marked done
+⚠ auth and retry changed the same lines (api.py)
+● docs is ready to start (claude)
+
+Wave 1  (can start now)
+▸ ✓ schema     codex    done            Fix the orders schema
+  ○ docs       claude   ready to start  Update the docs
+Wave 2  (after wave 1)
+  ▶ auth       claude   running · 1 new Refactor login
+    ↳ after schema ✓
+Wave 3  (after wave 2)
+  ◐ retry      pi       awaiting your review · 1 new
+    ↳ after auth ▶
+```
+
+Tasks are grouped into waves, and **Needs attention** is your triage: an agent that started
+before its dependency was marked done, two tasks that changed the same lines, work that stopped
+and waits for your review, and tasks that can start now. An agent is matched to its task by its
+label (`PAGEGUIDE_LABEL`). Status: `○` ready, `⏸` blocked, `▶` running, `◐` stopped with evidence
+to review, `✓` done.
+
+**PageGuide never edits your plan file.** A task is done when you put `"done": true` on it in the
+file, or press `d` on it in the plan view, which is your own mark kept by the dashboard (like
+the seen marks) and never written to the plan. Agents are told not to mark tasks done.
+
+In the plan view: `↑↓` pick a task, `Enter` opens its newest evidence, `d` / `D` mark or unmark
+done, `x` stops its agent, `r` marks its evidence seen, `p` or `Esc` goes back to the agent list.
+
+### Spot conflicts between agents
+
+Agents in separate `git worktree`s can edit the same lines without knowing it. From the main
+repository:
+
+```sh
+pg conflicts                 # compares every worktree against main (or --base BRANCH)
+```
+
+```text
+Base main · 3 worktrees
+
+CONFLICT RISK  claude · auth-refactor  ×  codex · retry-fix
+  both edited api.py  (lines 10-11 vs 11-12)
+  git cannot merge the committed branches: api.py
+
+no overlap     claude · auth-refactor  ×  tests-fix
+
+Evidence for the overlapping lines (both sides stacked):
+  [1] auth-refactor: lines 10-11  https://pageguide.invalid/evidence/a694.../1
+  [2] retry-fix: lines 11-12      https://pageguide.invalid/evidence/a694.../2
+```
+
+It looks at each worktree's changes since it branched, **including uncommitted edits and new
+files**, and reports a pair as a conflict risk only when both changed the same lines of the
+base. Two agents touching different parts of one file show as "same file". Where branches are
+committed, git itself is asked whether it can merge them (Git 2.38+). Each overlap is cited
+with both sides stacked in one pane, so you can see the two edits next to each other.
+`--json` prints the same for scripts, and `--no-cite` skips saving evidence. It compares line
+positions, not meaning: two agents can still break each other's logic in different places.
+
+Citations made before this feature have no owner and don't appear in the inbox. Evidence
+from other machines isn't shared; the inbox lists this machine's.
+
+## Make a hard answer easier to read
+
+When an answer is hard to follow, ask for `/pg clarify`. It works only on the text you point
+at (the last answer in this session, a file, or text you paste) and does nothing on ordinary prompts.
+
+The hard spots are marked in the original text, each with a plain version beside it. The agent
+picks spots such as stacked nouns ("horror movie soundtrack generator"), made-up phrases, nouns
+used as verbs ("calendar it"), figurative wording and dropped "that". Sentences over 30 words are
+flagged by the tool itself, not by the model. Open the links like any other evidence.
+
+```bash
+pg clarify answer.md --flags spots.json     # --max-words N changes the sentence limit
+```
+
+## Fewer repeated explanations
+
+PageGuide remembers the jargon it has already explained, so agents gloss only what is new
+to you. The list is one local file, shared by Claude Code, Codex and Pi.
+
+```bash
+pg terms check backoff idempotent     # new / explained / regloss / known
+pg terms add backoff "waiting before trying again"
+pg terms known idempotent             # stop explaining it, for good
+pg terms forget backoff               # explain it again next time
+pg terms list                         # this project's terms (--all for every project)
+```
+
+A term the agent explained is not repeated for 30 days, then it gets one short reminder.
+Only `known` is permanent, and only you set it. Terms are kept per project by default
+(`--global` for all), because words like "pipeline" mean different things in different repos.
+The file is `~/.local/state/pageguide/terms.json`; it stays on your machine.
+
+## Opening the evidence
+
+Evidence appears as numbered links in the agent's answer. The links are IDs for evidence
+saved on your machine, not web addresses, so a browser can't open them (it shows "site
+can't be reached"). Set up your terminal once so a click opens the evidence instead:
+
+| Terminal | Open a citation | One-time setup | Link type |
+|---|---|---|---|
+| [Herdr](#herdr) | Ctrl-click | `pg setup --herdr` | `https://pageguide.invalid/...` |
+| [WezTerm](#wezterm) | Shift-click | `pg setup --wezterm` | `https://pageguide.invalid/...` |
+| [iTerm2](#iterm2-macos) (macOS) | Cmd-click | `pg setup --macos-handler` | `pageguide://...` |
+| [tmux and others](#tmux-and-other-terminals) | copy the link, run `pg open` | none | `https://pageguide.invalid/...` |
+
+The link type is picked for you: Herdr and WezTerm run a click handler on the `https` link,
+while iTerm2 can't, so there the link opens a small helper app. Neither is a real web
+address. Hold the modifier shown when you click, because plain clicks may go to the agent.
+
+`pg` is the command added by `setup --launcher` in the quick start. Restart your agent
+after changing a setting. Updating the skill with `npx skills update` resets the Herdr
+setup, so run `pg setup --herdr` again.
+
+### Herdr
+
+Needs [Herdr](https://herdr.dev) 0.9.3 or newer, both the program and the running server.
+
+```sh
+pg setup --herdr
+```
+
+Hold **Ctrl** and click a citation (Ctrl also on macOS). It opens in a pane over the
+current one.
+
+### WezTerm
+
+One command adds the click handler to your WezTerm config:
+
+```sh
+pg setup --wezterm
+```
+
+It puts the handler above the `return config` line in `~/.wezterm.lua` (or creates the file),
+keeps a backup next to it (`~/.wezterm.lua.bak-pageguide`), and does nothing if the handler is
+already there. `pg setup --remove-wezterm` takes it out again. If your config has no
+`return config` line, it stops and tells you, without touching the file.
+
+Prefer to do it by hand? The handler is one small file in this repo,
+**[`skills/pageguide/wezterm/pageguide.lua`](skills/pageguide/wezterm/pageguide.lua)**. Copy
+everything in it and paste it into `~/.wezterm.lua` above `return config`. It needs `pg` at
+`~/.local/bin/pg`; create it with `pg setup --launcher`.
+
+WezTerm reloads the file by itself. **Hold Shift and click** a citation. The installed
+binding opens the link directly instead of completing a text selection, including when an
+agent captures normal mouse input. The evidence opens in a new tab, and `q` closes it. Other
+links still open in your browser.
+
+### iTerm2 (macOS)
+
+```sh
+pg setup --macos-handler
+```
+
+This builds a small helper app, `~/Applications/PageGuide Link Handler.app`. iTerm2 can't run
+code when you click a link, so in iTerm2 only, citations use `pageguide://` links that macOS
+passes to the helper. **Cmd-click** a citation and the helper opens a new iTerm2 window
+showing the evidence (Terminal.app if iTerm2 isn't installed). macOS asks once to let the
+helper control iTerm2; allow it. `q` closes the window. Restart your agent after setup.
+
+Herdr and WezTerm keep their normal `https` links, so the same machine can use all three.
+The link type is chosen per terminal; force one with `pg setup --link-scheme https` or
+`pageguide`, and go back with `--link-scheme auto`. Remove the app with
+`pg setup --remove-macos-handler`.
+
+### tmux and other terminals
+
+Copy a citation link and run `pg open` in another pane, or `pg open --popup` inside tmux. If
+the agent shows only `[1]`, ask it to "print the raw citation links". More in
+[other terminals](docs/other-terminals.md).
+
+### In the viewer
+
+| Key | Action |
+|---|---|
+| `q` / `Esc` | Close |
+| `n` / `p` | Next or previous evidence |
+| `o` | Compare with the original page or screenshot |
+| `d` / `t` | Show the explanation / the extracted text |
+| `x` | Open the PDF in Skim (macOS, PDF evidence) |
+
+### Open PDF evidence in Skim (macOS)
+
+[Skim](https://skim-app.sourceforge.io/) shows the full paper with native highlights and
+your explanation attached as notes. To make a click on a PDF citation open Skim instead of
+the pane:
+
+```sh
+mkdir -p ~/.config/pageguide && echo skim > ~/.config/pageguide/open-pdf-in
+```
+
+Delete the file to go back. You can also export one yourself:
+`pg pdf skim CITATION_URL -o NEW_FOLDER --open`. macOS may ask you to allow Automation
+the first time.
+
+### Open slide evidence in PowerPoint (macOS)
+
+Export the deck to PDF (one page per slide), then cite it and name the deck it came from:
+
+```sh
+pg pdf cite deck.pdf --slides --pptx deck.pptx --page 3 --quote 'exact words' \
+  --note 'why it matters' -o NEW_FOLDER
+```
+
+To make a click on that citation open the deck in PowerPoint, on that slide, with the cited
+words circled in red:
+
+```sh
+mkdir -p ~/.config/pageguide && echo powerpoint > ~/.config/pageguide/open-pdf-in
+```
+
+PageGuide never edits your deck. It saves a marked copy under
+`~/.local/state/pageguide/evidence/pptx`, opens that, and deletes it when you close it in
+PowerPoint (copies older than 7 days are also cleaned up). Other citations still open as before. Or do it by hand:
+`pg pdf pptx CITATION_URL -o marked.pptx --open`. The deck needs the same slide count as the
+PDF (hidden slides are not exported), and it must not change after you cite it.
+
+## Apple Numbers and Calendar evidence
+
+On macOS, PageGuide can create a checked Apple Numbers workbook, highlight the
+selected revenue row, and print a terminal citation:
+
+```sh
+pg numbers demo --select lowest --cite -o ~/Desktop/PageGuide-Numbers-Demo.numbers
+./examples/numbers-lowest-revenue-demo.sh  # complete reproducible transcript
+```
+
+It can also create ten private half-hour events in a dedicated `PageGuide Demo`
+calendar and return one terminal citation per event:
 
 ```sh
 pg calendar demo --cite
 ```
 
-The events run hourly from 9:00 AM through 6:30 PM on the next day and have no
-attendees or alerts. The command refuses to duplicate existing managed events;
-use `--force` only to replace events whose titles start with `PageGuide Demo Event`.
+The Calendar events have no attendees or alerts. Both helpers refuse to replace
+their managed output by default; use `--force` only when replacement is intended.
 
-## Explain a process across several files
+## Requirements
 
-A **code workspace** opens a repository explanation in one evidence pane:
+| Needed for | Requirement |
+|---|---|
+| Everything | Python 3.9+, macOS or Linux |
+| Installing with `npx skills` | Node.js 22.20+ |
+| Ctrl-click in Herdr | [Herdr](https://herdr.dev) 0.9.3+ (client **and** running server) |
+| Shift-click in WezTerm | WezTerm with the handler above |
+| Cmd-click in iTerm2 | macOS, iTerm2 (or Terminal.app) and the helper app |
+| Evidence images in the pane | A terminal with Kitty graphics, such as Ghostty or Kitty |
+| Circling slide evidence in PowerPoint | macOS, PowerPoint and python-pptx (installed by `setup`) |
+| Spotting conflicts between agents | Git; Git 2.38+ also lets it confirm that committed branches cannot merge |
+| PDF highlighting | PyMuPDF 1.24+ and Pillow 10+ (step 2) |
+| Website tasks | Playwright and Chromium (step 2) |
+| Open PDFs in Skim | macOS and the Skim app |
+| Visual questions | Internet access to the PixelRAG API (a Wikipedia-based image index) |
 
-- File tabs switch between the selected files and retain each file's scroll and
-  search position.
-- A directory tree on the left highlights annotated files and dims context files.
-- **G Diagram** shows source-linked node cards and connector arrows. Click a
-  node (for example, a database) to open its file, exact highlighted lines and
-  annotation. Click an outgoing link to open its target. **G** returns to the
-  diagram; **L** switches to the text outline. Wheel/Page Up/Page Down scroll
-  larger diagrams. Node colors match their source citations.
-- **Tab / Shift+Tab** follows source annotations across files. Numbered source
-  brackets and rounded, color-coded annotation cards use the same citation
-  numbers. Arrows connect cards to source; each card has a clickable **COPY**
-  button. **V** opens its complete explanation and exact quote.
-- Cited source regions keep the collaborator's colored background overlays and
-  syntax colors in the tabbed workspace as well as the stacked source viewer.
-  Region colors match annotation cards across files (256-color terminals).
+Code, log and diff evidence need no extra packages and no API key.
 
-Try the included three-file harness:
+## Update and uninstall
 
 ```sh
-pageguide workspace examples/harness/workspace.json --json
+npx skills update                              # installed with npx
+git pull --ff-only && python3 install.py ...   # installed from a clone
+./remove.sh                                    # removes the skill, CLI and saved evidence
 ```
 
-Ctrl-click any returned URL. Use **[ / ]** or the tabs for files, **T** for the
-tree, **G** for the flow diagram, **V** for the full annotation, **E** for its
-source, **/** for file search and **Q** to close. The tree becomes a file drawer
-in narrow panes. **?** lists workspace controls. Existing single-file citations
-keep their original controls.
-
-In the agent, ask:
-
-```text
-$pg explain how examples/harness/main.py, runner.py and tools.py process a request, using one code workspace and a linked flow diagram
-```
-
-For a small architecture diagram with a clickable database node:
-
-```text
-$pg explain examples/architecture/api.py, service.py and db.py as an interactive architecture diagram. Link each node to exact source lines and explain unfamiliar terms.
-```
-
-Or create its prepared evidence snapshot directly:
-
-```sh
-pg workspace examples/architecture/workspace.json --json
-```
-
-Ctrl-click a returned citation to start in diagram view. Click **SQLite task
-store** to inspect `db.py`; press **G** to return. This uses the same **$pg**
-skill (the terminal command is **pg**), with no new plugin or slash command.
-
-The workspace manifest lists explicit source files and annotations with checked
-quotes. Optional flow steps reference a file and annotation ID; edges describe
-calls, returns or other handoffs. Arrows are authored explanations, **not a
-recorded execution trace**. All selected source text is embedded in one immutable
-local snapshot, so the walkthrough survives source edits or deletion. The tree
-includes only selected files, not an automatic scan of the entire repository.
-Workspaces support up to 64 files and 40 MiB of source in total. See the
-[workspace authoring reference](skills/pageguide/references/workspaces.md) for
-the schema, limits and full controls.
-
-## Web evidence and code evidence use separate viewers
-
-Website citations open a **Web Evidence** workspace with a persistent screenshot
-canvas. Summary, captured text, and help open in a panel beside the image, or a
-small drawer below it in narrow panes. They never replace the screenshot.
-Code and log citations open the source walkthrough with its own reading and
-review controls; those shortcuts do not change the web viewer's layout.
-
-The web viewer has clickable toolbar controls. Clicking the screenshot does not
-navigate a live website or switch to another view. Unrelated typing is ignored
-with a control hint. **Image** is always available to restore the full screenshot
-and reset zoom. The viewer replaces its image placement after redraws and keeps
-the PNG data available while the viewport is unchanged. Zoom and pan crop the
-pixels locally, then upload the resulting viewport as a complete image. This
-avoids relying on terminal source-rectangle cropping through a multiplexer.
-No additional image library is required. Browser screenshots use the supported
-non-interlaced, 8-bit PNG format; unsupported PNG formats keep the fitted image
-visible and show a message if zoom is requested.
-
-For faster image loading and zoom, use optional **Pillow>=10**. Without it,
-decoding large, filtered PNGs uses the Python fallback and can take several
-seconds. Point the installed Herdr link handler and evidence pane at the same
-accelerated interpreter:
-
-```sh
-python3 -m venv ~/.local/share/pageguide-visual-venv
-~/.local/share/pageguide-visual-venv/bin/pip install 'Pillow>=10'
-python3 install.py --skill-dir ~/.codex/skills/pageguide \
-  --image-python ~/.local/share/pageguide-visual-venv/bin/python --herdr
-```
-
-Use your existing skill installation path if different. Upgrades preserve the
-selected image interpreter. This does not change your shell's Python or the
-`pg` command's interpreter. Native decoding preserves exact pixels and existing
-crop checks, and works with older citations. A citation click checks the exact
-crop once in the pane before display, rather than again in the link handler.
-
-Initial images use a combined Kitty upload-and-display transaction. The pane
-also resends the first image once after 180 ms of idle startup, using a fresh
-image ID, so a relay that attaches late can recover without a zoom keypress.
-That replay does not clear the text or run continuously. Terminal resize also
-resends pixels; ordinary input repaints reuse the uploaded image.
-
-| Web control | Action |
-| --- | --- |
-| **V Image** | Restore the full image canvas and reset zoom |
-| **+ / -** | Zoom the screenshot |
-| **Arrows / mouse wheel** | Pan a zoomed image; scroll details when that panel has focus |
-| **0 Fit** | Fit the image while keeping the details panel open |
-| **D Details** | Show or hide the reading panel |
-| **T / S** | Captured text / summary in the panel; image stays visible |
-| **O Original** | Compare original and annotated screenshots when available |
-| **Tab** | Move focus between the image and details, without switching views |
-| **? Help** | Show web controls beside the image |
-| **N / P** | Select another citation in this snapshot |
-| **Q / Escape** | Close the evidence pane |
-
-The header identifies the saved website and whether the annotated or original
-image is showing. If no screenshot was captured, the viewer explicitly says so
-and shows the saved text. The browser can be closed after capturing evidence.
-
-This uses the standard Kitty graphics protocol supported by Herdr. Run Herdr
-inside an image-capable terminal such as **Ghostty or Kitty**, with
-`terminal.kitty_graphics` enabled (Herdr's default). If the image region is blank,
-press **t** to inspect text and check your outer terminal's Kitty graphics support.
-`PAGEGUIDE_IMAGES=off` disables image output when launching the evidence helper.
-No browser or external image viewer is opened as a fallback.
-
-Every new web capture automatically includes its viewport PNG. Existing
-text-only citations stay readable; generate a new citation to add an image.
-For a saved screenshot and contextual annotations:
-
-~~~sh
-pageguide cite ./run/final.txt --annotations ./notes.json \
-  --screenshot ./run/final.png --source-url https://example.com/cart --json
-~~~
-
-The citation embeds a copy of the PNG, dimensions, and SHA-256, so later edits
-or deletion of the original image do not change the evidence. PNGs are limited
-to 16 MiB and 32 megapixels. Both text and image remain private local snapshots.
-For FIND, the viewport scrolls to the first visible match and points to it with a callout; other
-matches can be outside that viewport. For GUIDE, cite the final page proving the
-outcome, such as a cart row with the requested item and quantity. The screenshot
-records what was visible; it does not by itself certify task completion.
-
-## Arrows and labels in web evidence
-
-FIND captures and GUIDE controls get a bold colored label, an arrow pointing
-to the actual webpage element, and a target outline. The style is inspired by
-[this callout example](https://github.com/franzenzenhofer/big-arrow-on-the-screen/blob/main/docs/images/real/chrome.png).
-The overlay is drawn temporarily in the page during capture; it does not require
-an additional desktop application or change the website's saved content.
-
-~~~sh
-pageguide web find https://pageguide.github.io/ "Add to Chrome" \
-  --callout "Install PageGuide here" --color blue --shape bend -o ./install-evidence
-~~~
-
-Colors rotate across steps by default. Choose a named color (red, orange,
-yellow, green, teal, blue, purple, pink, black, white) or `#RRGGBB`. Available
-looks are `--shape bend|straight|zigzag`, `--style arrow|ring|box`,
-`--size S|M|L`, and `--corners round|sharp`. Text and borders automatically use
-a contrasting color. GUIDE/session steps use the same options in
-`"callout_style":{"color":"green","shape":"straight","style":"box"}`.
-These options affect new captures; existing citations keep their saved pixels.
-
-Each annotated citation keeps **both the annotated and original screenshot**.
-Press **o** in the evidence pane to compare them. The arrow is an explanation
-layer; the original pixels and captured text remain available for verification.
-Older citations are unchanged; capture new evidence to get callouts.
-
-For GUIDE, add `"callout":"Add this item"` to a step or let the helper label the
-control. An `inspect` or `assert_text` step can specify a locator `target`, for
-example a particular cart row with `"callout":"Quantity: 2"`. A targeted text
-assertion checks that element. Callouts use observed DOM geometry; they are not
-drawn on browser tabs, other windows, or desktop UI. If the target cannot be
-labelled without covering it, `annotation_error` explains why a plain screenshot
-was kept. The overlay is removed even when screenshot capture fails.
-
-## Visual questions with PixelRAG or image search
-
-Use `$pg` to retrieve images and answer from their pixels, without a scrolling
-agent. For example:
-
-```text
-$pg what color are the Golden Gate Bridge towers in a photograph? Use PixelRAG and show cropped image evidence.
-```
-
-The bundled CLI queries a PixelRAG index and saves images plus local citations:
-
-```sh
-pg visual search 'Golden Gate Bridge photograph towers' --top-k 3 -o pageguide-output/bridge
-```
-
-Inspect `pageguide-output/bridge/001.png`, then attach an observation and optional
-region (x/y/width/height in that PNG's source pixels):
-
-```sh
-pg visual cite pageguide-output/bridge/results.json --rank 1 \
-  --label 'Tower color' --note 'The towers in this retrieved photo appear orange-red.' \
-  --box 551 97 290 182
-```
-
-Coordinates depend on the retrieved image; inspect it before choosing a region.
-Ctrl-click a citation to open the evidence pane with the selected crop first.
-**C** toggles crop/full; **V** restores the full source image, and **Q** closes. Both images stay embedded
-after the browser closes or run artifacts are removed. Retrieved candidates are
-labelled unreviewed until the agent inspects them and supplies an observation.
-
-The default hosted [PixelRAG API](https://pixelrag.ai/docs) searches Wikipedia
-screenshot tiles. It is not an arbitrary live image-search engine. For recent
-events or other images, the agent can use available image/web search and import
-an explicit candidate manifest with `pg visual import CANDIDATES.json -o NEW_RUN`.
-Import preserves search order and does not pretend to apply PixelRAG ranking.
-Use `--endpoint URL` with `visual search` for a compatible custom index whose
-hits provide original source-page URLs.
-
-PNG retrieval needs no dependencies beyond Python. For JPEG/WebP and other
-still images, use a separate environment with optional Pillow>=10:
-
-```sh
-python3 -m venv "$HOME/.local/share/pageguide-visual-venv"
-"$HOME/.local/share/pageguide-visual-venv/bin/python" -m pip install 'Pillow>=10'
-```
-
-Run the helper with that interpreter for imports needing format conversion.
-No model download, browser server or account is needed for hosted retrieval.
-Queries are sent to the configured index endpoint. See the
-[visual workflow reference](skills/pageguide/references/visual.md) for the
-candidate schema, source attribution, limits and agent workflow.
-
-## Website FIND and GUIDE with Playwright
-
-PageGuide can browse rendered websites, search their text, and execute browser
-actions while saving evidence. Codex chooses actions from your request; Playwright
-runs them. The CLI itself does not contain an LLM or autonomously invent a plan.
-
-For the separate **native WebMCP experiment on Scratch**, see
-[the Scratch test and setup instructions](examples/webmcp/README.md). It probes
-site-provided tools first and offers an explicit temporary local adapter demo
-with before/after screenshot citations. It uses a newer, separate browser
-environment; the adapter is not native Scratch support. To install that isolated
-environment, run its offline checks, launch the visible Scratch demonstration,
-and print PageGuide evidence links in one step, run:
-
-~~~sh
-./test-web-mcp-scratch.sh
-~~~
-
-Set `PAGEGUIDE_WEBMCP_HEADLESS=1` for a headless run. The script reuses
-`~/.local/share/pageguide-webmcp-venv` and creates a new timestamped output folder.
-
-For the **standard MCP server over stdio** tldraw evidence test, run:
-
-~~~sh
-./test-mcp.sh
-~~~
-
-A coding agent connects through MCP, creates and verifies a labelled tldraw flow,
-and receives the same annotated/original screenshot evidence interface used by
-WebMCP. The separate `./test-pageguide-mcp-scratch.sh` exercises Scratch through
-standard MCP. See
-[`examples/mcp/README.md`](examples/mcp/README.md) for Pi registration and manual
-protocol checks. This standard MCP example does not use browser-native WebMCP.
-
-Install the optional browser dependency in an isolated environment:
-
-~~~sh
-python3 -m venv "$HOME/.local/share/pageguide-web-venv"
-. "$HOME/.local/share/pageguide-web-venv/bin/activate"
-python -m pip install playwright==1.51.0
-python -m playwright install chromium
-~~~
-
-Linux hosts may also need Playwright's system dependencies (`python -m playwright
-install --with-deps chromium`). Run the following commands with that environment
-active; the installed `pageguide` launcher uses the active Python interpreter.
-
-**FIND:** open a page and capture literal matches:
-
-~~~sh
-pageguide web find https://pageguide.github.io/ "Guide" -o ./web-find-run
-~~~
-
-**GUIDE:** ask Codex to inspect the website, choose actions, and verify results:
-
-~~~text
-$pageguide find the installation link on https://pageguide.github.io/
-$pageguide use Playwright to navigate https://pageguide.github.io/ to its source repository and verify the destination
-~~~
-
-Codex can use `pageguide web session -o ./web-session` to keep a browser alive,
-inspect each result, and send the next action as a JSON line. It closes the session
-with `{"action":"close"}`. A known sequence can also run from a JSON array:
-
-~~~sh
-pageguide web guide https://pageguide.github.io/ --steps examples/web-guide.json -o ./web-guide-run
-~~~
-
-The sample clicks Method & Examples and checks the destination URL and page text.
-Plans stop on the first failure and must finish with a text or URL assertion.
-A passing assertion proves only the stated check, not arbitrary task completion.
-See [the web skill reference](skills/pageguide/references/web.md) for session
-commands, selectors, adaptive browsing, and evidence handling.
-
-Each run uses a new output folder containing page text, viewport screenshots,
-and `trajectory.json` with steps, URLs, timestamps, links/controls, failures, and
-local evidence citations. Action targets are outlined before interaction.
-Ctrl-click citations in Herdr to inspect the captured **screenshot and text
-together** in the evidence pane. Screenshots are embedded in the saved citation
-and also available as PNG artifacts. A screenshot failure is reported in the
-trajectory and does not become a fabricated image. Previous runs are preserved.
-
-Browser contexts start without your personal cookies or login. Sessions last
-only while the process runs. Login, delivery location, CAPTCHA, or site blocking
-can prevent a task. The helper does not extract text from PDFs, frames, images,
-or canvas; these require additional inspection. No changes to your everyday
-browser profile are made. Browser artifacts can contain private page content;
-they remain local, and citation URLs cannot be used on a friend's machine.
-
-## Find information in terminal output
-
-~~~sh
-pageguide find "error" build.log -C 3
-pageguide find "rate limit" examples/terminal.log --json
-some-command 2>&1 | pageguide find "warning" -
-~~~
-
-Search is literal and case-insensitive by default. --case-sensitive changes
-that. Exit status: 0 if found, 1 if no matches, 2 for an input error.
-Use Codex for semantic questions such as “which line explains the failure?”;
-the command-line search does not call a model.
-
-To retain output from a new command:
-
-~~~sh
-pageguide capture -o build.log -- npm run build
-pageguide view build.log -o build.html --open
-~~~
-
-Capture runs the supplied command directly, merges stdout and stderr, streams
-output, and returns the child's exit code. It refuses to overwrite an existing
-log. For shell syntax, explicitly invoke your shell, for example:
-pageguide capture -o run.log -- sh -c 'printf "hello\n"'.
-
-Capture uses pipes, not a PTY. Interactive apps, full-screen TUIs, shell aliases,
-and buffering behavior may differ. It cannot read terminal output from before
-capture started. For existing output, save or paste it into a text file.
-
-## Understand jargon
-
-~~~sh
-pageguide explain MCP
-pageguide explain backoff --source examples/terminal.log
-~~~
-
-The CLI uses a bundled glossary, labels definitions as general, and reports
-unknown terms rather than inventing a definition. For nuanced, domain-specific,
-or contextual meanings, ask $pg in Codex. It can write jargon callouts
-next to the exact source phrase.
-
-## Write your own annotations
-
-Annotations are a JSON array (or an object with an annotations array):
-
-~~~json
-[
-  {
-    "start_line": 3,
-    "end_line": 4,
-    "label": "Why it retried",
-    "note": "The service hit a request limit. Backoff means waiting before trying again.",
-    "quote": "rate limit",
-    "kind": "jargon"
-  }
-]
-~~~
-
-- Line numbers are one-based; end_line is inclusive and defaults to start_line.
-- kind is explanation (default), evidence, or jargon.
-- quote is optional for compatibility. The Codex skill includes it in new notes.
-- Out-of-range lines and quotes absent from the cited range are rejected.
-- Quote validation proves a phrase exists, not that the explanation is correct.
-- Line references refer to the normalized snapshot: ANSI escapes are stripped,
-  CRLF becomes LF, and standalone carriage returns become newlines.
-- The HTML embeds a SHA-256 hash of that normalized snapshot, not a live file link.
-- Overlapping callouts remain individually selectable.
-- Inputs are limited to 10 MiB. Select a smaller excerpt for larger logs.
-- Existing reports are preserved unless --force is supplied.
-
-Report files contain the source and notes. The viewer performs no network
-requests, but sharing the HTML shares its embedded contents. Source text is
-inserted as text, not executable HTML.
-
-## Update or uninstall
-
-Update the clone, then rerun the complete setup:
-
-~~~sh
-git pull --ff-only
-./setup.sh
-~~~
-
-For a Codex-only installation that does not manage shell startup files, rerun
-the lower-level installer and include `--herdr` for terminal overlays:
-
-~~~sh
-sh install.sh --herdr
-~~~
-
-Remove all installer-managed skills, CLI files, shell PATH entries, evidence
-snapshots, and PageGuide Herdr state:
-
-~~~sh
-./remove.sh
-~~~
-
-To test a completely fresh installation in one command:
-
-~~~sh
-./remove.sh --reinstall
-~~~
-
-Use `--keep-evidence`, `--keep-herdr-state`, or `--keep-shell-path` when needed.
-The removal script verifies installer ownership before deleting skill or launcher
-paths. It never removes this checkout or arbitrary generated HTML reports and
-captured logs.
-
-## Development and tests
-
-~~~sh
-python3 -m unittest discover -s tests -p 'test_*.py' -v
-sh -n install.sh
-
-# Optional real-browser integration checks:
-python3 -m pip install playwright==1.51.0
-python3 -m playwright install chromium
-python3 tests/browser_check.py
-python3 tests/preview_check.py
-~~~
-
-GitHub Actions runs the Python suite on Linux (3.9 and 3.13) and macOS (3.13),
-plus Chromium checks for search, clickable notes, glossary navigation,
-mobile layout, script-injection resistance, and offline behavior.
-
-Layout: skills/pageguide contains the portable skill, helper, and viewer assets;
-install.py installs it; examples contains a small annotated terminal session;
-tests contains CLI and browser checks.
-
-## Motivation
-
-[PageGuide](https://pageguide.github.io/) makes answers verifiable by locating
-their supporting evidence. This project brings that idea to saved terminal
-output and assistant explanations: show the exact lines, explain unfamiliar
-words beside them, and keep context available.
+## If something doesn't work
+
+- **A link opens a "site can't be reached" page.** Expected in a browser. Set up your
+  terminal as in [Opening the evidence](#opening-the-evidence), or run `pg open LINK`.
+- **`plugin requires Herdr 0.9.3 or newer`.** Run `herdr update` from a plain terminal outside
+  Herdr, then `herdr server stop` (this closes your panes) and start Herdr again. Updating
+  the program is not enough, because the old server keeps running. Check with `herdr status`.
+- **No Ctrl-click, or a missing evidence pane.** Run `herdr plugin list` and look for
+  `pageguide.evidence`. See [troubleshooting](docs/troubleshooting.md).
+- **Website tasks fail with "Executable doesn't exist" for a Chromium build such as
+  `chromium_headless_shell-1208`, though Chromium is installed.** Playwright needs the exact
+  browser build that matches its own version. The browser cache
+  (`~/Library/Caches/ms-playwright` on macOS) is per user, not per terminal or agent, so
+  WezTerm, iTerm2, Claude and Pi all see the same builds, one for each Playwright version that
+  downloaded one (for example 1148, 1223 and 1248). The error means this run used a Python whose
+  Playwright wants a build you don't have. The usual cause is a different `python3` first on your
+  `PATH` (Anaconda, pyenv) with its own Playwright. Another agent can work at the same time if
+  its Python matches a build already in the cache. Find out which Python was used with
+  `python3 -c "import sys; print(sys.executable)"`, then either:
+  - run PageGuide with the Python that `pg setup` prepared, which has the matching browser:
+    `~/.local/share/pageguide-pdf-venv/bin/python ~/.claude/skills/pg/scripts/pageguide.py web ...`, or
+  - install the missing build for that Python: `python3 -m playwright install chromium`.
+
+  `pg setup --check` shows whether the setup environment has its browser.
+- **A link is broken across two lines and clicking it fails.** A long link can be split by the
+  terminal. New links are short (about 50 characters) so this is rare, and clicking only the first
+  half now opens your newest evidence, where `n` / `p` move between that answer's citations.
+  Copying the whole link, even across the line break, and running `pg open` also works, as does
+  `pg open --latest`. Older, longer links keep working.
+- **A PDF quote isn't found.** Quotes must match the page text exactly, one column at a time.
+  Scanned PDFs need OCR, which isn't supported.
+
+## More
+
+- [Full reference](docs/reference.md): every feature, option and viewer control
+- [Skill instructions](skills/pageguide/SKILL.md) and [references](skills/pageguide/references)
+- [Examples](examples): a sample paper, slides, web runs and diagrams
+- Tests: `python3 -m unittest discover -s tests -p 'test_*.py'`
+
+PageGuide the paper: [arXiv:2604.23772](https://arxiv.org/abs/2604.23772).

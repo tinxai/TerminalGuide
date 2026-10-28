@@ -17,9 +17,36 @@ from annotation_card import draw_annotation_card
 from code_style import init_code_palette
 
 # The reserved .invalid hostname is a local routing marker, never a web service.
-URL_RE = re.compile(r'https://pageguide\.invalid/evidence/([0-9a-f]{32})/([1-9][0-9]{0,5})\Z')
+# Links carry the first 16 hex characters of a snapshot id (short enough to rarely wrap); the
+# 32-character form from older citations still works.
+SHORT_ID = 16
+URL_RE = re.compile(r'(?:https://pageguide\.invalid/evidence|pageguide://evidence)/([0-9a-f]{16,32})/([1-9][0-9]{0,5})\Z')
 PLUGIN_ID = 'pageguide.evidence'
 MAX_SNAPSHOT_BYTES = 80 * 1024 * 1024
+
+
+def link_prefix():
+    """Choose the evidence link type for the terminal this runs in.
+
+    https links are what Herdr's Ctrl-click and a WezTerm handler recognise. iTerm2 cannot run
+    code on a click, so there pageguide:// links open the macOS helper app, if it is installed.
+    PAGEGUIDE_LINK_SCHEME or ~/.config/pageguide/link-scheme (pageguide, https) overrides this.
+    """
+    https, custom = 'https://pageguide.invalid/evidence', 'pageguide://evidence'
+    choice = os.environ.get('PAGEGUIDE_LINK_SCHEME')
+    if choice is None:
+        try:
+            choice = (Path.home() / '.config/pageguide/link-scheme').read_text(encoding='utf-8')
+        except OSError:
+            choice = ''
+    choice = choice.strip().lower()
+    if choice in ('pageguide', 'https'):
+        return custom if choice == 'pageguide' else https
+    if os.environ.get('HERDR_ENV') == '1':
+        return https
+    in_iterm = os.environ.get('TERM_PROGRAM') == 'iTerm.app' or os.environ.get('LC_TERMINAL') == 'iTerm2'
+    helper = Path.home() / 'Applications' / 'PageGuide Link Handler.app'
+    return custom if sys.platform == 'darwin' and in_iterm and helper.is_dir() else https
 
 
 def storage_dir():
@@ -33,7 +60,18 @@ def parse_url(url):
     match = URL_RE.fullmatch(url)
     if not match:
         raise ValueError('Not a PageGuide evidence citation.')
-    return match.group(1), int(match.group(2)) - 1
+    return full_id(match.group(1)), int(match.group(2)) - 1
+
+
+def full_id(identifier):
+    """The 32-character snapshot id for a link's id, which may be just its first 16 characters.
+
+    Leaves the id as given when no single snapshot matches, so a missing snapshot is reported
+    where it is loaded, not while the link is being read."""
+    if len(identifier) == 32:
+        return identifier
+    found = [p.stem for p in storage_dir().glob(identifier + '*.json') if re.fullmatch(r'[0-9a-f]{32}', p.stem)]
+    return found[0] if len(found) == 1 else identifier
 
 
 def save_snapshot(doc, screenshot=None, source_url=None, original_screenshot=None,
@@ -57,6 +95,8 @@ def save_snapshot(doc, screenshot=None, source_url=None, original_screenshot=Non
     root = storage_dir()
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     identifier = uuid.uuid4().hex
+    while any(root.glob(identifier[:SHORT_ID] + '*.json')):  # a short link must name one snapshot
+        identifier = uuid.uuid4().hex
     snapshot = dict(doc, version=4 if collection else 3 if workspace else 1, captured_at=datetime.now(timezone.utc).isoformat())
     if screenshot is not None:
         from evidence_image import read_screenshot
@@ -99,10 +139,13 @@ def save_snapshot(doc, screenshot=None, source_url=None, original_screenshot=Non
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, 'wb') as stream:
         stream.write(data)
-    return [dict(number=i + 1, label=note['label'], start_line=note['start_line'],
-                 end_line=note['end_line'], **({'file': note['file']} if workspace else {}),
-                 url=f'https://pageguide.invalid/evidence/{identifier}/{i + 1}')
-            for i, note in enumerate(doc['annotations'])]
+    citations = [dict(number=i + 1, label=note['label'], start_line=note['start_line'],
+                      end_line=note['end_line'], **({'file': note['file']} if workspace else {}),
+                      url=f'{link_prefix()}/{identifier[:SHORT_ID]}/{i + 1}')
+                 for i, note in enumerate(doc['annotations'])]
+    from evidence_index import record
+    record(identifier, snapshot, citations)
+    return citations
 
 
 def load_snapshot(url, verify_crop=True):
@@ -137,6 +180,8 @@ def validate_snapshot(doc,index,verify_crop=True,verify_images=True):
         return doc, index
     if not isinstance(doc, dict) or doc.get('version') not in (1, 2):
         raise ValueError('Unsupported evidence snapshot format.')
+    from pdf_reader import validate_metadata
+    validate_metadata(doc)
     for key in ('source', 'path', 'title', 'captured_at', 'sha256'):
         if not isinstance(doc.get(key), str):
             raise ValueError(f'Invalid snapshot field: {key}.')
@@ -222,11 +267,50 @@ def open_overlay(url, target_pane=None, context=None):
     print(result.stdout.strip())
 
 
+def pdf_viewer():
+    # Herdr starts plugin actions from its server, which does not inherit this
+    # shell's variables, so a one-word file is also read.
+    choice = os.environ.get('PAGEGUIDE_OPEN_PDF_IN')
+    if choice is None:
+        try:
+            choice = (Path.home() / '.config/pageguide/open-pdf-in').read_text(encoding='utf-8')
+        except OSError:
+            choice = ''
+    return choice.strip().lower()
+
+
+def open_pdf_in_skim(url):
+    """Open a clicked PDF citation in Skim; return False for any other citation."""
+    viewer = pdf_viewer()
+    if sys.platform != 'darwin' or viewer not in ('skim', 'powerpoint'):
+        return False
+    doc, index = load_snapshot(url, verify_crop=False)
+    if doc.get('kind') == 'collection':
+        from collection_model import selected_document
+        source = selected_document(doc, index)[0]
+    else:
+        source = doc
+    if not isinstance(source.get('pdf_evidence'), dict):
+        return False
+    if viewer == 'powerpoint':
+        # Only slide citations cited with --pptx; others open the pane.
+        if not source['pdf_evidence'].get('pptx'):
+            return False
+        from pptx_evidence import PowerPointBridge
+        PowerPointBridge().open(doc, index)
+        return True
+    from skim_evidence import SkimBridge
+    SkimBridge().open(doc, index)
+    return True
+
+
 def handle_link():
     context = json.loads(os.environ.get('HERDR_PLUGIN_CONTEXT_JSON', '{}'))
     if not isinstance(context, dict):
         raise ValueError('Invalid Herdr link context.')
     url = context.get('clicked_url') or os.environ.get('HERDR_PLUGIN_CLICKED_URL', '')
+    if open_pdf_in_skim(url):
+        return
     # Prefer the live click context. Pi sessions can keep the HERDR_PANE_ID
     # inherited at process startup after Herdr moves or recreates their pane;
     # using that stale environment value caused Pi links to fail while the same
@@ -277,11 +361,6 @@ def annotation_source_location(doc, index):
 def open_annotation_in_ide(doc, index):
     """Open an annotation's original file in a graphical editor."""
     path, line = annotation_source_location(doc, index)
-    return open_path_in_ide(path, line)
-
-
-def open_path_in_ide(path, line=1):
-    """Open any source file at a line in a graphical editor."""
     source = Path(path).expanduser().resolve()
     if not source.is_file():
         raise OSError(f'Source file is unavailable: {source}')
@@ -321,75 +400,6 @@ def open_path_in_ide(path, line=1):
     subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, start_new_session=True)
     return source, line
-
-
-def working_tree_model(doc):
-    """Build a pruned tree of ONLY the files in this diff/evidence snapshot.
-
-    Returns (rows, root_label, from_git). Each row is a dict with: depth, label,
-    kind ('dir'|'file'), path (files only), touched (always True for files here),
-    file_index. Only directories that contain a diff file appear, and single-child
-    directory chains are collapsed (e.g. skills/pageguide) for a compact tree.
-    from_git is True when the files sit in a git repo (used to open the tree by
-    default only for real repository diffs).
-    """
-    files = doc.get('files') or []
-    if not files:
-        # Non-code evidence (web, image, PDF) has no working-tree to anchor to.
-        return [], '', False
-    resolved = []
-    for i, meta in enumerate(files):
-        try:
-            path = Path(meta['path']).expanduser().resolve()
-        except OSError:
-            path = Path(meta['path'])
-        resolved.append((i, path, meta.get('name') or path.name))
-    parents = [str(path.parent) for _, path, _ in resolved]
-    try:
-        base = Path(os.path.commonpath(parents))
-    except ValueError:
-        base = resolved[0][1].parent
-    # Prefer the git repo root for a friendly label and to gate the default view.
-    root, from_git = base, False
-    try:
-        top = subprocess.run(['git', '-C', str(base), 'rev-parse', '--show-toplevel'],
-                             capture_output=True, text=True)
-        if top.returncode == 0 and top.stdout.strip():
-            root, from_git = Path(top.stdout.strip()), True
-    except OSError:
-        pass
-    # Nest only the diff files, keyed by their path relative to the root.
-    tree = {}
-    for i, path, name in resolved:
-        try:
-            rel_parts = path.relative_to(root).parts
-        except ValueError:
-            rel_parts = (name,)
-        node = tree
-        for part in rel_parts[:-1]:
-            node = node.setdefault(part, {})
-        node.setdefault('__files__', []).append((rel_parts[-1], str(path), i))
-    rows = []
-
-    def walk(node, depth):
-        for name in sorted(k for k in node if k != '__files__'):
-            label, child = name, node[name]
-            # Collapse single-child directory chains (a/b/c) into one row.
-            while True:
-                sub_dirs = [k for k in child if k != '__files__']
-                if len(sub_dirs) == 1 and not child.get('__files__'):
-                    label, child = label + '/' + sub_dirs[0], child[sub_dirs[0]]
-                else:
-                    break
-            rows.append(dict(depth=depth, label=label, kind='dir', path=None,
-                             touched=False, file_index=None, ann_index=None))
-            walk(child, depth + 1)
-        for fname, full, i in sorted(node.get('__files__', [])):
-            rows.append(dict(depth=depth, label=fname, kind='file', path=full,
-                             touched=True, file_index=i, ann_index=None))
-
-    walk(tree, 0)
-    return rows, root.name, from_git
 
 
 def annotation_copy_text(doc, index, number=None):
@@ -490,7 +500,12 @@ def view_terminal(doc, index):
     if doc.get('source_url') or doc.get('screenshot'):
         from web_evidence import view_web
         return view_web(doc, index)
-    return _view_code_terminal(doc, index)
+    # Code and log citations now have one interface. Adapt version-1 single-file
+    # and stacked-file snapshots in memory so existing links also open in the
+    # tabbed workspace instead of the retired CODE & LOG EVIDENCE screen.
+    from workspace_model import code_document_workspace
+    from workspace_evidence import view_workspace
+    return view_workspace(code_document_workspace(doc), index)
 
 
 def _view_code_terminal(doc, index):
@@ -594,7 +609,7 @@ def _view_code_terminal(doc, index):
             if not chars:
                 return 'quit'
             sequence = ''.join(chr(c) for c in chars if 0 <= c < 256)
-            if sequence in ('[13;9u', '[13;5u'):  # Cmd+Enter or Ctrl+Enter
+            if sequence == '[13;9u':
                 return 'command_enter'
             if sequence == '[47;5u':
                 return 'ctrl_slash'
@@ -610,28 +625,25 @@ def _view_code_terminal(doc, index):
             return (int(match.group(1)), int(match.group(2)) - 1,
                     int(match.group(3)) - 1, match.group(4) == 'M')
         colors, panels, syntax, tint = init_code_palette(curses)
+        # A single cited file carries no line_map/files, but the stacked-file
+        # view grew a richer card design around those keys. Synthesize a
+        # one-file map so single- and multi-file evidence share one coherent
+        # layout (breadcrumb header, bordered source card, extension badge)
+        # instead of the older plain-source chrome. Keep this local to the
+        # viewer so the saved snapshot is never mutated.
+        base_line_map, base_files = doc.get('line_map'), doc.get('files') or []
+        if not (base_line_map and base_files):
+            name = Path(doc['path']).name if doc.get('path') not in (None, '-') else 'stdin'
+            base_files = [dict(path=doc.get('path') or 'source', name=name,
+                               line_count=len(doc['lines']))]
+            base_line_map = [[0, n + 1] for n in range(len(doc['lines']))]
         marks = ['unread'] * len(doc['annotations'])
         top, left, query, status = max(0, doc['annotations'][index]['start_line'] - 3), 0, '', ''
-        mode, note_top, compact_list, focus, search_active = 'source', 0, True, 'tree', False
-        # The left sidebar opens on the working-directory tree (like the PageGuide
-        # terminal); c switches it to the evidence index, t back to the tree.
-        tree_rows, tree_root_name, tree_from_git = working_tree_model(doc)
-        left_view, tree_top, tree_sel = 'tree', 0, 0
-        # Open the tree positioned on the active evidence file, not at the repo top.
-        _active = doc['annotations'][index].get('file')
-        if _active is None and doc.get('line_map'):
-            _active = doc['line_map'][doc['annotations'][index]['start_line'] - 1][0]
-        for _ti, _entry in enumerate(tree_rows):
-            if _entry['kind'] == 'file' and _entry['file_index'] == _active:
-                tree_sel = _ti
-                break
-        if not (tree_rows and tree_from_git):
-            # Only a real git working directory opens on the tree by default;
-            # otherwise keep the original view (t still shows an evidence-file tree).
-            left_view, focus, compact_list = 'citations', 'source', False
+        mode, note_top, compact_list, focus, search_active = 'source', 0, False, 'source', False
         # copied: annotation index whose [copy] button shows a check. sel_anchor
         # / sel_cur: (line_index, char_offset) endpoints of a drag selection.
         copied, sel_anchor, sel_cur = None, None, None
+        wrap_lines = True  # w toggles; off gives horizontal scrolling
         footer_evidence_targets = {}
         PREFIX_LEN = 11  # width of "NN NNNNN | " before the code column
         def put(y, x, text, attr=0, width=None):
@@ -664,10 +676,8 @@ def _view_code_terminal(doc, index):
                                 ('Tab', 'Next panel'), ('Shift+Tab', 'Previous panel')]),
                 ('SEARCH', [('Ctrl+/', 'Toggle search'), ('Enter', 'Next match'),
                             ('Cmd+Enter', 'Previous match')]),
-                ('ACTIONS', [('t', 'Working tree'), ('c', 'Evidence index'),
-                             ('Enter', 'Show file / citation'), ('Ctrl+Enter', 'Open file in IDE'),
-                             ('v', 'View source / evidence'), ('r', 'Reviewed'),
-                             ('f', 'Flag'), ('y', 'Copy line or selection')]),
+                ('ACTIONS', [('v', 'View source / evidence'), ('w', 'Wrap long lines'), ('c', 'Citation index'),
+                             ('r', 'Reviewed'), ('f', 'Flag'), ('y', 'Copy line or selection')]),
                 ('OTHERS', [('?', 'Show this help'), ('q', 'Quit')]),
             ]
             screen.erase()
@@ -807,15 +817,20 @@ def _view_code_terminal(doc, index):
                     return
                 continue
             a = doc['annotations'][index]
-            line_map, files = doc.get('line_map'), doc.get('files') or []
+            line_map, files = base_line_map, base_files
+            # `carded` drives the shared visual card chrome (always on now that a
+            # single file is normalized into a one-entry map); `multi_file` gates
+            # only the behavior that is specific to switching between files.
+            carded = bool(line_map and files)
             multi_file = bool(line_map and len(files) > 1)
-            if multi_file:
+            if carded:
                 parents = [str(Path(item['path']).parent) for item in files]
                 try:
                     breadcrumb = os.path.commonpath(parents)
                 except ValueError:
                     breadcrumb = str(Path(files[0]['path']).parent)
-                nav_hint = '↑↓ navigate   g/G files   ? help'
+                nav_hint = ('↑↓ navigate   g/G files   ? help' if multi_file
+                            else '↑↓ navigate   ? help')
                 put(0, 0, f'▣  PAGEGUIDE  ›  {breadcrumb}/', curses.A_BOLD | colors.get(1, 0),
                     max(1, w - len(nav_hint) - 3))
                 put(0, max(2, w - len(nav_hint) - 1), nav_hint, curses.A_DIM)
@@ -836,10 +851,10 @@ def _view_code_terminal(doc, index):
             show_list = compact_list
             list_width = sidebar - 1 if sidebar else w - 1
             list_start = max(0, index - max(0, (h - 7) // 2))
-            list_rows, callout_rows, copy_targets, tree_row_map = {}, {}, {}, {}
-            if show_list and left_view == 'citations':
+            list_rows, callout_rows, copy_targets = {}, {}, {}
+            if show_list:
                 list_heading = '[CITATIONS]' if focus == 'citations' else 'CITATIONS'
-                put(4, 0, list_heading + '  . unread  x reviewed  ! flagged   t tree', curses.A_BOLD, list_width)
+                put(4, 0, list_heading + '  . unread  x reviewed  ! flagged', curses.A_BOLD, list_width)
                 for row, i in enumerate(range(list_start, min(len(marks), list_start + h - 7)), 5):
                     item = doc['annotations'][i]
                     symbol = {'unread': '.', 'reviewed': 'x', 'flagged': '!'}[marks[i]]
@@ -847,52 +862,14 @@ def _view_code_terminal(doc, index):
                     if i == index: attr |= curses.A_REVERSE
                     put(row, 0, f"{symbol} {i + 1}. {item['label']}", attr, list_width)
                     list_rows[row] = i
-            elif show_list:  # left_view == 'tree'
-                active_file_index = None
-                if files:
-                    if line_map:
-                        active_file_index = a.get('file', line_map[a['start_line'] - 1][0])
-                    elif len(files) == 1:
-                        active_file_index = 0
-                heading = '[WORKING TREE]' if focus == 'tree' else 'WORKING TREE'
-                put(4, 0, f"{heading}  {tree_root_name}   c evidence", curses.A_BOLD, list_width)
-                visible_tree = max(1, h - 7)
-                tree_sel = min(max(0, tree_sel), max(0, len(tree_rows) - 1))
-                if tree_sel < tree_top:
-                    tree_top = tree_sel
-                elif tree_sel >= tree_top + visible_tree:
-                    tree_top = tree_sel - visible_tree + 1
-                tree_top = min(max(0, tree_top), max(0, len(tree_rows) - visible_tree))
-                for row, ti in enumerate(range(tree_top, min(len(tree_rows), tree_top + visible_tree)), 5):
-                    entry = tree_rows[ti]
-                    indent = '  ' * entry['depth']
-                    if entry['kind'] == 'dir':
-                        glyph, name, attr = '▸', entry['label'] + '/', curses.A_BOLD
-                    else:  # file
-                        glyph = '●' if entry['touched'] else ' '
-                        name = entry['label']
-                        attr = (colors.get((entry['file_index'] % 6) + 1, 0)
-                                if entry['touched'] else curses.A_DIM)
-                        if entry['file_index'] is not None and entry['file_index'] == active_file_index:
-                            attr |= curses.A_BOLD
-                    if ti == tree_sel and focus == 'tree':
-                        attr |= curses.A_REVERSE
-                    put(row, 0, f"{indent}{glyph} {name}", attr, list_width)
-                    tree_row_map[row] = ti
             x = sidebar + 1 if sidebar else 0
             # Keep evidence visible beside both single-file source and stacked
             # file cards. The source cards simply use the remaining canvas.
-            # Show the right-side annotation callouts (arrows pointing at the code)
-            # in the default source view and alongside the working tree when there
-            # is room for three columns.
             panel_width = (min(42, max(30, w // 3))
-                           if wide and mode == 'source'
-                           and (not show_list
-                                or (left_view == 'tree' and sidebar and w >= 120))
-                           else 0)
+                           if wide and mode == 'source' and not show_list else 0)
             panel_x = w - panel_width - 1
             content_width = (panel_x - x - 8) if panel_width else w - x - 1
-            source_inset = 1 if multi_file else 0
+            source_inset = 1 if carded else 0
             # Three rows are reserved for the focused search panel.
             visible = max(1, h - 11)
             if not show_list or sidebar:
@@ -907,11 +884,11 @@ def _view_code_terminal(doc, index):
                         colors.get((index % 6) + 1, 0))
                 else:
                     put(4, x, f'{source_label}  {explanation_label}{focus_marker}', curses.A_BOLD)
-                    put(5, x, f"{a.get('kind', 'explanation')} | {marks[index]} | Tab next | v view | t tree | c index", colors.get((index % 6) + 1, 0))
+                    put(5, x, f"{a.get('kind', 'explanation')} | {marks[index]} | Tab next | v view | c index", colors.get((index % 6) + 1, 0))
                 if mode == 'source':
                     top = min(max(0, top), max(0, len(doc['lines']) - 1))
                     starts = {it['start_line'] for it in doc['annotations']}
-                    line_y, y, n, bottom = {}, 8, top, 8 + visible
+                    line_y, row_map, y, n, bottom = {}, {}, 8, top, 8 + visible
                     while n < len(doc['lines']) and y < bottom:
                         at_file_start = False
                         if line_map:
@@ -933,7 +910,8 @@ def _view_code_terminal(doc, index):
                                              'yml': 'YAML', 'yaml': 'YAML', 'html': 'HTML',
                                              'css': 'CSS', 'txt': 'TXT'}.get(ext, (ext.upper()[:4] or 'TXT'))
                                 relative = os.path.relpath(meta['path'], breadcrumb)
-                                left_head = f" [{extension}]  {file_index + 1}/{len(files)} │ {meta['name']}   {relative}"
+                                counter = f"{file_index + 1}/{len(files)} │ " if multi_file else ''
+                                left_head = f" [{extension}]  {counter}{meta['name']}   {relative}"
                                 right_head = f"{meta['line_count']} lines "
                                 room = max(0, content_width - 2)
                                 if len(left_head) + len(right_head) < room:
@@ -950,9 +928,11 @@ def _view_code_terminal(doc, index):
                                     break
                         else:
                             file_lineno, meta = n + 1, None
-                        if (n + 1) in starts and y > 8 and not at_file_start and not multi_file:
+                        if (n + 1) in starts and y > 8 and not at_file_start and not carded:
                             # Blank spacer row so each evidence region reads as a
-                            # separated block, like stacked cards.
+                            # separated block, like stacked cards. Carded views
+                            # keep continuous walls and delimit regions with the
+                            # gutter bracket instead, so no spacer is inserted.
                             y += 1
                             if y >= bottom:
                                 break
@@ -961,58 +941,73 @@ def _view_code_terminal(doc, index):
                         owner = index if index in owners else (owners[0] if owners else None)
                         marker = str(owner + 1) if owner is not None else ' '
                         prefix = f"{marker:>2} {file_lineno:>5} | "
-                        text = doc['lines'][n].expandtabs(4)[left:]
+                        full_text = doc['lines'][n].expandtabs(4)
                         code_x = x + source_inset
-                        code_width = content_width - (2 if multi_file else 0)
-                        if multi_file:
-                            put(y, x, '│', colors.get((file_index % 6) + 1, 0) | curses.A_DIM, 1)
-                            put(y, x + content_width - 1, '│',
-                                colors.get((file_index % 6) + 1, 0) | curses.A_DIM, 1)
+                        code_width = content_width - (2 if carded else 0)
+                        row_width = max(1, code_width - PREFIX_LEN)
+                        if wrap_lines:  # long lines continue on the next rows
+                            pieces = [(s, s + row_width) for s in range(0, len(full_text), row_width)] or [(0, 0)]
+                        else:
+                            pieces = [(left, len(full_text))]
+                        segments = list(syntax_segments(full_text))
                         # The code keeps editor syntax colors; the evidence color
                         # is used only for the gutter marker and region bracket.
                         marker_attr = (colors.get((owner % 6) + 1, 0) | curses.A_BOLD) if owner is not None else curses.A_DIM
                         region = owner % 6 if owner is not None else None
                         tinted = region is not None and (region, 'default') in tint
-                        if tinted:  # fill the code area with the region's tint
-                            put(y, code_x + PREFIX_LEN, ' ' * max(0, code_width - PREFIX_LEN),
-                                tint[(region, 'default')], max(0, code_width - PREFIX_LEN))
-                        put(y, code_x, prefix, marker_attr, code_width)
-                        col, limit = code_x + len(prefix), code_x + code_width
-                        for chunk, kind in syntax_segments(text):
-                            if col >= limit:
-                                break
-                            attr = tint.get((region, kind), syntax.get(kind, 0)) if tinted else syntax.get(kind, 0)
-                            put(y, col, chunk, attr, limit - col)
-                            col += len(chunk)
-                        if sel_anchor is not None and sel_cur is not None:
-                            # Reverse-video the drag selection on this line.
-                            (la, oa), (lb, ob) = sorted([sel_anchor, sel_cur])
-                            if la <= n <= lb:
-                                full = doc['lines'][n].expandtabs(4)
-                                s = max(oa if n == la else 0, left)
-                                e = max(ob if n == lb else len(full), left)
-                                if e > s:
-                                    start_col = code_x + PREFIX_LEN + (s - left)
-                                    put(y, start_col, full[s:e], curses.A_REVERSE, limit - start_col)
-                        if owner is not None:
-                            # Draw a colored bracket down the left of the owner's
-                            # range (rounded at the first and last line) so each
-                            # evidence region reads as a boxed overlay while the
-                            # code keeps its own text.
-                            item = doc['annotations'][owner]
-                            edge = ('╭' if n + 1 == item['start_line']
-                                    else '╰' if n + 1 == item['end_line'] else '│')
-                            put(y, code_x + len(f"{marker:>2} {n + 1:>5} "), edge,
-                                colors.get((owner % 6) + 1, 0) | curses.A_BOLD, 1)
-                        if query:
-                            pos = text.lower().find(query.lower())
-                            if pos >= 0:
-                                put(y, code_x + len(prefix) + pos, text[pos:pos + len(query)], curses.A_REVERSE,
-                                    max(1, code_width - len(prefix) - pos))
                         line_y[n] = y
-                        y += 1
+                        for piece, (p_start, p_end) in enumerate(pieces):
+                            if piece and y >= bottom:
+                                break
+                            row_map[y] = (n, p_start)
+                            if carded:
+                                put(y, x, '│', colors.get((file_index % 6) + 1, 0) | curses.A_DIM, 1)
+                                put(y, x + content_width - 1, '│',
+                                    colors.get((file_index % 6) + 1, 0) | curses.A_DIM, 1)
+                            if tinted:  # fill the code area with the region's tint
+                                put(y, code_x + PREFIX_LEN, ' ' * max(0, code_width - PREFIX_LEN),
+                                    tint[(region, 'default')], max(0, code_width - PREFIX_LEN))
+                            put(y, code_x, prefix if piece == 0 else ' ' * len(prefix), marker_attr, code_width)
+                            col, limit, pos = code_x + len(prefix), code_x + code_width, 0
+                            for chunk, kind in segments:
+                                lo, hi = max(pos, p_start), min(pos + len(chunk), p_end)
+                                pos += len(chunk)
+                                if hi <= lo:
+                                    continue
+                                if col >= limit:
+                                    break
+                                attr = tint.get((region, kind), syntax.get(kind, 0)) if tinted else syntax.get(kind, 0)
+                                shown = chunk[lo - (pos - len(chunk)):hi - (pos - len(chunk))]
+                                put(y, col, shown, attr, limit - col)
+                                col += len(shown)
+                            if sel_anchor is not None and sel_cur is not None:
+                                # Reverse-video the drag selection on this row.
+                                (la, oa), (lb, ob) = sorted([sel_anchor, sel_cur])
+                                if la <= n <= lb:
+                                    s = max(oa if n == la else 0, p_start)
+                                    e = min(ob if n == lb else len(full_text), p_end)
+                                    if e > s:
+                                        start_col = code_x + PREFIX_LEN + (s - p_start)
+                                        put(y, start_col, full_text[s:e], curses.A_REVERSE, limit - start_col)
+                            if owner is not None:
+                                # Draw a colored bracket down the left of the owner's
+                                # range (rounded at the first and last line) so each
+                                # evidence region reads as a boxed overlay while the
+                                # code keeps its own text.
+                                item = doc['annotations'][owner]
+                                last_piece = piece == len(pieces) - 1
+                                edge = ('╭' if n + 1 == item['start_line'] and piece == 0
+                                        else '╰' if n + 1 == item['end_line'] and last_piece else '│')
+                                put(y, code_x + len(f"{marker:>2} {n + 1:>5} "), edge,
+                                    colors.get((owner % 6) + 1, 0) | curses.A_BOLD, 1)
+                            if query:
+                                at = full_text.lower().find(query.lower())
+                                if at >= 0 and p_start <= at < max(p_end, p_start + 1):
+                                    put(y, code_x + len(prefix) + at - p_start, full_text[at:at + len(query)],
+                                        curses.A_REVERSE, max(1, code_width - len(prefix) - (at - p_start)))
+                            y += 1
                         n += 1
-                        if multi_file and file_lineno == meta['line_count'] and y < bottom:
+                        if carded and file_lineno == meta['line_count'] and y < bottom:
                             put(y, x, '╰' + '─' * max(0, content_width - 2) + '╯',
                                 colors.get((file_index % 6) + 1, 0) | curses.A_DIM, content_width)
                             y += 1
@@ -1118,29 +1113,8 @@ def _view_code_terminal(doc, index):
                 else:
                     search_active = True
                     run_command(query)
-            def show_tree_file(entry):
-                # Reveal the file in the source view (jump to its first evidence).
-                nonlocal mode, status
-                if entry.get('file_index') is not None and line_map:
-                    tgt = next((i for i, it in enumerate(doc['annotations'])
-                                if line_map[it['start_line'] - 1][0] == entry['file_index']), None)
-                    if tgt is not None:
-                        select(tgt); mode = 'source'
-                status = f"{entry['label']}  ·  Ctrl+Enter opens it in your IDE"
-            def open_tree_file():
-                nonlocal status
-                if not (tree_rows and 0 <= tree_sel < len(tree_rows)):
-                    return
-                entry = tree_rows[tree_sel]
-                if entry['kind'] != 'file' or not entry.get('path'):
-                    return
-                try:
-                    opened, _ = open_path_in_ide(entry['path'])
-                    status = f'Opened {opened.name} in IDE'
-                except OSError as exc:
-                    status = str(exc)
             def dispatch_click(mx, my):
-                nonlocal mode, status, copied, tree_sel
+                nonlocal mode, status, copied
                 evidence_step = next((step for (row, start, end), step in footer_evidence_targets.items()
                                       if my == row and start <= mx < end), None)
                 if evidence_step is not None:
@@ -1159,11 +1133,6 @@ def _view_code_terminal(doc, index):
                         status = str(exc)
                 elif show_list and mx < list_width and my in list_rows:
                     select(list_rows[my])
-                elif show_list and mx < list_width and my in tree_row_map:
-                    tree_sel = tree_row_map[my]
-                    entry = tree_rows[tree_sel]
-                    if entry['kind'] == 'file' and entry.get('path'):
-                        show_tree_file(entry)
                 elif panel_width and mx >= panel_x and my in callout_rows:
                     select(callout_rows[my])
                 elif my == 4 and mx >= x:
@@ -1172,9 +1141,8 @@ def _view_code_terminal(doc, index):
             def char_at(mx, my):
                 # File cards insert header, border, and separator rows, so map
                 # screen rows back to their actual source line when available.
-                n = next((line for line, row in line_y.items() if row == my),
-                         max(0, min(top + (my - 8), len(doc['lines']) - 1)))
-                off = min(left + max(0, mx - (x + source_inset + PREFIX_LEN)),
+                n, base = row_map.get(my) or (max(0, min(top + (my - 8), len(doc['lines']) - 1)), left)
+                off = min(base + max(0, mx - (x + source_inset + PREFIX_LEN)),
                           len(doc['lines'][n].expandtabs(4)))
                 return n, off
             def selected_text(a, b):
@@ -1195,17 +1163,12 @@ def _view_code_terminal(doc, index):
                     return
                 if event == 'ctrl_slash':
                     toggle_search()
-                elif event == 'command_enter':
-                    if show_list and focus == 'tree':
-                        open_tree_file()
-                    elif search_active and query:
-                        goto_match(False)
+                elif event == 'command_enter' and search_active and query:
+                    goto_match(False)
                 elif event in ('arrow_up', 'arrow_down'):
                     step = -1 if event == 'arrow_up' else 1
                     if show_list and focus == 'citations':
                         select(index + step)
-                    elif show_list and focus == 'tree':
-                        tree_sel = min(max(0, tree_sel + step), max(0, len(tree_rows) - 1))
                     else:
                         delta = step
                 if isinstance(event, tuple):
@@ -1251,31 +1214,30 @@ def _view_code_terminal(doc, index):
                     pass
             elif key in (curses.KEY_DOWN, ord('j')):
                 if show_list and focus == 'citations': select(index + 1)
-                elif show_list and focus == 'tree': tree_sel = min(tree_sel + 1, max(0, len(tree_rows) - 1))
                 else: delta = 1
             elif key in (curses.KEY_UP, ord('k')):
                 if show_list and focus == 'citations': select(index - 1)
-                elif show_list and focus == 'tree': tree_sel = max(0, tree_sel - 1)
                 else: delta = -1
             elif key == getattr(curses, 'KEY_SF', -1):
                 if show_list and focus == 'citations': select(index + 5)
-                elif show_list and focus == 'tree': tree_sel = min(tree_sel + 5, max(0, len(tree_rows) - 1))
                 else: delta = visible
             elif key == getattr(curses, 'KEY_SR', -1):
                 if show_list and focus == 'citations': select(index - 5)
-                elif show_list and focus == 'tree': tree_sel = max(0, tree_sel - 5)
                 else: delta = -visible
             elif key in (curses.KEY_NPAGE, ord(' ')): delta = visible
             elif key == curses.KEY_PPAGE: delta = -visible
-            elif key == getattr(curses, 'KEY_SRIGHT', -1): left += max(8, content_width // 2)
-            elif key == getattr(curses, 'KEY_SLEFT', -1): left = max(0, left - max(8, content_width // 2))
+            elif key == ord('w'):
+                wrap_lines, left = not wrap_lines, 0
+                status = 'Wrapping long lines' if wrap_lines else 'Wrap off: Left/Right scroll'
+            elif key == getattr(curses, 'KEY_SRIGHT', -1) and not wrap_lines: left += max(8, content_width // 2)
+            elif key == getattr(curses, 'KEY_SLEFT', -1) and not wrap_lines: left = max(0, left - max(8, content_width // 2))
             elif key == curses.KEY_RIGHT:
-                if show_list and focus in ('citations', 'tree'):
+                if show_list and focus == 'citations':
                     focus = 'source'
                     if not wide: compact_list = False
-                else: left += 8
+                elif not wrap_lines: left += 8
             elif key == curses.KEY_LEFT:
-                if show_list and focus == 'source' and left == 0: focus = left_view
+                if show_list and focus == 'source' and left == 0: focus = 'citations'
                 else: left = max(0, left - 8)
             elif key == ord('n'):
                 if query: goto_match(True)
@@ -1294,15 +1256,8 @@ def _view_code_terminal(doc, index):
                 except OSError as exc:
                     status = str(exc)
             elif key == ord('c'):
-                if compact_list and left_view == 'citations':
-                    compact_list, focus = False, 'source'
-                else:
-                    compact_list, left_view, focus = True, 'citations', 'citations'
-            elif key == ord('t'):
-                if compact_list and left_view == 'tree':
-                    compact_list, focus = False, 'source'
-                elif tree_rows:
-                    compact_list, left_view, focus = True, 'tree', 'tree'
+                compact_list = not compact_list
+                focus = 'citations' if compact_list else 'source'
             elif key == 9: select(index + 1)
             elif key == getattr(curses, 'KEY_BTAB', -1): select(index - 1)
             elif key == ord('v'):
@@ -1334,21 +1289,13 @@ def _view_code_terminal(doc, index):
                         status = f'Opened {opened_path.name}:{opened_line} in IDE'
                     except OSError as exc:
                         status = str(exc)
-                elif show_list and focus == 'tree' and tree_rows:
-                    entry = tree_rows[min(tree_sel, len(tree_rows) - 1)]
-                    if entry['kind'] == 'file' and entry.get('path'):
-                        show_tree_file(entry)  # Enter shows it; Ctrl+Enter opens the IDE
                 elif search_active and query:
                     goto_match(True)
             elif key == getattr(curses, 'KEY_COMMAND_ENTER', -1):
-                if show_list and focus == 'tree':
-                    open_tree_file()
-                elif search_active and query:
+                if search_active and query:
                     goto_match(False)
             if delta:
-                if compact_list and not wide and focus == 'tree':
-                    tree_sel = min(max(0, tree_sel + delta), max(0, len(tree_rows) - 1))
-                elif compact_list and not wide: select(index + delta); compact_list = True
+                if compact_list and not wide: select(index + delta); compact_list = True
                 elif mode == 'source': top += delta
                 else: note_top += delta
     def reset_sgr_mouse():
