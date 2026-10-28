@@ -18,6 +18,14 @@ def http_url(value):
 
 
 def locator(page, target):
+    if isinstance(target, dict) and 'region' in target:
+        # For content with no page element (canvas maps and charts, pictures of tables).
+        extra = set(target) - {'region', 'within', 'unit'}
+        if extra:
+            raise ValueError('A region target takes only region, within and unit.')
+        from web_callout import RegionTarget
+        within = element(page, target['within']) if 'within' in target else None
+        return RegionTarget(page, target['region'], within, target.get('unit', 'fraction'))
     if not isinstance(target, dict):
         raise ValueError('target must specify role/name, label, text, or css.')
     keys = [key for key in ('role', 'label', 'text', 'css') if key in target]
@@ -29,6 +37,13 @@ def locator(page, target):
     if key == 'label': return page.get_by_label(target[key], exact=True)
     if key == 'text': return page.get_by_text(target[key], exact=True)
     return page.locator(target[key])
+
+
+def element(page, target):
+    """A real page element, for actions and assertions; a region cannot be clicked or asserted."""
+    if isinstance(target, dict) and 'region' in target:
+        raise ValueError('A region can only be highlighted (inspect or find), not clicked or asserted.')
+    return locator(page, target)
 
 
 class Browser:
@@ -60,6 +75,10 @@ class Browser:
             notes = [dict(start_line=1, end_line=min(12, len(doc['lines'])), label=label,
                           note=f'Page captured after this step. Source: {url}. Inspect the saved page before inferring task completion.',
                           quote=doc['lines'][0], kind='evidence')]
+        from web_callout import RegionTarget
+        if isinstance(target, RegionTarget):
+            for note in notes:
+                note['note'] += ' The highlighted region was chosen from the screenshot, not detected in the page.'
         doc['annotations'] = pg.validate_notes(notes, doc['lines'])
         screenshot = self.output / (stem + '.png')
         screenshot_error = None
@@ -129,7 +148,7 @@ class Browser:
             if response and response.status >= 400:
                 raise ValueError(f'HTTP {response.status}: {page.url}')
         elif action in ('click', 'fill', 'press', 'select', 'check'):
-            target = locator(page, step.get('target'))
+            target = element(page, step.get('target'))
             expect(target).to_be_visible()
             target.scroll_into_view_if_needed()
             target_name = next((step['target'][key] for key in ('name', 'label', 'text', 'css', 'role') if step['target'].get(key)), 'target')
@@ -148,7 +167,7 @@ class Browser:
             else: target.set_checked(step.get('checked', True))
         elif action == 'assert_text':
             if not step.get('text'): raise ValueError('assert_text requires nonempty text.')
-            scope = locator(page, step['target']) if step.get('target') else page.locator('body')
+            scope = element(page, step['target']) if step.get('target') else page.locator('body')
             expect(scope).to_contain_text(step['text'])
         elif action == 'assert_url':
             expect(page).to_have_url(http_url(step['url']))

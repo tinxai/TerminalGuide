@@ -13,7 +13,7 @@ It brings the idea of the [PageGuide paper](https://pageguide.github.io/) to the
 |---|---|
 | **A slide deck** | The cited words circled in red on the slide, in your own PowerPoint deck. See [slide decks](#open-slide-evidence-in-powerpoint-macos). |
 | **A PDF or paper** | The exact passage highlighted on its page, in a color per claim. Open it in Skim. |
-| **A website** | Screenshots with arrows pointing to the evidence, from a real browser run. |
+| **A website** | Screenshots with arrows pointing to the evidence, from a real browser run, including maps and charts drawn in a canvas. |
 | **A codebase, log or CSV file** | Numbered callouts on the exact lines or rows, and a clickable diagram across files. |
 | **A database** | The exact rows of a read-only query highlighted, from SQLite or a local or cloud Postgres such as Neon or Supabase. See [database results](#database-results). |
 | **Several agents at once** | Every citation tagged with the agent that made it, a live inbox and full-screen dashboard, and a warning when two agents changed the same lines. See [running several agents](#running-several-agents-at-once). |

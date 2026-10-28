@@ -105,6 +105,25 @@ Choose colors to distinguish steps or match the meaning of an annotation; use
 labels as well, since color alone does not convey the finding. Earlier citations
 retain their original pixels and need recapturing for a new appearance.
 
+### Highlighting things that are not page elements
+
+A canvas map, a chart drawn in a canvas, or a picture of a table has no element for a selector
+to find. Inspect the saved screenshot with an image tool, then point at the spot with a
+`region` target on an `inspect` or `find` step:
+
+```
+{"action":"inspect","label":"Store 7 on the map","callout":"Store 7",
+ "target":{"within":{"css":"#map"},"region":{"x":0.66,"y":0.54,"width":0.08,"height":0.12}}}
+```
+
+`region` is a fraction (0 to 1) of the `within` element, or of the visible page when `within`
+is left out; add `"unit":"px"` to give CSS pixels inside it instead. Include the whole thing
+you mean (the dot and its label, the whole table row), not just a corner. A region can only be
+highlighted, never clicked or asserted. The evidence note says the region was chosen from the
+screenshot: it is your reading of the picture, not text the page contained, so say what you
+saw and keep any claim about unread pixels uncertain. Real tables and SVG are page elements:
+use a `role` or `css` target for those.
+
 ## Evidence and scope
 
 Return a concise result summary with local evidence citation URLs beside the
@@ -112,9 +131,11 @@ findings; include the real website link too. Each web citation now embeds its
 screenshot with the captured text. Ctrl-click opens both inside the evidence
 pane. Screenshots remain available as PNG artifacts too, but the pane does not
 need the original files or a running browser. No second image link is required.
-For an answer supported by several captures or source annotations, group the
-answer and relevant evidence using [collections.md](collections.md), and return
-those collection URLs so the user can verify everything in one pane.
+For an answer supported by two or more captures or source annotations, **always**
+group the answer and relevant evidence using [collections.md](collections.md), and
+return those collection URLs, not the per-capture ones, so the user can verify
+everything in one pane (evidence list on the left, explanation on the right). Run
+`collection` before writing the final answer; a single capture needs no collection.
 
 For task completion, inspect the final page and its screenshot, then cite the
 specific result: for example, the cart row with the item name and quantity 2.

@@ -62,8 +62,13 @@ bundle screenshots and text inside the evidence pane. Arrow callouts point to
 matched elements; **o** compares the annotated image with its original. Web
 evidence keeps the screenshot visible beside its details panel; **v** restores
 the full image, **d** toggles details, and **t** reads captured text. Code and log
-evidence retain a separate source walkthrough. Summarize the observed
-result and cite the final state that supports it. The existing
+evidence retain a separate source walkthrough. Content drawn in a canvas (maps,
+charts) or shown as a picture has no element to select: point at it with a `region`
+target, described in the web reference. Summarize the observed
+result and cite the final state that supports it. **When an answer rests on two or
+more web captures, always group them into one collection** (see "Answers supported by
+several captures") and return the collection links, never separate per-capture links:
+the collection opens an evidence list beside the explanation in one pane. The existing
 terminal workflow below also works on saved webpage text.
 
 ## Visual questions and image retrieval
