@@ -10,41 +10,38 @@ reconstructed from one final screenshot.
   The answer leads with the final verified `after_screenshot_evidence`. Intermediate
   action captures remain in the manifest but do not overwhelm the completion report.
 - **Guide mode** — requests such as “how do I”, “show me step by step”, “teach me”,
-  or any follow-up asking which button was clicked. It has two execution paths:
-  - **Manual checkpointed bundle (default)** — safely pre-capture every currently
-    available instructional step, then call `trajectory.bundle()` to return one
-    collection the human can browse with **N/P**. Bundle preparation may execute only
-    actions declared `read_only`, or `reversible` actions with a rollback function and
-    successful rollback verification. End the collection with one `request_user_action`
-    checkpoint before the first mutation, sensitive operation, user choice, or action
-    without verified restoration. The user replies `done` after performing it, then
-    `record_user_result` verifies the state; or replies `allow`, then
-    `perform_allowed_action` executes only that exact pending checkpoint. Generate the
-    next safe bundle afterward. There is no separate manual-live path.
-  - **Automatic** — wrap every adapter action in `perform`. The agent acts, while the
-    terminal still keeps the highlighted before-frame and independently captured
-    after-frame for every step. Set `requires_user_confirmation=True` for approval,
-    permissions, payments, CAPTCHA, 2FA, signatures, or another human-only boundary;
-    `perform` records an `awaiting_confirmation` step and does not call the action until
-    it is retried with `user_confirmed=True`. Use `trajectory.evidence('guide', 'auto')`.
+  or any follow-up asking which button was clicked. The workflow is simple: **the big
+  arrow points at one specific control at a time, in reading/execution order, and the
+  user decides whether to click it.** There is no checkpoint, no pause, and no
+  `done`/`allow` protocol. It has two execution paths:
+  - **Manual (default)** — the user clicks. Record each target the arrow points at with
+    `trajectory.observe(...)` (or `perform` when the agent performs a step on the user's
+    behalf), then run the on-screen arrows with `run_live_arrow_guide(steps)`. Each arrow
+    points at its target and dismisses when that target is clicked or is closed by the
+    user; the user is free to click it or not. Present it with
+    `trajectory.evidence('guide', 'manual')` (`delivery: 'live-arrows'`,
+    `execution: 'point-and-decide'`).
+  - **Automatic** — the agent clicks. Wrap every adapter action in `perform`. The agent
+    acts, while the terminal keeps the highlighted before-frame and the independently
+    captured after-frame for every step. Use `trajectory.evidence('guide', 'auto')`.
 
 Both paths present every completed interaction as an ordered pair:
 1. `action_screenshot_evidence`: the exact control highlighted immediately before activation.
 2. `after_screenshot_evidence`: the independently captured result immediately afterward.
 
 Use `trajectory.evidence('completion')`, `trajectory.evidence('guide', 'manual')`,
-or `trajectory.evidence('guide', 'auto')`; use `trajectory.bundle()` for the manual
-collection. Do not manually substitute an after-state citation for an action citation.
+or `trajectory.evidence('guide', 'auto')`. Do not manually substitute an after-state
+citation for an action citation.
 
-## Manual bundle safety boundary
+## Safety level is advisory, not a gate
 
-Every step carries `safety.level`: `read_only`, `reversible`, `user_required`,
-`irreversible`, or `unspecified`. Only the first two can enter a pre-executed bundle.
-A reversible step must provide `rollback` and may provide `verify_rollback`; failure
-makes the step fail and stops bundle generation. Prefer a duplicate or sandbox file
-instead of touching the original. Never rely on an assumed Undo command. `user_required`,
-`irreversible`, and `unspecified` actions become checkpoints and are not executed while
-building the bundle.
+Every step still carries `safety.level`: `read_only`, `reversible`, `user_required`,
+`irreversible`, or `unspecified`. This is recorded in the evidence and worth naming in
+the arrow's sign text (for example, "this changes the document") so the user can judge
+before clicking. It no longer gates, pauses, or blocks the guide: the user, not the
+agent, decides whether to perform a `user_required` or `irreversible` step by clicking
+the control the arrow points at. For a destructive step the agent should still say so
+plainly in the arrow text and the explanation; it simply does not stop and wait.
 
 ## Terminal first, live arrow second
 
@@ -107,19 +104,20 @@ action evidence unavailable instead of inventing or reusing evidence.
 
 ## Adapter requirements
 
-- Wrap each adapter method in `ActionTrajectory.perform`.
+- In auto mode wrap each adapter method in `ActionTrajectory.perform`; in manual mode
+  record each target the arrow points at with `ActionTrajectory.observe`.
 - Do not call `capture_steps(..., screenshot=final_image)` for a teaching guide;
   that legacy pattern repeats the final state and is not an action trajectory.
 - Emit progress only after the step has been appended to the hash chain.
 - Retain failed and skipped steps so a viewer can show what actually happened.
 - Completion evidence must come from the last verified state, not merely the last
   attempted action.
-- Every step records `actor`, `requires_user_confirmation`, `target`, optional
-  `result_target`, before/after evidence, and verification. A pending human request
-  is retained in the hash chain; its result is appended as a child rather than
-  mutating history.
+- Every step records `actor`, `target`, optional `result_target`, before/after
+  evidence, and verification, appended to the hash chain in order.
 
-Before returning a guide, check that every actionable step has a semantic target,
-an action citation, a contextual crop, an after-state citation, and a verification
-record. Before returning a completion answer, check that the selected final step is
-verified and its after-state directly proves the requested result.
+Before returning a guide, check that every actionable step has a semantic target, an
+action citation, and a contextual crop; steps the agent performed (auto, or a manual
+step done on the user's behalf) also carry an after-state citation and a verification
+record, while a target the user has not yet clicked has no after-state. Before returning
+a completion answer, check that the selected final step is verified and its after-state
+directly proves the requested result.

@@ -22,21 +22,22 @@ HD_WIDTH = 1280
 HD_HEIGHT = 720
 GUIDE_PATHS = ('manual', 'auto')
 ACTION_ACTORS = ('human', 'agent')
-USER_WAIT_STATUSES = ('awaiting_user', 'awaiting_confirmation')
 SAFETY_LEVELS = ('read_only', 'reversible', 'user_required', 'irreversible', 'unspecified')
-BUNDLE_SAFE_LEVELS = ('read_only', 'reversible')
 
 
 def utc_now():
     return datetime.now(timezone.utc).isoformat()
 
 
-def safety_record(level='unspecified', reason=None, restoration=None):
-    """Normalize the safety declaration carried by every guide step."""
+def safety_record(level='unspecified', reason=None):
+    """Normalize the safety declaration carried by every guide step.
+
+    The level is advisory only: it is shown in the arrow and evidence so the
+    user can decide. The guide never gates, pauses, or blocks on it.
+    """
     if level not in SAFETY_LEVELS:
         raise ValueError('Safety level must be read_only, reversible, user_required, irreversible, or unspecified.')
-    return {'level': level, 'bundle_safe': level in BUNDLE_SAFE_LEVELS,
-            'reason': reason, 'restoration': restoration}
+    return {'level': level, 'reason': reason}
 
 
 def canonical_hash(value):
@@ -294,7 +295,12 @@ def guide_step(step):
 
 
 def evidence_view(steps, mode='completion', guide_path=None):
-    """Select final proof, a manual next-step queue, or an automatic action history."""
+    """Select the final proof, or the ordered steps the guide points an arrow at.
+
+    Guide mode never pauses or gates. In the manual path the big arrow points at
+    each target in turn and the user decides whether to click it; in the auto
+    path the agent performs each step. Both simply return the ordered steps.
+    """
     if mode not in ('completion', 'guide'):
         raise ValueError('Evidence mode must be completion or guide.')
     if mode == 'completion':
@@ -312,81 +318,12 @@ def evidence_view(steps, mode='completion', guide_path=None):
     if guide_path not in GUIDE_PATHS:
         raise ValueError('Guide path must be manual or auto.')
     projected = [guide_step(step) for step in steps]
-    resolved_requests = {step.get('parent_step') for step in steps
-                         if step.get('verified') is True and step.get('parent_step')}
-    waiting = [step for step in projected if step.get('status') in USER_WAIT_STATUSES
-               and step.get('id') not in resolved_requests]
     if guide_path == 'manual':
-        safe_steps = [step for step in projected
-                      if step.get('status') == 'completed'
-                      and (step.get('safety', {}).get('bundle_safe')
-                           or (step.get('actor') == 'human'
-                               and step.get('verification', {}).get('passed') is True))]
-        checkpoint = waiting[0] if waiting else None
         return {'mode': mode, 'guide_path': guide_path,
-                'delivery': 'bundle', 'execution': 'checkpointed-bundle',
-                'steps': projected, 'bundle_steps': safe_steps,
-                'checkpoint': checkpoint, 'next_action': checkpoint,
-                'paused': bool(waiting),
-                'bundle_ready': bool(safe_steps or checkpoint)}
-    confirmations = [step for step in waiting
-                     if step.get('status') == 'awaiting_confirmation'
-                     or step.get('requires_user_confirmation')]
+                'delivery': 'live-arrows', 'execution': 'point-and-decide',
+                'steps': projected, 'paused': False}
     return {'mode': mode, 'guide_path': guide_path,
-            'execution': 'agent-with-confirmation-gates', 'steps': projected,
-            'confirmation_requests': confirmations,
-            'paused': bool(confirmations)}
-
-
-def bundle_manifest(steps, title='PageGuide manual walkthrough'):
-    """Build one collection plan for safe completed steps plus the next checkpoint."""
-    view = evidence_view(steps, 'guide', 'manual')
-    selected = list(view['bundle_steps'])
-    if view.get('checkpoint'):
-        selected.append(view['checkpoint'])
-    items = []
-    answer = []
-    seen = set()
-    for index, step in enumerate(selected, 1):
-        pairs = [('action', step.get('action_screenshot_evidence', []))]
-        if step.get('status') == 'completed':
-            pairs.append(('result', step.get('after_screenshot_evidence', [])))
-        refs = []
-        for phase, citations in pairs:
-            for citation in citations:
-                url = citation.get('url') if isinstance(citation, dict) else None
-                if not url or url in seen:
-                    continue
-                seen.add(url)
-                item_id = f'step_{index}_{phase}'
-                items.append({'id': item_id,
-                              'label': f"Step {index}: {step['label']} — {phase}",
-                              'citation': url})
-                refs.append(item_id)
-                break
-        if refs:
-            if step.get('status') in USER_WAIT_STATUSES:
-                text = f"Stop here: {step.get('action') or step['label']}"
-            else:
-                text = f"Step {index}: {step.get('action') or step['label']}"
-            answer.append({'text': text, 'evidence': refs})
-    if not items:
-        return None
-    return {'version': 1, 'title': title, 'answer': answer, 'items': items}
-
-
-def save_guide_bundle(steps, title='PageGuide manual walkthrough'):
-    """Save a checkpointed manual walkthrough as one browsable evidence collection."""
-    import tempfile
-    from collection_model import build_collection
-    manifest = bundle_manifest(steps, title=title)
-    if manifest is None:
-        return []
-    with tempfile.TemporaryDirectory(prefix='pageguide-bundle-') as directory:
-        path = Path(directory) / 'collection.json'
-        path.write_text(json.dumps(manifest, ensure_ascii=False), encoding='utf-8')
-        document = build_collection(path)
-    return save_snapshot(document)
+            'execution': 'agent-performed', 'steps': projected, 'paused': False}
 
 
 def screen_bounds(target):
@@ -564,13 +501,6 @@ class ActionTrajectory:
         """Return final proof or a manual/automatic guide presentation."""
         return evidence_view(self.steps, mode, guide_path=guide_path or self.guide_path)
 
-    def bundle(self, title=None):
-        """Return one PageGuide collection for a manual safe-step bundle."""
-        if self.guide_path != 'manual':
-            raise ValueError('Only manual guide trajectories produce checkpointed bundles.')
-        return save_guide_bundle(self.steps, title=title or self.task or
-                                 f'{self.application} manual walkthrough')
-
     def live_arrows(self, steps=None, executable='bigarrow', duration=300,
                     runner=None, clock=None, on_step=None):
         """Run an on-screen click-to-advance arrow sequence for guide steps."""
@@ -588,97 +518,6 @@ class ActionTrajectory:
                                         indent=2) + '\n', encoding='utf-8')
         temporary.replace(path)
         return path
-
-    def request_user_action(self, step_id, label, action, observation, region,
-                            target=None, confirmation=False, parent_step=None,
-                            safety='user_required', safety_reason=None):
-        """Capture the next target and pause without pretending the action occurred."""
-        screenshot = self.capture()
-        saved = save_step(self.application, len(self.steps) + 1, step_id, label,
-                          action, observation, screenshot=screenshot, region=region)
-        saved.update(phase='before_action',
-                     status='awaiting_confirmation' if confirmation else 'awaiting_user',
-                     verified=False,
-                     verification={'passed': None, 'message': observation},
-                     timestamp=utc_now(), parent_step=parent_step,
-                     actor='human', requires_user_confirmation=True,
-                     safety=safety_record(safety, reason=safety_reason), checkpoint=True,
-                     target=semantic_target(target, self.application), result_target=None,
-                     before={'state': self.state_capture(), 'text': self.text_capture()},
-                     after=None, state_difference={},
-                     before_screenshot_evidence=saved['screenshot_evidence'],
-                     action_screenshot_evidence=saved['screenshot_evidence'],
-                     action_context_region=saved.get('context_region'),
-                     action_source_resolution=saved.get('source_resolution'),
-                     screenshot_region=list(region),
-                     after_screenshot_evidence=[])
-        return self._finish(saved)
-
-    def record_user_result(self, request_id, label, observation, region,
-                           verify=None, result_target=None):
-        """Append immutable after-state proof for a previously requested human action."""
-        request = next((step for step in reversed(self.steps)
-                        if step.get('id') == request_id
-                        and step.get('status') in USER_WAIT_STATUSES), None)
-        if request is None:
-            raise ValueError(f'No pending user request named {request_id}.')
-        screenshot = self.capture()
-        after_state = self.state_capture()
-        after_text = self.text_capture()
-        verified = True
-        error = None
-        if verify is not None:
-            try:
-                verified = bool(verify())
-            except Exception as exc:
-                error = exc
-                verified = False
-        saved = save_step(self.application, len(self.steps) + 1,
-                          request_id + '-result', label, request['action'], observation,
-                          screenshot=screenshot, region=region)
-        saved.update(phase='after_action', status='completed' if verified else 'failed',
-                     verified=verified,
-                     verification={'passed': verified,
-                                   'message': observation if verified else
-                                   (str(error) if error else 'Verification returned false.')},
-                     timestamp=utc_now(), parent_step=request_id, actor='human',
-                     requires_user_confirmation=request.get('requires_user_confirmation', False),
-                     safety=request.get('safety', safety_record('user_required')),
-                     checkpoint=False, target=request.get('target'),
-                     result_target=semantic_target(result_target, self.application),
-                     before=request.get('before'),
-                     after={'state': after_state, 'text': after_text},
-                     state_difference=state_difference(
-                         (request.get('before') or {}).get('state'), after_state),
-                     before_screenshot_evidence=request.get('before_screenshot_evidence', []),
-                     action_screenshot_evidence=request.get('action_screenshot_evidence', []),
-                     action_context_region=request.get('action_context_region'),
-                     action_source_resolution=request.get('action_source_resolution'),
-                     after_screenshot_evidence=saved['screenshot_evidence'])
-        saved['screenshot_evidence'] = (saved['action_screenshot_evidence']
-                                        + saved['after_screenshot_evidence'])
-        self._finish(saved)
-        if error is not None:
-            raise error
-        if not verified:
-            raise ValueError(f'MCP user-action verification failed after: {request["action"]}')
-        return saved
-
-    def perform_allowed_action(self, request_id, perform, after_observation,
-                               after_region, verify=None, result_target=None):
-        """Perform only the exact pending checkpoint after the user replies allow."""
-        request = next((step for step in reversed(self.steps)
-                        if step.get('id') == request_id
-                        and step.get('status') in USER_WAIT_STATUSES), None)
-        if request is None:
-            raise ValueError(f'No pending user request named {request_id}.')
-        return self.perform(
-            request_id + '-allowed', request['label'] + ' — allowed', request['action'],
-            perform, request['observation'], after_observation,
-            request.get('screenshot_region') or (0, 0, 1, 1), after_region=after_region,
-            verify=verify, target=request.get('target'), parent_step=request_id,
-            actor='agent', result_target=result_target, safety='user_required',
-            safety_reason='The user explicitly allowed this exact checkpoint action.')
 
     def observe(self, step_id, label, action, observation, region, target=None,
                 parent_step=None):
@@ -711,30 +550,16 @@ class ActionTrajectory:
     def perform(self, step_id, label, action, perform, before_observation,
                 after_observation, before_region, after_region=None, verify=None,
                 target=None, parent_step=None, state_capture=None, text_capture=None,
-                actor='agent', requires_user_confirmation=False, user_confirmed=False,
-                result_target=None, safety='unspecified', safety_reason=None,
-                bundle=False, rollback=None, verify_rollback=None):
-        """Capture, execute and verify; pause first when an automatic step needs consent."""
+                actor='agent', result_target=None, safety='unspecified',
+                safety_reason=None):
+        """Capture the before-state, execute the action, then capture and verify.
+
+        The guide never gates: `safety` is recorded for the evidence only.
+        """
         if actor not in ACTION_ACTORS:
             raise ValueError('Action actor must be human or agent.')
         if safety not in SAFETY_LEVELS:
             raise ValueError('Unknown action safety level.')
-        if bundle and safety not in BUNDLE_SAFE_LEVELS:
-            raise ValueError('A manual bundle may execute only read-only or reversible actions.')
-        if bundle and safety == 'reversible' and rollback is None:
-            raise ValueError('A reversible bundle action requires a rollback function.')
-        if requires_user_confirmation and not user_confirmed:
-            return self.request_user_action(
-                step_id + '-confirmation', 'Confirmation required', action,
-                before_observation, before_region, target=target, confirmation=True,
-                parent_step=parent_step, safety='user_required',
-                safety_reason=safety_reason or 'Explicit user confirmation required.')
-        if requires_user_confirmation and user_confirmed and parent_step is None:
-            confirmation_id = step_id + '-confirmation'
-            if any(step.get('id') == confirmation_id
-                   and step.get('status') == 'awaiting_confirmation'
-                   for step in self.steps):
-                parent_step = confirmation_id
         index = len(self.steps) + 1
         capture_state = state_capture or self.state_capture
         capture_text = text_capture or self.text_capture
@@ -763,26 +588,6 @@ class ActionTrajectory:
             except Exception as exc:
                 error = exc
                 verified = False
-        restoration = {'attempted': False, 'passed': None, 'message': None}
-        if bundle and safety == 'read_only':
-            restoration = {'attempted': False, 'passed': True,
-                           'message': 'Declared read-only; no rollback required.'}
-        elif bundle and safety == 'reversible':
-            restoration['attempted'] = True
-            try:
-                rollback()
-                restored = True if verify_rollback is None else bool(verify_rollback())
-                restoration['passed'] = restored
-                restoration['message'] = ('Original state restored.' if restored else
-                                          'Rollback verification returned false.')
-                if not restored:
-                    verified = False
-                    error = ValueError(restoration['message'])
-            except Exception as exc:
-                restoration['passed'] = False
-                restoration['message'] = str(exc)
-                verified = False
-                error = exc
         after = save_step(self.application, index, step_id, label, action,
                           after_observation, screenshot=after_image,
                           region=after_region or before_region)
@@ -792,9 +597,8 @@ class ActionTrajectory:
                                   'message': after_observation if verified else
                                   (str(error) if error else 'Verification returned false.')},
                     outcome=outcome, timestamp=timestamp, parent_step=parent_step,
-                    actor=actor, requires_user_confirmation=bool(requires_user_confirmation),
-                    safety=safety_record(safety, reason=safety_reason,
-                                         restoration=restoration), checkpoint=False,
+                    actor=actor, requires_user_confirmation=False,
+                    safety=safety_record(safety, reason=safety_reason), checkpoint=False,
                     target=semantic_target(target, self.application),
                     result_target=semantic_target(result_target, self.application),
                     before={'state': before_state, 'text': before_text},
