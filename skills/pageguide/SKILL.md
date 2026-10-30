@@ -154,9 +154,22 @@ alerts without separate explicit authorization.
 Before performing or explaining any application task through MCP, read
 [references/mcp-apps.md](references/mcp-apps.md). Classify the response as
 **completion mode** or **guide mode**. Completion answers cite the final verified
-after-state. Step-by-step guides show the highlighted action target first and its
-independently captured after-state second for every interaction; never link only the
-after-state when teaching which button to use.
+after-state. Guide mode has a **manual checkpointed-bundle** path and an **auto**
+path. Manual is the default for “show me how”: safely capture all read-only steps (or
+reversible steps with verified rollback), return them as one collection browsed with
+**N/P**, then stop before the first user choice, mutation, sensitive operation or
+unrestorable action. The user replies `done` after performing that checkpoint or
+`allow` to authorize that exact action; verify it before creating the next bundle.
+There is no separate manual-live path. Auto acts without pausing while retaining an
+arrowed before/after screenshot history and pauses only at explicit user-confirmation
+boundaries. Both paths show the highlighted action target first and its independently
+captured after-state second for every completed interaction; never link only the
+after-state when teaching which button was used. Terminal evidence is authoritative.
+A live `bigarrow` overlay may render the same target when an accessible element or
+verified global screen bounds exist, but never replaces the saved evidence. For an
+on-screen walkthrough, run the ordered targets through `live_arrow_guide`: each arrow
+uses `--until-click --follow --no-animation`; a target click immediately starts the
+next arrow, while closing the arrow or losing the target stops the sequence.
 
 The local `pageguide-native-apps` MCP example supports Voice Memos, CapCut,
 Stickies, QuickTime Player and Weather. Each toy task returns separate normal

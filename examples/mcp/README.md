@@ -148,9 +148,14 @@ a focused crop; **C** toggles crop/full, **O** shows the untouched original, and
 **N/P** moves through evidence.
 
 ```sh
+# Automatic: performs the toy action and records every before/after frame.
+./test-weather-mcp-evidence.sh
+
+# Manual: returns one safe-step collection and stops at the next human checkpoint.
+PAGEGUIDE_GUIDE_PATH=manual ./test-weather-mcp-evidence.sh
+
 ./test-stickies-mcp-evidence.sh
 ./test-quicktime-mcp-evidence.sh
-./test-weather-mcp-evidence.sh
 PAGEGUIDE_ALLOW_PRIVATE_APP_SCREENSHOT=1 ./test-voice-memos-mcp-evidence.sh
 PAGEGUIDE_ALLOW_PRIVATE_APP_SCREENSHOT=1 ./test-capcut-mcp-evidence.sh
 ```
@@ -161,6 +166,11 @@ QuickTime opens a generated one-second WAV, and Weather searches for San Francis
 The private-window gate exists because Voice Memos and CapCut can display existing
 item names. The server uses MCP over stdio and neither sends screenshots nor app
 data over the network.
+
+For an on-screen click-to-advance walkthrough, call `live_arrow_guide` with an
+application and ordered steps. Each target can use an accessible `name`/`role` or
+`screen_bounds`. The tool blocks while `bigarrow` watches the click, then shows the
+next arrow immediately; `bigarrow` 0.5.1+ and Accessibility permission are required.
 
 Register the server with Pi using the MCP Python environment:
 

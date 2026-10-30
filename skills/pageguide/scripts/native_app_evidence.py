@@ -174,8 +174,9 @@ def run_demo(app, screenshot=False, allow_private_window=False):
     return result
 
 
-def run_demo_trajectory(app, allow_private_window=False, progress=None):
-    """Run one adapter action at a time and capture evidence around each action."""
+def run_demo_trajectory(app, allow_private_window=False, progress=None,
+                        guide_path='auto'):
+    """Run automatically or stop with one highlighted manual action ready."""
     from mcp_step_evidence import ActionTrajectory
     if sys.platform != 'darwin':
         raise ValueError('Native application demos require macOS.')
@@ -193,7 +194,7 @@ def run_demo_trajectory(app, allow_private_window=False, progress=None):
     def app_state():
         return {'application': config['owner'], 'artifact': artifact}
     trajectory = ActionTrajectory(config['owner'], capture,
-                                  task=config['description'],
+                                  task=config['description'], guide_path=guide_path,
                                   state_capture=app_state, progress=progress)
     trajectory.observe('mcp-connect', 'MCP tool connected',
                        f'Connect to {config["owner"]} through MCP stdio.',
@@ -218,27 +219,44 @@ def run_demo_trajectory(app, allow_private_window=False, progress=None):
             artifact = 'No risky control activated.'
         return artifact
     region = CONTROL_REGIONS.get(app, (0.05, 0.05, 0.90, 0.60))
-    trajectory.perform('adapter-action', 'Application action', config['description'],
-                       perform_action,
-                       'The target control or content is visible before the adapter acts.',
-                       'The target application state is visible immediately after the adapter action.',
-                       region, region, verify=lambda outcome: outcome is not None,
-                       target={'name': 'Application action target',
-                               'bounds': list(region), 'source': 'checked-coordinates'},
-                       parent_step='mcp-connect')
-    trajectory.observe('verified-result', 'Verified application state',
-                       'Inspect and verify the resulting native window.',
-                       'The post-action state remains visible and no sharing or publishing occurred.',
-                       (0.03, 0.12, 0.94, 0.82),
-                       target={'role': 'window', 'name': config['owner']},
-                       parent_step='adapter-action')
+    action_target = {'name': 'Application action target',
+                     'bounds': list(region), 'source': 'checked-coordinates'}
+    if guide_path == 'manual':
+        trajectory.request_user_action(
+            'adapter-action', 'Application action', config['description'],
+            'The next control or content is highlighted; perform this action to continue.',
+            region, target=action_target, parent_step='mcp-connect',
+            safety='user_required',
+            safety_reason='The human performs the requested application change.')
+    else:
+        trajectory.perform('adapter-action', 'Application action', config['description'],
+                           perform_action,
+                           'The target control or content is visible before the adapter acts.',
+                           'The target application state is visible immediately after the adapter action.',
+                           region, region, verify=lambda outcome: outcome is not None,
+                           target=action_target, parent_step='mcp-connect',
+                           safety='reversible',
+                           safety_reason='Safe local toy action; no sharing or publishing.')
+        trajectory.observe('verified-result', 'Verified application state',
+                           'Inspect and verify the resulting native window.',
+                           'The post-action state remains visible and no sharing or publishing occurred.',
+                           (0.03, 0.12, 0.94, 0.82),
+                           target={'role': 'window', 'name': config['owner']},
+                           parent_step='adapter-action')
+    bundle_evidence = (trajectory.bundle(f'{config["owner"]} manual walkthrough')
+                       if guide_path == 'manual' else [])
     result = dict(kind='native-app-demo', version=2, app=app,
                   application=config['owner'], action=config['description'],
                   artifact=artifact, captured_at=datetime.now(timezone.utc).isoformat(),
+                  guide_path=guide_path,
+                  status='awaiting_user' if guide_path == 'manual' else 'completed',
+                  task_completed=guide_path != 'manual',
                   screenshot=capture(), steps=trajectory.steps,
-                  trajectory=trajectory.manifest(),
+                  trajectory=trajectory.manifest(), bundle_evidence=bundle_evidence,
                   evidence_views={'completion': trajectory.evidence('completion'),
-                                  'guide': trajectory.evidence('guide')})
+                                  'guide': trajectory.evidence('guide', 'auto'),
+                                  'guide_manual': trajectory.evidence('guide', 'manual'),
+                                  'guide_auto': trajectory.evidence('guide', 'auto')})
     return result
 
 

@@ -1,11 +1,13 @@
 """Native macOS toy tasks and their MCP examples."""
 from pathlib import Path
+import struct
 import subprocess
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 import wave
+import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / 'skills/pageguide/scripts'
@@ -50,8 +52,39 @@ class NativeAppEvidenceTests(unittest.TestCase):
         self.assertIn('QuickTime Player', document['source'])
         self.assertIn('/tmp/tone.wav', document['source'])
 
+    def test_manual_guide_stops_before_adapter_action(self):
+        with tempfile.TemporaryDirectory() as temp:
+            screenshot = Path(temp) / 'window.png'
+            def chunk(kind, data):
+                return (struct.pack('!I', len(data)) + kind + data
+                        + struct.pack('!I', zlib.crc32(kind + data) & 0xffffffff))
+            rows = (b'\0' + b'\x30\x80\xd0' * 20) * 10
+            screenshot.write_bytes(
+                b'\x89PNG\r\n\x1a\n'
+                + chunk(b'IHDR', struct.pack('!IIBBBBB', 20, 10, 8, 2, 0, 0, 0))
+                + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b''))
+            with patch.object(apps.sys, 'platform', 'darwin'), \
+                    patch.object(apps.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)), \
+                    patch.object(apps.time, 'sleep'), \
+                    patch.object(apps, 'capture_front_window',
+                                 return_value={'screenshot': str(screenshot)}), \
+                    patch('mcp_step_evidence.save_snapshot', return_value=['evidence']):
+                result = apps.run_demo_trajectory('weather', guide_path='manual')
+        self.assertEqual(result['status'], 'awaiting_user')
+        self.assertFalse(result['task_completed'])
+        self.assertEqual(result['guide_path'], 'manual')
+        self.assertEqual(result['steps'][-1]['status'], 'awaiting_user')
+        self.assertEqual(result['evidence_views']['guide_manual']['next_action']['id'],
+                         'adapter-action')
+
     def test_each_app_has_mcp_tool_and_shell_test(self):
         server = (ROOT / 'examples/mcp/native_apps_server.py').read_text(encoding='utf-8')
+        client = (ROOT / 'examples/mcp/native_apps_client.py').read_text(encoding='utf-8')
+        harness = (ROOT / 'test-native-apps-mcp-evidence.sh').read_text(encoding='utf-8')
+        self.assertIn("--guide-path", client)
+        self.assertIn('PAGEGUIDE_GUIDE_PATH', harness)
+        self.assertIn('def live_arrow_guide', server)
+        self.assertIn("'live_arrow_guide'", client)
         expected = {'voice-memos': 'voice_memos_demo', 'capcut': 'capcut_demo',
                     'stickies': 'stickies_demo', 'quicktime': 'quicktime_demo',
                     'weather': 'weather_demo'}

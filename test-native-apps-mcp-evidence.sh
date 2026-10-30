@@ -7,6 +7,11 @@ APP=${1:-all}
 VENV=${PAGEGUIDE_MCP_VENV:-"$HOME/.local/share/pageguide-mcp-venv"}
 PYTHON="$VENV/bin/python"
 MCP_VERSION=1.30.0
+GUIDE_PATH=${PAGEGUIDE_GUIDE_PATH:-auto}
+if [[ "$GUIDE_PATH" != auto && "$GUIDE_PATH" != manual ]]; then
+  echo "PAGEGUIDE_GUIDE_PATH must be auto or manual." >&2
+  exit 2
+fi
 
 if [[ ! -x "$PYTHON" ]]; then
   if command -v uv >/dev/null 2>&1; then uv venv --python 3.13 "$VENV"
@@ -27,8 +32,10 @@ for app in "${apps[@]}"; do
       echo "Review the window, then rerun with PAGEGUIDE_ALLOW_PRIVATE_APP_SCREENSHOT=1." >&2
       exit 2
     fi
-    "$PYTHON" examples/mcp/native_apps_client.py "$app" --allow-private-window || true
+    "$PYTHON" examples/mcp/native_apps_client.py "$app" \
+      --allow-private-window --guide-path "$GUIDE_PATH" || true
   else
-    "$PYTHON" examples/mcp/native_apps_client.py "$app" || true
+    "$PYTHON" examples/mcp/native_apps_client.py "$app" \
+      --guide-path "$GUIDE_PATH" || true
   fi
 done

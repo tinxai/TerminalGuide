@@ -42,24 +42,28 @@ def result_object(result):
     raise RuntimeError('MCP tool did not return a JSON object.')
 
 
-async def run(app, info_only=False, allow_private_window=False):
+async def run(app, info_only=False, allow_private_window=False, guide_path='auto'):
     parameters = StdioServerParameters(command=sys.executable, args=[str(SERVER)])
     async with stdio_client(parameters) as (reader, writer):
         async with ClientSession(reader, writer) as session:
             await session.initialize()
             listed = await session.list_tools()
             names = [tool.name for tool in listed.tools]
-            required = {'native_apps_test_info', *TOOLS.values()}
+            required = {'native_apps_test_info', 'live_arrow_guide', *TOOLS.values()}
             missing = required.difference(names)
             if missing:
                 raise RuntimeError('MCP server omitted tools: ' + ', '.join(sorted(missing)))
             info = result_object(await session.call_tool('native_apps_test_info', {}))
             if info_only:
                 return {'protocol_check': 'passed', 'tools': names, 'info': info}
-            arguments = ({'allow_private_window': allow_private_window}
-                         if app in ('voice-memos', 'voice-memo', 'capcut') else {})
+            arguments = {'guide_path': guide_path}
+            if app in ('voice-memos', 'voice-memo', 'capcut'):
+                arguments['allow_private_window'] = allow_private_window
             result = result_object(await session.call_tool(TOOLS[app], arguments))
-            if not result.get('task_completed') or result.get('status') != 'completed':
+            expected_status = 'awaiting_user' if guide_path == 'manual' else 'completed'
+            expected_completed = guide_path != 'manual'
+            if (result.get('task_completed') is not expected_completed
+                    or result.get('status') != expected_status):
                 raise RuntimeError('Native app MCP task failed: ' + json.dumps(result))
             return {'protocol_check': 'passed', 'tools': names, 'result': result}
 
@@ -69,8 +73,10 @@ def main(argv=None):
     parser.add_argument('app', choices=tuple(TOOLS))
     parser.add_argument('--info-only', action='store_true')
     parser.add_argument('--allow-private-window', action='store_true')
+    parser.add_argument('--guide-path', choices=('manual', 'auto'), default='auto')
     args = parser.parse_args(argv)
-    payload = asyncio.run(run(args.app, args.info_only, args.allow_private_window))
+    payload = asyncio.run(run(args.app, args.info_only, args.allow_private_window,
+                              args.guide_path))
     print(json.dumps(payload, indent=2))
     if args.info_only:
         return 0
@@ -81,6 +87,14 @@ def main(argv=None):
     print('\nNative application screenshot evidence:')
     for citation in result['screenshot_evidence']:
         print(f"- {citation['label']}: {citation['url']}")
+    print(f"\nGuide path: {result['guide_path']} ({result['status']})")
+    if result['guide_path'] == 'manual':
+        for citation in result.get('bundle_evidence', []):
+            print('Bundled walkthrough: ' + citation['url'])
+        checkpoint = result['evidence_views']['guide_manual'].get('checkpoint')
+        if checkpoint:
+            print('Stop here: ' + checkpoint['label'])
+            print("Reply 'done' after completing it, or 'allow' to authorize that exact action.")
     print('\nInspectable MCP steps:')
     for step in result.get('steps', []):
         print(f"{step['index']}. {step['label']}")
