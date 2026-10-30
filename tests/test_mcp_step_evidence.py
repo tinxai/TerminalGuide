@@ -228,6 +228,53 @@ class MCPStepEvidenceTests(unittest.TestCase):
         self.assertNotIn('bundle_safe', recorded['safety'])
         self.assertFalse(view['paused'])
 
+    def test_overlay_step_stores_only_the_cropped_overlay(self):
+        # The screenshot already contains the real bigarrow overlay; save it
+        # without a synthetic redraw, cropped to the overlay, so the exact
+        # wording/colour is kept and the payload stays small.
+        with tempfile.TemporaryDirectory() as temp:
+            image = Path(temp) / 'screen.png'
+            image.write_bytes(png(200, 120))
+            captured = {}
+            def save(doc, **kwargs):
+                captured.setdefault('docs', []).append(doc)
+                return ['citation']
+            with patch.object(steps, 'save_snapshot', side_effect=save):
+                saved = steps.save_overlay_step(
+                    'App', 1, 'name-event', 'Name the event', 'Click the field.',
+                    'Arrow points at the field.', str(image),
+                    target_region={'x': 50, 'y': 40, 'width': 30, 'height': 20},
+                    overlay_region={'x': 40, 'y': 30, 'width': 100, 'height': 60})
+            visual_doc = captured['docs'][-1]
+        # the crop must byte-match PNGViewport(screenshot).crop(evidence_region)
+        evidence_image.validate_detail_region(visual_doc)
+        # screenshot is the crop (100x60), not the full 200x120 image
+        self.assertEqual((visual_doc['screenshot']['width'],
+                          visual_doc['screenshot']['height']), (100, 60))
+        self.assertEqual((visual_doc['detail_screenshot']['width'],
+                          visual_doc['detail_screenshot']['height']), (100, 60))
+        # target region is relative to the crop origin
+        self.assertEqual((visual_doc['target_region']['x'],
+                          visual_doc['target_region']['y']), (10, 10))
+        self.assertEqual(visual_doc['evidence_region'],
+                         {'x': 0, 'y': 0, 'width': 100, 'height': 60,
+                          'source_sha256': visual_doc['screenshot']['sha256'],
+                          'source_variant': 'annotated'})
+        self.assertEqual(saved['screenshot_evidence'], ['citation'])
+
+    def test_overlay_region_is_clamped_to_the_image(self):
+        with tempfile.TemporaryDirectory() as temp:
+            image = Path(temp) / 'screen.png'
+            image.write_bytes(png(60, 40))
+            with patch.object(steps, 'save_snapshot', return_value=['c']) as save:
+                steps.save_overlay_step(
+                    'App', 1, 's', 'L', 'A', 'O', str(image),
+                    target_region={'x': 10, 'y': 5, 'width': 20, 'height': 10},
+                    overlay_region={'x': 50, 'y': 30, 'width': 200, 'height': 200})
+            doc = save.call_args_list[-1].args[0]
+        self.assertLessEqual(doc['screenshot']['width'], 60)
+        self.assertLessEqual(doc['screenshot']['height'], 40)
+
     def test_auto_guide_records_every_completed_action_pair(self):
         with tempfile.TemporaryDirectory() as temp:
             image = Path(temp) / 'window.png'

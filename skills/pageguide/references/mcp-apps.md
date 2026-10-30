@@ -33,6 +33,23 @@ Use `trajectory.evidence('completion')`, `trajectory.evidence('guide', 'manual')
 or `trajectory.evidence('guide', 'auto')`. Do not manually substitute an after-state
 citation for an action citation.
 
+## Capturing the real arrow as evidence
+
+To make a step's saved evidence match the on-screen arrow exactly, show the real
+bigarrow overlay (`bigarrow point --style box`), capture the screen while it is up,
+and record the step with `ActionTrajectory.observe_overlay(step_id, label, action,
+observation, target_region, overlay_region, target=...)`. `target_region` and
+`overlay_region` are the control's and the whole overlay's pixel bounds in the
+capture (the overlay's bounds are the union of bigarrow's `sign` and `target` rects
+from its `--json` output). This stores **only the overlay crop**, so:
+
+- the evidence uses the exact wording and colour the user saw (no synthetic redraw), and
+- the citation payload stays small and loads fast (a full-display capture is multiple
+  MB; the crop is a fraction of that).
+
+Prefer this over `highlight_region`, which draws a separate synthetic outline and must
+be computed against a shadow-free capture to stay aligned.
+
 ## Safety level is advisory, not a gate
 
 Every step still carries `safety.level`: `read_only`, `reversible`, `user_required`,

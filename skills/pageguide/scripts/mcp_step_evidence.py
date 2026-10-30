@@ -276,6 +276,65 @@ def save_step(application, index, step_id, label, action, observation,
                 context_region=context_region, source_resolution=source_resolution)
 
 
+def _bound_region(region, width, height):
+    """Clamp an x/y/width/height pixel region to lie inside a width x height image."""
+    x = max(0, min(width - 1, int(round(region['x']))))
+    y = max(0, min(height - 1, int(round(region['y']))))
+    return dict(x=x, y=y,
+                width=max(1, min(width - x, int(round(region['width'])))),
+                height=max(1, min(height - y, int(round(region['height'])))))
+
+
+def save_overlay_step(application, index, step_id, label, action, observation,
+                      screenshot, target_region, overlay_region):
+    """Save a step whose highlight is the real on-screen overlay already in the pixels.
+
+    `screenshot` is a capture that already contains the live arrow/box/callout;
+    `overlay_region` and `target_region` are that overlay's and the control's
+    bounds in the capture, in pixels. No synthetic highlight is drawn, so the
+    saved evidence uses the exact same wording and colour the user saw. Only the
+    overlay crop is stored, so the citation payload stays small and loads fast.
+    """
+    doc = step_document(application, index, label, action, observation)
+    text = save_snapshot(doc)
+    image = read_screenshot(screenshot)
+    width, height = image['width'], image['height']
+    data = base64.b64decode(image['png_base64'])
+    overlay = _bound_region(overlay_region, width, height)
+    # Keep only the overlay crop as the stored image, so the citation is small.
+    base = PNGViewport(data).crop(overlay['x'], overlay['y'], overlay['width'], overlay['height'])
+    base_hash = hashlib.sha256(base).hexdigest()
+    shot = dict(mime='image/png', width=overlay['width'], height=overlay['height'],
+                sha256=base_hash, png_base64=base64.b64encode(base).decode('ascii'))
+    # The detail crop must be exactly PNGViewport(screenshot).crop(evidence_region).
+    detail = PNGViewport(base).crop(0, 0, overlay['width'], overlay['height'])
+    detail_shot = dict(mime='image/png', width=overlay['width'], height=overlay['height'],
+                       sha256=hashlib.sha256(detail).hexdigest(),
+                       png_base64=base64.b64encode(detail).decode('ascii'))
+    target = _bound_region(target_region, width, height)
+    target_relative = dict(x=max(0, target['x'] - overlay['x']),
+                           y=max(0, target['y'] - overlay['y']),
+                           width=target['width'], height=target['height'],
+                           source_sha256=base_hash, source_variant='annotated')
+    evidence_region = dict(x=0, y=0, width=overlay['width'], height=overlay['height'],
+                           source_sha256=base_hash, source_variant='annotated')
+    source_resolution = {'width': overlay['width'], 'height': overlay['height'],
+                         'high_definition': (overlay['width'] >= HD_WIDTH
+                                             and overlay['height'] >= HD_HEIGHT)}
+    visual_doc = copy.deepcopy(doc)
+    visual_doc['screenshot'] = shot
+    visual_doc['original_screenshot'] = shot
+    visual_doc['target_region'] = target_relative
+    visual_doc['evidence_region'] = evidence_region
+    visual_doc['source_resolution'] = source_resolution
+    visual_doc['detail_screenshot'] = detail_shot
+    visual = save_snapshot(visual_doc)
+    return dict(index=index, id=step_id, label=label, action=action,
+                observation=observation, text_evidence=text,
+                screenshot_evidence=visual, region=target_relative,
+                context_region=evidence_region, source_resolution=source_resolution)
+
+
 def guide_step(step):
     """Project one trajectory record into the terminal guide contract."""
     return {
@@ -536,6 +595,40 @@ class ActionTrajectory:
         saved['actor'] = 'agent'
         saved['requires_user_confirmation'] = False
         saved['safety'] = safety_record('read_only', reason='Observation only; no application mutation.')
+        saved['checkpoint'] = False
+        saved['before'] = {}
+        saved['after'] = {'state': self.state_capture(), 'text': self.text_capture()}
+        saved['state_difference'] = {}
+        saved['before_screenshot_evidence'] = []
+        saved['action_screenshot_evidence'] = saved['screenshot_evidence']
+        saved['action_context_region'] = saved.get('context_region')
+        saved['action_source_resolution'] = saved.get('source_resolution')
+        saved['after_screenshot_evidence'] = saved['screenshot_evidence']
+        return self._finish(saved)
+
+    def observe_overlay(self, step_id, label, action, observation, target_region,
+                        overlay_region, target=None, parent_step=None):
+        """Record a step whose highlight is the real on-screen bigarrow overlay.
+
+        `capture()` must return a screenshot that already shows the overlay;
+        `overlay_region`/`target_region` are its and the control's pixel bounds.
+        The saved evidence keeps the exact wording and colour the user saw and
+        stores only the overlay crop, so it loads fast.
+        """
+        screenshot = self.capture()
+        saved = save_overlay_step(self.application, len(self.steps) + 1, step_id, label,
+                                  action, observation, screenshot, target_region, overlay_region)
+        saved['phase'] = 'observed'
+        saved['status'] = 'completed'
+        saved['verified'] = True
+        saved['verification'] = {'passed': True, 'message': observation}
+        saved['timestamp'] = utc_now()
+        saved['parent_step'] = parent_step
+        saved['target'] = semantic_target(target, self.application)
+        saved['result_target'] = saved['target']
+        saved['actor'] = 'agent'
+        saved['requires_user_confirmation'] = False
+        saved['safety'] = safety_record('read_only', reason='Overlay observation; no mutation.')
         saved['checkpoint'] = False
         saved['before'] = {}
         saved['after'] = {'state': self.state_capture(), 'text': self.text_capture()}
