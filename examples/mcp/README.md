@@ -8,7 +8,7 @@ PageGuide's existing Web Evidence interface.
 Run the primary end-to-end test from the repository root:
 
 ```sh
-./test-mcp.sh
+./tests/test-mcp.sh
 ```
 
 The coding-agent side connects to `pageguide-tldraw` over MCP and calls
@@ -20,13 +20,13 @@ both original and annotated images so Ctrl-click opens the normal Web Evidence
 panel after the MCP server and browser exit.
 
 The test is visible by default. Use
-`PAGEGUIDE_MCP_HEADLESS=1 ./test-mcp.sh` for headless execution. It performs no
+`PAGEGUIDE_MCP_HEADLESS=1 ./tests/test-mcp.sh` for headless execution. It performs no
 sign-in, sharing, or publication.
 
 ### Animated (GIF) evidence
 
 ```sh
-./test-mcp-gif.sh
+./tests/test-mcp-gif.sh
 ```
 
 Same verified flow, but the evidence is the whole build rather than a single
@@ -60,11 +60,11 @@ Run `/reload` and `/mcp` in Pi, then ask it to call `create_evidence_flow` with
 Run the tldraw-to-terminal architecture pipeline from the repository root:
 
 ```sh
-./test-pageguide-diagrams.sh              # architecture pipeline (default)
-./test-pageguide-diagrams.sh architecture # same explicit case
-./test-pageguide-diagrams.sh source       # terminal-only architecture
-./test-pageguide-diagrams.sh smoke        # small two-node tldraw conversion
-./test-pageguide-diagrams.sh all          # all three cases
+./tests/test-pageguide-diagrams.sh              # architecture pipeline (default)
+./tests/test-pageguide-diagrams.sh architecture # same explicit case
+./tests/test-pageguide-diagrams.sh source       # terminal-only architecture
+./tests/test-pageguide-diagrams.sh smoke        # small two-node tldraw conversion
+./tests/test-pageguide-diagrams.sh all          # all three cases
 ```
 
 The main architecture case first reads the current PageGuide CLI, workspace
@@ -87,8 +87,8 @@ These tests use Pi's configured remote MCP connections and then convert the
 completed MCP tool results into persistent PageGuide evidence:
 
 ```sh
-./test-figma-mcp-evidence.sh
-./test-progress-tracker-mcp-evidence.sh
+./tests/test-figma-mcp-evidence.sh
+./tests/test-progress-tracker-mcp-evidence.sh
 ```
 
 The Figma test creates a disposable two-node FigJam flow, reads it back, downloads
@@ -130,8 +130,8 @@ row, button, calendar region or verified result. Each opens on its focused crop.
 **O** compares the untouched screenshot, and **D** shows the observation:
 
 ```sh
-./test-numbers-mcp-evidence.sh
-./test-calendar-mcp-evidence.sh
+./tests/test-numbers-mcp-evidence.sh
+./tests/test-calendar-mcp-evidence.sh
 ```
 
 Numbers highlights the lowest-revenue row. Calendar replaces only its ten managed
@@ -149,15 +149,15 @@ a focused crop; **C** toggles crop/full, **O** shows the untouched original, and
 
 ```sh
 # Automatic: performs the toy action and records every before/after frame.
-./test-weather-mcp-evidence.sh
+./tests/test-weather-mcp-evidence.sh
 
 # Manual: returns one safe-step collection and stops at the next human checkpoint.
-PAGEGUIDE_GUIDE_PATH=manual ./test-weather-mcp-evidence.sh
+PAGEGUIDE_GUIDE_PATH=manual ./tests/test-weather-mcp-evidence.sh
 
-./test-stickies-mcp-evidence.sh
-./test-quicktime-mcp-evidence.sh
-PAGEGUIDE_ALLOW_PRIVATE_APP_SCREENSHOT=1 ./test-voice-memos-mcp-evidence.sh
-PAGEGUIDE_ALLOW_PRIVATE_APP_SCREENSHOT=1 ./test-capcut-mcp-evidence.sh
+./tests/test-stickies-mcp-evidence.sh
+./tests/test-quicktime-mcp-evidence.sh
+PAGEGUIDE_ALLOW_PRIVATE_APP_SCREENSHOT=1 ./tests/test-voice-memos-mcp-evidence.sh
+PAGEGUIDE_ALLOW_PRIVATE_APP_SCREENSHOT=1 ./tests/test-capcut-mcp-evidence.sh
 ```
 
 Voice Memos is opened without recording. CapCut is opened without importing,
@@ -197,7 +197,7 @@ visible result. No login, upload, publishing, or account changes are performed.
 From the repository root:
 
 ```sh
-./test-pageguide-mcp-scratch.sh
+./tests/test-pageguide-mcp-scratch.sh
 ```
 
 This creates or reuses `~/.local/share/pageguide-mcp-venv`, installs pinned MCP
@@ -206,7 +206,7 @@ calling, performs the Scratch demonstration, and prints Ctrl-clickable PageGuide
 citations. Chromium is visible by default. For headless operation:
 
 ```sh
-PAGEGUIDE_MCP_HEADLESS=1 ./test-pageguide-mcp-scratch.sh
+PAGEGUIDE_MCP_HEADLESS=1 ./tests/test-pageguide-mcp-scratch.sh
 ```
 
 ## Add the server to Pi

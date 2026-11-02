@@ -204,6 +204,6 @@ Before returning a citation, verify:
 - no coordinate, terminal escape sequence, secret or unrelated file is present;
 - `pageguide.py workspace ... --json` succeeds before citing the result.
 
-Inside the PageGuide repository, `./test-diagram-connection.sh` additionally
+Inside the PageGuide repository, `./tests/test-diagram-connection.sh` additionally
 validates the 16-component demonstration, 4×4 dashboard, grouping, source hit
 targets, relationship labels, trace/all-edge modes and responsive layouts.

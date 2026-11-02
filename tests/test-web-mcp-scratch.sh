@@ -3,7 +3,7 @@
 # demonstrate a native WebMCP call against Scratch using PageGuide's local adapter.
 set -euo pipefail
 
-ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$ROOT"
 
 VENV=${PAGEGUIDE_WEBMCP_VENV:-"$HOME/.local/share/pageguide-webmcp-venv"}

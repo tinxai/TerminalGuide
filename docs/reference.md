@@ -501,7 +501,7 @@ skill (the terminal command is **pg**), with no new plugin or slash command.
 For a larger proof of concept, run:
 
 ```sh
-./test-diagram-connection.sh
+./tests/test-diagram-connection.sh
 ```
 
 The script validates responsive narrow and wide layouts, a 4×4 compact dashboard,
@@ -731,7 +731,7 @@ environment, run its offline checks, launch the visible Scratch demonstration,
 and print PageGuide evidence links in one step, run:
 
 ~~~sh
-./test-web-mcp-scratch.sh
+./tests/test-web-mcp-scratch.sh
 ~~~
 
 Set `PAGEGUIDE_WEBMCP_HEADLESS=1` for a headless run. The script reuses
@@ -740,12 +740,12 @@ Set `PAGEGUIDE_WEBMCP_HEADLESS=1` for a headless run. The script reuses
 For the **standard MCP server over stdio** tldraw evidence test, run:
 
 ~~~sh
-./test-mcp.sh
+./tests/test-mcp.sh
 ~~~
 
 A coding agent connects through MCP, creates and verifies a labelled tldraw flow,
 and receives the same annotated/original screenshot evidence interface used by
-WebMCP. The separate `./test-pageguide-mcp-scratch.sh` exercises Scratch through
+WebMCP. The separate `./tests/test-pageguide-mcp-scratch.sh` exercises Scratch through
 standard MCP. See
 [`examples/mcp/README.md`](../examples/mcp/README.md) for Pi registration and manual
 protocol checks. This standard MCP example does not use browser-native WebMCP.

@@ -2,7 +2,7 @@
 # Remote Progress Tracker MCP -> native macOS window -> PageGuide screenshot evidence.
 set -euo pipefail
 
-ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$ROOT"
 command -v pi >/dev/null 2>&1 || { echo "pi is required." >&2; exit 2; }
 

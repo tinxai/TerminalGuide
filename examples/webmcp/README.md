@@ -13,7 +13,7 @@ registered WebMCP tool. No external MCP server or model API key is needed.
 From the repository root, run:
 
 ```sh
-./test-web-mcp-scratch.sh
+./tests/test-web-mcp-scratch.sh
 ```
 
 The script creates or reuses the isolated environment below, installs Chromium,

@@ -540,7 +540,7 @@ selected revenue row, and print a terminal citation:
 
 ```sh
 pg numbers demo --select lowest --cite --screenshot -o ~/Desktop/PageGuide-Numbers-Demo.numbers
-./test-numbers-app-evidence.sh  # screenshot + normal text evidence
+./tests/test-numbers-app-evidence.sh  # screenshot + normal text evidence
 ```
 
 It can also create ten private half-hour events in a dedicated `PageGuide Demo`
@@ -548,9 +548,9 @@ calendar and return one terminal citation per event:
 
 ```sh
 pg calendar demo --cite --screenshot
-./test-calendar-app-evidence.sh  # screenshot + ten normal text citations
-./test-numbers-mcp-evidence.sh   # same toy task through real MCP stdio
-./test-calendar-mcp-evidence.sh  # same toy task through real MCP stdio
+./tests/test-calendar-app-evidence.sh  # screenshot + ten normal text citations
+./tests/test-numbers-mcp-evidence.sh   # same toy task through real MCP stdio
+./tests/test-calendar-mcp-evidence.sh  # same toy task through real MCP stdio
 ```
 
 The Calendar events have no attendees or alerts. `--screenshot` embeds the actual
@@ -575,17 +575,17 @@ sequence. When several files are open, a target `window`/`document` focuses the 
 before drawing its arrow. Terminal evidence remains authoritative:
 
 ```sh
-./test-voice-memos-mcp-evidence.sh  # opens without recording
-./test-capcut-mcp-evidence.sh       # opens without import/export/publish
-./test-stickies-mcp-evidence.sh     # creates a local PageGuide note
-./test-quicktime-mcp-evidence.sh    # opens a generated one-second test tone
-./test-weather-mcp-evidence.sh      # auto: searches for San Francisco
-PAGEGUIDE_GUIDE_PATH=manual ./test-weather-mcp-evidence.sh  # waits on one highlighted action
+./tests/test-voice-memos-mcp-evidence.sh  # opens without recording
+./tests/test-capcut-mcp-evidence.sh       # opens without import/export/publish
+./tests/test-stickies-mcp-evidence.sh     # creates a local PageGuide note
+./tests/test-quicktime-mcp-evidence.sh    # opens a generated one-second test tone
+./tests/test-weather-mcp-evidence.sh      # auto: searches for San Francisco
+PAGEGUIDE_GUIDE_PATH=manual ./tests/test-weather-mcp-evidence.sh  # waits on one highlighted action
 ```
 
 Voice Memos and CapCut may expose existing item names in their windows. Their screenshot
 tests therefore require `PAGEGUIDE_ALLOW_PRIVATE_APP_SCREENSHOT=1` after review. Run all
-five with `test-native-apps-mcp-evidence.sh all` and that environment variable.
+five with `tests/test-native-apps-mcp-evidence.sh all` and that environment variable.
 
 ## Requirements
 
