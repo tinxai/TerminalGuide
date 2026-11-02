@@ -82,6 +82,14 @@ class SetupEnvTests(unittest.TestCase):
         run.assert_any_call(['/bin/opencode', 'mcp', 'add', 'pageguide-apps', '--global', '--',
                              str(python), str(server)])
 
+    def test_app_arrow_server_publishes_a_structured_step_contract(self):
+        server = (ROOT / 'skills/pageguide/scripts/opencode_apps_server.py').read_text()
+        self.assertIn('class ArrowTarget(BaseModel)', server)
+        self.assertIn('class ArrowStep(BaseModel)', server)
+        self.assertIn('steps: list[ArrowStep]', server)
+        self.assertIn("'target': verified_target", server)
+        self.assertNotIn('steps: list[dict]', server)
+
 
 if __name__ == '__main__':
     unittest.main()
