@@ -879,10 +879,11 @@ def render_staged(doc, width=None, root_dir=None, fmt='ansi', focus=None):
 
 
 # --- Archify terminal render -------------------------------------------------
-def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
+def render(doc, width=None, root_dir=None, fmt='ansi', focus=None, suspect=None):
     """Archify-themed terminal render: compact cards, swimlanes and orthogonals."""
     from code_diagram_archify import render as render_archify
-    return render_archify(doc, width=width, root_dir=root_dir, fmt=fmt, focus=focus)
+    return render_archify(doc, width=width, root_dir=root_dir, fmt=fmt,
+                          focus=focus, suspect=suspect)
 
 
 # --- ANSI serialization -----------------------------------------------------
@@ -925,10 +926,10 @@ def serialize(grid):
     return '\n'.join(out)
 
 
-def html_page(doc, width=151, root_dir=None):
+def html_page(doc, width=151, root_dir=None, suspect=None):
     """A standalone, viewable HTML document of the diagram — the same cell grid
     as the terminal, served so a browser shows exactly what the pane emits."""
-    frag, meta = render(doc, width=width, root_dir=root_dir, fmt='html')
+    frag, meta = render(doc, width=width, root_dir=root_dir, fmt='html', suspect=suspect)
     return f'''<!doctype html>
 <html lang="en">
 <head>

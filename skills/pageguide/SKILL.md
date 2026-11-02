@@ -154,17 +154,16 @@ alerts without separate explicit authorization.
 Before performing or explaining any application task through MCP, read
 [references/mcp-apps.md](references/mcp-apps.md). Classify the response as
 **completion mode** or **guide mode**. Completion answers cite the final verified
-after-state. Guide mode has a **manual checkpointed-bundle** path and an **auto**
-path. Manual is the default for “show me how”: safely capture all read-only steps (or
-reversible steps with verified rollback), return them as one collection browsed with
-**N/P**, then stop before the first user choice, mutation, sensitive operation or
-unrestorable action. The user replies `done` after performing that checkpoint or
-`allow` to authorize that exact action; verify it before creating the next bundle.
-There is no separate manual-live path. Auto acts without pausing while retaining an
-arrowed before/after screenshot history and pauses only at explicit user-confirmation
-boundaries. Both paths show the highlighted action target first and its independently
-captured after-state second for every completed interaction; never link only the
-after-state when teaching which button was used. Terminal evidence is authoritative.
+after-state. Guide mode has a **manual** path and an **auto** path. Manual is the
+default for “show me how”: the big arrow points at one specific control at a time, in
+order, and the user decides whether to click it. There is no checkpoint, no pause, and
+no `done`/`allow` protocol; a step's `safety.level` is advisory and worth naming in the
+arrow text (for example, "this changes the document"), but it never gates the guide.
+Auto acts on the user's behalf, wrapping each action in `perform` while retaining an
+arrowed before/after screenshot history. Both paths show the highlighted action target
+first and its independently captured after-state second for every completed interaction;
+never link only the after-state when teaching which button was used. Terminal evidence
+is authoritative.
 A live `bigarrow` overlay may render the same target when an accessible element or
 verified global screen bounds exist, but never replaces the saved evidence. For an
 on-screen walkthrough, run the ordered targets through `live_arrow_guide`: each arrow

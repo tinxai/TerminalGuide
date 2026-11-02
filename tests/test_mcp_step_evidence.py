@@ -180,149 +180,100 @@ class MCPStepEvidenceTests(unittest.TestCase):
         self.assertEqual(guide['steps'][0]['action_screenshot_evidence'], ['action-1'])
         self.assertEqual(guide['steps'][0]['after_screenshot_evidence'], ['after-1'])
 
-    def test_manual_guide_reveals_one_action_then_appends_verified_result(self):
+    def test_manual_guide_points_at_each_target_without_gating(self):
         with tempfile.TemporaryDirectory() as temp:
             image = Path(temp) / 'window.png'
             image.write_bytes(png())
-            state = {'cart': 0}
             with patch.object(steps, 'save_snapshot', return_value=['evidence']):
                 trajectory = steps.ActionTrajectory(
-                    'Shop', lambda: str(image), guide_path='manual',
-                    state_capture=lambda: dict(state))
-                request = trajectory.request_user_action(
-                    'add-orange', 'Add an orange', 'Click Add orange.',
-                    'The Add orange button is highlighted.', (0.1, 0.1, 0.3, 0.3),
-                    target={'role': 'button', 'name': 'Add orange'})
-                waiting = trajectory.evidence('guide', 'manual')
-                state['cart'] = 1
-                result = trajectory.record_user_result(
-                    'add-orange', 'Orange added', 'The cart contains one orange.',
-                    (0.6, 0.1, 0.3, 0.3), verify=lambda: state['cart'] == 1,
-                    result_target={'name': 'Cart count', 'screen_bounds': [900, 20, 40, 40]})
-                completed = trajectory.evidence('guide', 'manual')
-        self.assertEqual(request['status'], 'awaiting_user')
-        self.assertTrue(waiting['paused'])
-        self.assertEqual(waiting['next_action']['id'], 'add-orange')
-        self.assertTrue(result['verified'])
-        self.assertEqual(result['actor'], 'human')
-        self.assertFalse(completed['paused'])
-        self.assertIsNone(completed['next_action'])
-        self.assertEqual(result['result_target']['coordinate_space'], 'screen-top-left')
+                    'Numbers', lambda: str(image), guide_path='manual')
+                trajectory.observe(
+                    'open-cell', 'Open the Cell tab', 'Click the Cell tab.',
+                    'The Cell tab is highlighted; click it if you want to.',
+                    (0.1, 0.1, 0.3, 0.3),
+                    target={'role': 'AXRadioButton', 'name': 'Cell'})
+                trajectory.observe(
+                    'pick-red', 'Pick a red fill', 'Click a red swatch.',
+                    'A red swatch is highlighted; click it if you want to.',
+                    (0.5, 0.5, 0.2, 0.2),
+                    target={'role': 'AXButton', 'name': 'red 51'})
+                view = trajectory.evidence('guide', 'manual')
+        self.assertFalse(view['paused'])
+        self.assertEqual(view['delivery'], 'live-arrows')
+        self.assertEqual(view['execution'], 'point-and-decide')
+        self.assertEqual([step['id'] for step in view['steps']],
+                         ['open-cell', 'pick-red'])
+        self.assertEqual(view['steps'][0]['action_screenshot_evidence'], ['evidence'])
         self.assertTrue(steps.validate_manifest(trajectory.manifest()))
 
-    def test_manual_bundle_contains_safe_steps_and_stops_at_checkpoint(self):
-        completed = {
-            'id': 'open-sidebar', 'label': 'Open sidebar', 'status': 'completed',
-            'verified': True, 'actor': 'agent', 'action': 'Open Format.',
-            'observation': 'Format opened.',
-            'safety': steps.safety_record('read_only'),
-            'action_screenshot_evidence': [{'url': 'https://pageguide.invalid/evidence/aaaaaaaaaaaaaaaa/1'}],
-            'after_screenshot_evidence': [{'url': 'https://pageguide.invalid/evidence/bbbbbbbbbbbbbbbb/1'}],
-        }
-        checkpoint = {
-            'id': 'apply-color', 'label': 'Apply color', 'status': 'awaiting_user',
-            'verified': False, 'actor': 'human', 'action': 'Choose the color.',
-            'observation': 'This changes the document.',
-            'safety': steps.safety_record('user_required'), 'checkpoint': True,
-            'action_screenshot_evidence': [{'url': 'https://pageguide.invalid/evidence/cccccccccccccccc/1'}],
-            'after_screenshot_evidence': [],
-        }
-        view = steps.evidence_view([completed, checkpoint], 'guide', 'manual')
-        manifest = steps.bundle_manifest([completed, checkpoint], 'Color walkthrough')
-        self.assertEqual(view['delivery'], 'bundle')
-        self.assertEqual(view['execution'], 'checkpointed-bundle')
-        self.assertEqual(view['bundle_steps'][0]['id'], 'open-sidebar')
-        self.assertEqual(view['checkpoint']['id'], 'apply-color')
-        self.assertEqual(len(manifest['items']), 3)
-        self.assertTrue(manifest['answer'][-1]['text'].startswith('Stop here:'))
-
-    def test_reversible_bundle_action_is_rolled_back_before_returning(self):
+    def test_user_required_step_is_shown_not_gated(self):
+        # A user_required action is recorded with its safety level for the
+        # evidence, but the guide never pauses or waits for confirmation.
         with tempfile.TemporaryDirectory() as temp:
             image = Path(temp) / 'window.png'
             image.write_bytes(png())
-            state = {'panel': False}
-            with patch.object(steps, 'save_snapshot', return_value=[]):
-                trajectory = steps.ActionTrajectory(
-                    'Numbers', lambda: str(image), guide_path='manual',
-                    state_capture=lambda: dict(state))
-                recorded = trajectory.perform(
-                    'open-panel', 'Open panel', 'Open the panel.',
-                    lambda: state.update(panel=True), 'Panel closed.', 'Panel open.',
-                    (0.1, 0.1, 0.2, 0.2), verify=lambda _: state['panel'],
-                    safety='reversible', bundle=True,
-                    rollback=lambda: state.update(panel=False),
-                    verify_rollback=lambda: not state['panel'])
-        self.assertFalse(state['panel'])
-        restoration = recorded['safety']['restoration']
-        self.assertTrue(restoration['attempted'])
-        self.assertTrue(restoration['passed'])
-        self.assertTrue(recorded['safety']['bundle_safe'])
-
-    def test_allow_performs_only_the_named_pending_checkpoint(self):
-        with tempfile.TemporaryDirectory() as temp:
-            image = Path(temp) / 'window.png'
-            image.write_bytes(png())
-            state = {'changed': False}
-            with patch.object(steps, 'save_snapshot', return_value=[]):
+            changed = {'value': False}
+            with patch.object(steps, 'save_snapshot', return_value=['evidence']):
                 trajectory = steps.ActionTrajectory('Numbers', lambda: str(image),
                                                     guide_path='manual')
-                trajectory.request_user_action(
-                    'choose-color', 'Choose color', 'Choose blue.',
-                    'Choosing a color changes the document.', (0.1, 0.1, 0.2, 0.2),
-                    target={'role': 'button', 'name': 'Blue'})
-                completed = trajectory.perform_allowed_action(
-                    'choose-color', lambda: state.update(changed=True),
-                    'Blue is applied.', (0.1, 0.1, 0.2, 0.2),
-                    verify=lambda _: state['changed'])
-        self.assertTrue(state['changed'])
-        self.assertEqual(completed['parent_step'], 'choose-color')
-        self.assertEqual(completed['action'], 'Choose blue.')
-        self.assertEqual(completed['safety']['level'], 'user_required')
-        self.assertFalse(trajectory.evidence('guide', 'manual')['paused'])
-        with self.assertRaisesRegex(ValueError, 'No pending user request'):
-            trajectory.perform_allowed_action(
-                'other-action', lambda: None, 'No.', (0, 0, 1, 1))
+                recorded = trajectory.perform(
+                    'apply-red', 'Apply red', 'Click a red swatch.',
+                    lambda: changed.update(value=True), 'Red swatch highlighted.',
+                    'The cell is red.', (0.5, 0.5, 0.2, 0.2),
+                    verify=lambda _: changed['value'], safety='user_required',
+                    target={'role': 'AXButton', 'name': 'red 51'})
+                view = trajectory.evidence('guide', 'manual')
+        self.assertTrue(changed['value'])
+        self.assertEqual(recorded['safety']['level'], 'user_required')
+        self.assertNotIn('bundle_safe', recorded['safety'])
+        self.assertFalse(view['paused'])
 
-    def test_bundle_rejects_unsafe_or_unrestorable_actions(self):
+    def test_overlay_step_stores_only_the_cropped_overlay(self):
+        # The screenshot already contains the real bigarrow overlay; save it
+        # without a synthetic redraw, cropped to the overlay, so the exact
+        # wording/colour is kept and the payload stays small.
         with tempfile.TemporaryDirectory() as temp:
-            image = Path(temp) / 'window.png'
-            image.write_bytes(png())
-            trajectory = steps.ActionTrajectory('Numbers', lambda: str(image),
-                                                guide_path='manual')
-            arguments = ('change', 'Change', 'Change document.', lambda: None,
-                         'Before.', 'After.', (0, 0, 1, 1))
-            with self.assertRaisesRegex(ValueError, 'read-only or reversible'):
-                trajectory.perform(*arguments, safety='irreversible', bundle=True)
-            with self.assertRaisesRegex(ValueError, 'rollback function'):
-                trajectory.perform(*arguments, safety='reversible', bundle=True)
+            image = Path(temp) / 'screen.png'
+            image.write_bytes(png(200, 120))
+            captured = {}
+            def save(doc, **kwargs):
+                captured.setdefault('docs', []).append(doc)
+                return ['citation']
+            with patch.object(steps, 'save_snapshot', side_effect=save):
+                saved = steps.save_overlay_step(
+                    'App', 1, 'name-event', 'Name the event', 'Click the field.',
+                    'Arrow points at the field.', str(image),
+                    target_region={'x': 50, 'y': 40, 'width': 30, 'height': 20},
+                    overlay_region={'x': 40, 'y': 30, 'width': 100, 'height': 60})
+            visual_doc = captured['docs'][-1]
+        # the crop must byte-match PNGViewport(screenshot).crop(evidence_region)
+        evidence_image.validate_detail_region(visual_doc)
+        # screenshot is the crop (100x60), not the full 200x120 image
+        self.assertEqual((visual_doc['screenshot']['width'],
+                          visual_doc['screenshot']['height']), (100, 60))
+        self.assertEqual((visual_doc['detail_screenshot']['width'],
+                          visual_doc['detail_screenshot']['height']), (100, 60))
+        # target region is relative to the crop origin
+        self.assertEqual((visual_doc['target_region']['x'],
+                          visual_doc['target_region']['y']), (10, 10))
+        self.assertEqual(visual_doc['evidence_region'],
+                         {'x': 0, 'y': 0, 'width': 100, 'height': 60,
+                          'source_sha256': visual_doc['screenshot']['sha256'],
+                          'source_variant': 'annotated'})
+        self.assertEqual(saved['screenshot_evidence'], ['citation'])
 
-    def test_auto_guide_pauses_at_confirmation_boundary_without_acting(self):
+    def test_overlay_region_is_clamped_to_the_image(self):
         with tempfile.TemporaryDirectory() as temp:
-            image = Path(temp) / 'window.png'
-            image.write_bytes(png())
-            actions = []
-            with patch.object(steps, 'save_snapshot', return_value=[]):
-                trajectory = steps.ActionTrajectory('Shop', lambda: str(image), guide_path='auto')
-                pending = trajectory.perform(
-                    'checkout', 'Checkout', 'Submit the order.',
-                    lambda: actions.append('submitted'), 'Checkout is ready.',
-                    'Order submitted.', (0.2, 0.2, 0.3, 0.3),
-                    target={'role': 'button', 'name': 'Submit'},
-                    requires_user_confirmation=True)
-                view = trajectory.evidence('guide', 'auto')
-                completed = trajectory.perform(
-                    'checkout', 'Checkout', 'Submit the order.',
-                    lambda: actions.append('submitted'), 'Checkout is ready.',
-                    'Order submitted.', (0.2, 0.2, 0.3, 0.3),
-                    target={'role': 'button', 'name': 'Submit'},
-                    requires_user_confirmation=True, user_confirmed=True)
-                resumed = trajectory.evidence('guide', 'auto')
-        self.assertEqual(actions, ['submitted'])
-        self.assertEqual(pending['status'], 'awaiting_confirmation')
-        self.assertTrue(view['paused'])
-        self.assertEqual(view['confirmation_requests'][0]['id'], 'checkout-confirmation')
-        self.assertEqual(completed['parent_step'], 'checkout-confirmation')
-        self.assertFalse(resumed['paused'])
+            image = Path(temp) / 'screen.png'
+            image.write_bytes(png(60, 40))
+            with patch.object(steps, 'save_snapshot', return_value=['c']) as save:
+                steps.save_overlay_step(
+                    'App', 1, 's', 'L', 'A', 'O', str(image),
+                    target_region={'x': 10, 'y': 5, 'width': 20, 'height': 10},
+                    overlay_region={'x': 50, 'y': 30, 'width': 200, 'height': 200})
+            doc = save.call_args_list[-1].args[0]
+        self.assertLessEqual(doc['screenshot']['width'], 60)
+        self.assertLessEqual(doc['screenshot']['height'], 40)
 
     def test_auto_guide_records_every_completed_action_pair(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -337,7 +288,7 @@ class MCPStepEvidenceTests(unittest.TestCase):
                     target={'role': 'button', 'name': 'Add bananas'})
                 view = trajectory.evidence('guide', 'auto')
         self.assertFalse(view['paused'])
-        self.assertEqual(view['execution'], 'agent-with-confirmation-gates')
+        self.assertEqual(view['execution'], 'agent-performed')
         self.assertEqual(view['steps'][0]['actor'], 'agent')
         self.assertEqual(view['steps'][0]['action_screenshot_evidence'], ['citation'])
         self.assertEqual(view['steps'][0]['after_screenshot_evidence'], ['citation'])

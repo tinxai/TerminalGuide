@@ -52,7 +52,7 @@ class NativeAppEvidenceTests(unittest.TestCase):
         self.assertIn('QuickTime Player', document['source'])
         self.assertIn('/tmp/tone.wav', document['source'])
 
-    def test_manual_guide_stops_before_adapter_action(self):
+    def test_manual_guide_shows_action_target_without_acting(self):
         with tempfile.TemporaryDirectory() as temp:
             screenshot = Path(temp) / 'window.png'
             def chunk(kind, data):
@@ -70,12 +70,14 @@ class NativeAppEvidenceTests(unittest.TestCase):
                                  return_value={'screenshot': str(screenshot)}), \
                     patch('mcp_step_evidence.save_snapshot', return_value=['evidence']):
                 result = apps.run_demo_trajectory('weather', guide_path='manual')
-        self.assertEqual(result['status'], 'awaiting_user')
+        self.assertEqual(result['status'], 'guided')
         self.assertFalse(result['task_completed'])
         self.assertEqual(result['guide_path'], 'manual')
-        self.assertEqual(result['steps'][-1]['status'], 'awaiting_user')
-        self.assertEqual(result['evidence_views']['guide_manual']['next_action']['id'],
-                         'adapter-action')
+        self.assertEqual(result['steps'][-1]['status'], 'completed')
+        self.assertEqual(result['steps'][-1]['id'], 'adapter-action')
+        manual_view = result['evidence_views']['guide_manual']
+        self.assertFalse(manual_view['paused'])
+        self.assertEqual(manual_view['execution'], 'point-and-decide')
 
     def test_each_app_has_mcp_tool_and_shell_test(self):
         server = (ROOT / 'examples/mcp/native_apps_server.py').read_text(encoding='utf-8')

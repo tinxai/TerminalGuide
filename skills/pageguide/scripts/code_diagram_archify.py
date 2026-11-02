@@ -30,6 +30,7 @@ LANE_LABEL = (251, 191, 36)
 ARROW = (148, 163, 184)
 FAINT = (71, 85, 105)
 SHADOW = (15, 23, 42)
+SUSPECT = (248, 113, 113)  # an edge the verify pass could not back with source
 
 
 def _title_parts(title):
@@ -147,7 +148,8 @@ def draw_lane(grid, stage, color):
     run(grid, left + 2, top, ' ' + label + ' ', fg=LANE_LABEL, bg=BASE, bold=True)
 
 
-def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
+def render(doc, width=None, root_dir=None, fmt='ansi', focus=None, suspect=None):
+    suspect = set(suspect or [])  # edge indices the verify pass flagged as unsupported
     if width is None:
         try:
             width = os.get_terminal_size().columns
@@ -427,18 +429,19 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
 
     # Draw the reserved spine arrows now that cards and lanes exist.
     for route in spine_routes:
+        rc = SUSPECT if route['edge_index'] in suspect else route['color']
         for x in range(route['x0'], route['x1']):
-            put(grid, x, route['line_y'], '┄', fg=route['color'])
+            put(grid, x, route['line_y'], '┄', fg=rc)
         put(grid, route['x1'], route['line_y'], route['arrow'],
-            fg=route['color'], bold=True)
+            fg=rc, bold=True)
         run(grid, route['label_x'], route['label_y'], route['text'],
-            fg=route['color'], bg=BASE, bold=True)
+            fg=rc, bg=BASE, bold=True)
         label_hit = dict(edge=f"edge:{route['edge_index']}",
                          index=route['edge_index'], text=route['text'],
                          x=route['label_x'], y=route['label_y'],
                          width=len(route['text']), height=1,
                          parts=[dict(text=route['text'],
-                                     color=route['color'],
+                                     color=rc,
                                      bold=True, dim=False)])
         edge_hits.append(label_hit)
         relationship_labels.append(label_hit)
@@ -448,7 +451,8 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
 
     # Draw cross-stage bridges.
     for route in cross_routes:
-        color = node_by_index[route['source']]['color']
+        is_suspect = route['edge_index'] in suspect
+        color = SUSPECT if is_suspect else node_by_index[route['source']]['color']
         for y in range(node_layout[route['source']]['bottom'],
                        route['route_y']):
             put(grid, route['sx'], y, '┊', fg=color)
@@ -478,6 +482,8 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
         source, target = route['source'], route['target']
         parts = label_parts(source, target,
                             f" {compact_relation(doc['edges'][route['edge_index']]['label'])}")
+        if is_suspect:
+            parts = [(t, SUSPECT, True, d) for t, c, b, d in parts]
         draw_parts(grid, route['label_x'], route['label_y'], parts,
                    len(label), bg=BASE)
         label_hit = dict(edge=f"edge:{route['edge_index']}",
@@ -497,8 +503,11 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
     for row, (source, target, label, edge_index) in enumerate(ledger, 1):
         source_name = doc['flow'][source].get('short_label') or doc['flow'][source]['label']
         target_name = doc['flow'][target].get('short_label') or doc['flow'][target]['label']
+        tail = '  ⚠ unverified' if edge_index in suspect else '  ┄┄'
         parts = label_parts(source, target,
-                            f" {source_name} · {label} · {target_name}  ┄┄")
+                            f" {source_name} · {label} · {target_name}{tail}")
+        if edge_index in suspect:
+            parts = [(t, SUSPECT, True, d) for t, c, b, d in parts]
         draw_parts(grid, 2, ledger_top + row, parts, usable)
 
     # Source evidence panel
@@ -567,6 +576,8 @@ def render(doc, width=None, root_dir=None, fmt='ansi', focus=None):
     for key, pal in KIND.items():
         run(grid, lx, legend_y + 2, pal['icon'] + ' ' + key + '  ', fg=pal['accent'])
         lx += len(key) + 4
+    if suspect:
+        run(grid, lx + 2, legend_y + 2, '⚠ unverified edge', fg=SUSPECT, bold=True)
     run(grid, 2, legend_y + 3,
         'click stage/card to zoom · click line to highlight · click source ↗ for evidence',
         fg=MUTED, dim=True)
