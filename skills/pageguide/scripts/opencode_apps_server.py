@@ -159,7 +159,9 @@ mcp = FastMCP(
         'returned target unchanged into an ArrowStep; (5) call live_arrow_guide once with '
         'the complete ordered step list. If typing or a click must reveal controls that do '
         'not exist yet, finish the current list and begin one new phase after the UI changes. '
-        'Never inspect server source, invent target data, or narrate an unresolved control.'
+        'After the final target click, the server automatically shows a green Done notification '
+        'with an X close button; do not create a separate completion step. Never inspect server '
+        'source, invent target data, or narrate an unresolved control.'
     ),
 )
 

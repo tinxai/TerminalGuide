@@ -141,6 +141,11 @@ For the packaged `pageguide-apps` MCP server, follow one structured sequence:
    end that phase, observe the changed UI, and submit one new ordered list for the
    newly visible controls.
 
+After the final target click, PageGuide automatically displays a green **Done**
+notification over the app with an **X** button. The user dismisses it; agents must
+not add a fake completion target to the step list. Interrupted guides do not display
+the Done notification.
+
 The MCP schema distinguishes `kind: "accessibility"` targets (an exact verified
 `name` and optional `role`) from `kind: "screen_bounds"` targets (exactly four
 verified global desktop coordinates). Never inspect the server source to infer

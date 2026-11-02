@@ -179,7 +179,8 @@ the tools in this order: (1) `app_arrow_status`; (2) `open_supported_app` if nee
 complete ordered list. If typing or a click must reveal controls that do not exist yet,
 finish the current list, observe the changed UI, then make one new list for that phase.
 Never inspect server source, guess coordinates, narrate an unresolved target, or make
-one guide call per already verified step.
+one guide call per already verified step. After the final target click, the server shows
+a green **Done** notification with an **X** button; do not add a synthetic Done step.
 
 The local `pageguide-native-apps` MCP example supports Voice Memos, CapCut,
 Stickies, QuickTime Player and Weather. Each toy task returns separate normal

@@ -337,9 +337,14 @@ class MCPStepEvidenceTests(unittest.TestCase):
         result = steps.run_live_arrow_guide(
             guide, runner=runner, clock=lambda: next(moments))
         self.assertTrue(result['completed'])
-        self.assertEqual(len(calls), 2)
+        self.assertEqual(len(calls), 3)
         self.assertEqual(result['events'][1]['transition_ms'], 12.0)
         self.assertEqual(result['max_transition_ms'], 12.0)
+        done = calls[-1]
+        self.assertEqual(done[done.index('--text') + 1], 'Done')
+        self.assertIn('--close-button', done)
+        self.assertIn('green', done)
+        self.assertEqual(result['completion_notification']['status'], 'dismissed')
 
     def test_live_arrow_guide_stops_when_arrow_is_closed_without_target_click(self):
         guide = [{'id': 'one', 'label': 'One', 'action': 'Click one.',
@@ -355,6 +360,16 @@ class MCPStepEvidenceTests(unittest.TestCase):
         self.assertFalse(result['completed'])
         self.assertEqual(result['stopped_at'], 1)
         self.assertEqual(len(result['events']), 1)
+
+    def test_done_notification_focuses_the_app_and_has_a_close_button(self):
+        guide = [{'id': 'save', 'action': 'Click Save.',
+                  'target': {'application': 'Numbers', 'window': 'Budget',
+                             'name': 'Save', 'source': 'accessibility'}}]
+        command = steps.completion_bigarrow_command(guide)
+        self.assertEqual(command[command.index('--window') + 1], 'Numbers:Budget')
+        self.assertEqual(command[command.index('--text') + 1], 'Done')
+        self.assertIn('--close-button', command)
+        self.assertIn('--no-animation', command)
 
     def test_bigarrow_uses_verified_global_bounds_for_action_and_confirmation(self):
         step = {
