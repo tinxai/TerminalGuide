@@ -237,6 +237,9 @@ def main(argv=None):
     if argv and argv[0] == "inbox":
         from evidence_index import main as inbox_main
         return inbox_main(argv[1:])
+    if argv and argv[0] == "voice":
+        from voice import main as voice_main
+        return voice_main(argv[1:])
     if argv and argv[0] == "terms":
         from terms import main as terms_main
         return terms_main(argv[1:])
@@ -259,6 +262,7 @@ def main(argv=None):
     sub.add_parser("dashboard", help="Full-screen view of every agent and its evidence")
     sub.add_parser("conflicts", help="Find where parallel agents (git worktrees) changed the same lines")
     sub.add_parser("clarify", help="Mark the hard-to-read spots in a text and show a plain version beside each")
+    sub.add_parser("voice", help="Speak to your agent: record, transcribe on this machine, copy the text")
     sub.add_parser("terms", help="Remember which jargon was already explained, so answers explain only new terms")
     sub.add_parser("inbox", help="List recent evidence from every agent on this machine")
     find = sub.add_parser("find", help="Find literal text in a saved log or source, with line references")
