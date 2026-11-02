@@ -72,6 +72,7 @@ class AnimatedEvidenceTests(unittest.TestCase):
         self.assertIn(data[:6], (b'GIF89a', b'GIF87a'))
         self.assertEqual(struct.unpack('<HH', data[6:10]), (8, 6))
         self.assertEqual(data[-1], 0x3b)  # trailer
+        self.assertNotIn(b'NETSCAPE2.0', data)  # one-shot: final frame remains visible
 
     def test_write_gif_default(self):
         out = self.root / 'build.gif'

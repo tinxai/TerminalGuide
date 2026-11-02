@@ -1,6 +1,6 @@
 ---
 name: pg
-description: Find evidence in logs, explain jargon, create code walkthroughs and source-linked terminal architecture diagrams, and retrieve visual image evidence with PixelRAG or image search. Use for PageGuide requests, code/log explanations, architecture/component/pipeline/flow diagrams, visual questions, and website FIND or GUIDE tasks.
+description: Find evidence in logs, explain jargon, create code walkthroughs and source-linked terminal architecture diagrams, verify local macOS app tasks with separate text and screenshot evidence, and retrieve visual image evidence with PixelRAG or image search. Use for PageGuide requests, code/log explanations, Apple Numbers, Calendar, Voice Memos, CapCut, Stickies, QuickTime Player or Weather tasks, architecture/component/pipeline/flow diagrams, visual questions, and website FIND or GUIDE tasks.
 ---
 
 # PageGuide
@@ -123,6 +123,70 @@ return the collection's URLs. Each opens the same answer, evidence list and
 selected image in one pane, with source-linked explanation and annotation cards.
 Include only captures relevant to this answer. Code/process walkthroughs keep
 their code workspace.
+
+## Apple Numbers
+
+For an authorized Apple Numbers task on macOS, create the toy sales workbook,
+check and highlight the selected revenue row, and save terminal evidence with:
+
+    python3 SKILL_DIR/scripts/pageguide.py numbers demo --select lowest --cite --screenshot -o ~/Desktop/PageGuide-Numbers-Demo.numbers
+
+Use `--select highest` for the top-revenue row. Pass `--force` only when the user
+authorizes replacing that output. The command never edits an existing workbook
+by default. macOS may ask once for permission to let the terminal control Numbers.
+
+## Apple Calendar
+
+For an authorized Apple Calendar demo on macOS, create ten private events in a
+dedicated `PageGuide Demo` calendar and save one terminal citation per event:
+
+    python3 SKILL_DIR/scripts/pageguide.py calendar demo --cite --screenshot
+
+Use `--screenshot` when the user wants visual verification in the terminal pane;
+it embeds the actual native app window and the checked text remains under **D**.
+The events have no attendees or alerts. If managed demo events already exist,
+the command refuses to duplicate them; pass `--force` only when the user asks
+to replace those PageGuide-prefixed events. Never add attendees, invitations or
+alerts without separate explicit authorization.
+
+## Other native macOS apps through MCP
+
+Before performing or explaining any application task through MCP, read
+[references/mcp-apps.md](references/mcp-apps.md). Classify the response as
+**completion mode** or **guide mode**. Completion answers cite the final verified
+after-state. Guide mode has a **manual checkpointed-bundle** path and an **auto**
+path. Manual is the default for “show me how”: safely capture all read-only steps (or
+reversible steps with verified rollback), return them as one collection browsed with
+**N/P**, then stop before the first user choice, mutation, sensitive operation or
+unrestorable action. The user replies `done` after performing that checkpoint or
+`allow` to authorize that exact action; verify it before creating the next bundle.
+There is no separate manual-live path. Auto acts without pausing while retaining an
+arrowed before/after screenshot history and pauses only at explicit user-confirmation
+boundaries. Both paths show the highlighted action target first and its independently
+captured after-state second for every completed interaction; never link only the
+after-state when teaching which button was used. Terminal evidence is authoritative.
+A live `bigarrow` overlay may render the same target when an accessible element or
+verified global screen bounds exist, but never replaces the saved evidence. For an
+on-screen walkthrough, run the ordered targets through `live_arrow_guide`: each arrow
+uses `--until-click --follow --no-animation`; a target click immediately starts the
+next arrow, while closing the arrow or losing the target stops the sequence.
+
+The local `pageguide-native-apps` MCP example supports Voice Memos, CapCut,
+Stickies, QuickTime Player and Weather. Each toy task returns separate normal
+PageGuide text evidence and native-window screenshot evidence plus ordered MCP
+steps. Every action keeps the exact target outline separate from a native-resolution
+contextual crop (at least 640×360 when the source permits), then captures the after
+state independently. This keeps buttons sharp and preserves enough toolbar and window
+context to teach where they are. The direct CLI is:
+
+    python3 SKILL_DIR/scripts/pageguide.py apps demo APP --cite --screenshot
+
+Voice Memos only launches (it never records); CapCut only launches (no import,
+edit, export, sign-in or publishing); Stickies creates a local test note;
+QuickTime opens a generated one-second tone; Weather searches for San Francisco.
+Voice Memos and CapCut screenshots require `--allow-private-window` because those
+windows may reveal existing item names. Do not bypass that gate without explicit
+user authorization.
 
 ## Inputs and routing
 

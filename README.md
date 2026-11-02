@@ -514,6 +514,60 @@ PowerPoint (copies older than 7 days are also cleaned up). Other citations still
 `pg pdf pptx CITATION_URL -o marked.pptx --open`. The deck needs the same slide count as the
 PDF (hidden slides are not exported), and it must not change after you cite it.
 
+## Apple Numbers and Calendar evidence
+
+On macOS, PageGuide can create a checked Apple Numbers workbook, highlight the
+selected revenue row, and print a terminal citation:
+
+```sh
+pg numbers demo --select lowest --cite --screenshot -o ~/Desktop/PageGuide-Numbers-Demo.numbers
+./test-numbers-app-evidence.sh  # screenshot + normal text evidence
+```
+
+It can also create ten private half-hour events in a dedicated `PageGuide Demo`
+calendar and return one terminal citation per event:
+
+```sh
+pg calendar demo --cite --screenshot
+./test-calendar-app-evidence.sh  # screenshot + ten normal text citations
+./test-numbers-mcp-evidence.sh   # same toy task through real MCP stdio
+./test-calendar-mcp-evidence.sh  # same toy task through real MCP stdio
+```
+
+The Calendar events have no attendees or alerts. `--screenshot` embeds the actual
+application window in every returned citation, so the terminal evidence pane opens
+visually; press **D** there for the checked text details. Both helpers refuse to
+replace their managed output by default; use `--force` only when replacement is intended.
+
+Five additional local macOS toy tasks have real MCP stdio tools, normal text evidence,
+and native-window screenshot evidence. MCP responses also contain an ordered `steps`
+list: connection, relevant button/control, and verified result. Guide responses support
+`guide_path="manual"` (return one browsable bundle of safe/reversible steps and stop
+at a human checkpoint) and `guide_path="auto"` (perform safe steps while retaining every
+arrowed before/after frame, pausing only for user-confirmation boundaries). Reversible
+bundle preparation requires verified rollback; unsafe or unspecified actions are never
+pre-executed. Every step highlights its Action/Observed
+text lines and has a screenshot with a bright target rectangle that opens on a focused crop,
+so reviewers can inspect the interaction instead of only the final state. The MCP
+`live_arrow_guide` tool can also run ordered accessible targets (or verified global screen
+rectangles) through `bigarrow point --until-click`: clicking the highlighted control advances
+immediately to the next no-animation arrow. Closing an arrow or losing a target stops the
+sequence. When several files are open, a target `window`/`document` focuses the exact file
+before drawing its arrow. Terminal evidence remains authoritative:
+
+```sh
+./test-voice-memos-mcp-evidence.sh  # opens without recording
+./test-capcut-mcp-evidence.sh       # opens without import/export/publish
+./test-stickies-mcp-evidence.sh     # creates a local PageGuide note
+./test-quicktime-mcp-evidence.sh    # opens a generated one-second test tone
+./test-weather-mcp-evidence.sh      # auto: searches for San Francisco
+PAGEGUIDE_GUIDE_PATH=manual ./test-weather-mcp-evidence.sh  # waits on one highlighted action
+```
+
+Voice Memos and CapCut may expose existing item names in their windows. Their screenshot
+tests therefore require `PAGEGUIDE_ALLOW_PRIVATE_APP_SCREENSHOT=1` after review. Run all
+five with `test-native-apps-mcp-evidence.sh all` and that environment variable.
+
 ## Requirements
 
 | Needed for | Requirement |

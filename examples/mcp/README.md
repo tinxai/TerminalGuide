@@ -55,6 +55,131 @@ pi mcp list
 Run `/reload` and `/mcp` in Pi, then ask it to call `create_evidence_flow` with
 `headed: true`.
 
+## Interactive diagram test cases
+
+Run the tldraw-to-terminal architecture pipeline from the repository root:
+
+```sh
+./test-pageguide-diagrams.sh              # architecture pipeline (default)
+./test-pageguide-diagrams.sh architecture # same explicit case
+./test-pageguide-diagrams.sh source       # terminal-only architecture
+./test-pageguide-diagrams.sh smoke        # small two-node tldraw conversion
+./test-pageguide-diagrams.sh all          # all three cases
+```
+
+The main architecture case first reads the current PageGuide CLI, workspace
+model, snapshot store, citation resolver, and terminal viewer implementation.
+Through the local MCP server, tldraw then draws the resulting five-node,
+five-edge architecture and verifies every rendered rectangle, label, arrow, and
+build frame. The exact same graph is saved as a source-linked PageGuide workspace
+whose interactive diagram opens first in the terminal. Ctrl-click its citation,
+use the arrow keys to select nodes, Enter to open exact source, `G` to switch
+between diagram and source, and `L` to toggle the diagram outline. Every tldraw
+label is checked to fit completely inside a rectangle. The browser animation and
+shareable GIF play once and remain on the completed final drawing; press or click
+`U Replay` in PageGuide to watch the terminal animation again. These
+tests save only local artifacts and do not sign in, share, or publish a tldraw
+document.
+
+## Remote Figma and Progress Tracker tests
+
+These tests use Pi's configured remote MCP connections and then convert the
+completed MCP tool results into persistent PageGuide evidence:
+
+```sh
+./test-figma-mcp-evidence.sh
+./test-progress-tracker-mcp-evidence.sh
+```
+
+The Figma test creates a disposable two-node FigJam flow, reads it back, downloads
+Figma's rendered PNG, and returns a PageGuide Web Evidence citation. Set
+`FIGMA_PLAN_KEY=team::...` when the authenticated account has multiple plans.
+The Progress Tracker test creates one uniquely named high-priority task in the
+`PageGuide MCP Tests` project, reads the same open ID back, opens the native
+macOS app, captures its real application window, then completes and verifies the
+task before returning a PageGuide screenshot-evidence citation. Override the
+project with `PAGEGUIDE_PROGRESS_TEST_PROJECT` or the app bundle with
+`PAGEGUIDE_PROGRESS_APP`. macOS Screen Recording permission is required for the
+terminal or Herdr process; the script checks this before creating test data.
+Neither script records OAuth credentials or bearer tokens; Pi resolves its
+existing MCP authentication. Native MCP application runs accept a screenshot
+artifact through `remote_evidence.py --screenshot FILE`; the resulting citation
+opens the real app window in PageGuide's visual evidence pane, with **D** toggling
+the verified tool-result details. `capture_macos_window.py` captures obscured
+windows by ID and does not require PyObjC:
+
+```sh
+python3 examples/mcp/capture_macos_window.py \
+  --app '/Applications/Progress Tracker.app' \
+  --owner 'Progress Tracker' \
+  --output /tmp/progress-tracker.png
+```
+
+Both scripts use an ephemeral Pi session and remove
+the raw tool-event log after evidence extraction. Set `PAGEGUIDE_PI_MODEL` to
+select a specific Pi model.
+
+## Numbers and Calendar MCP evidence tests
+
+The local `pageguide-numbers-calendar` stdio server exposes toy workbook and
+private-event tools. Both return separate normal text and screenshot citations,
+plus an ordered `steps` list. Every step has highlighted Action/Observed text
+lines and a screenshot with a bright border around the relevant app title, table
+row, button, calendar region or verified result. Each opens on its focused crop.
+**C** toggles crop/full,
+**O** compares the untouched screenshot, and **D** shows the observation:
+
+```sh
+./test-numbers-mcp-evidence.sh
+./test-calendar-mcp-evidence.sh
+```
+
+Numbers highlights the lowest-revenue row. Calendar replaces only its ten managed
+`PageGuide Demo Event` entries and adds no attendees or alerts.
+
+## Native macOS app evidence tests
+
+`native_apps_server.py` exposes standard MCP tools for the supported native apps.
+Every tool performs a small local toy task and returns final text/screenshot
+citations plus three inspectable stages: MCP connection, the relevant app control
+or content, and final verification. Every stage highlights its Action/Observed
+text lines and has a screenshot with a bright target rectangle that opens on
+a focused crop; **C** toggles crop/full, **O** shows the untouched original, and
+**N/P** moves through evidence.
+
+```sh
+# Automatic: performs the toy action and records every before/after frame.
+./test-weather-mcp-evidence.sh
+
+# Manual: returns one safe-step collection and stops at the next human checkpoint.
+PAGEGUIDE_GUIDE_PATH=manual ./test-weather-mcp-evidence.sh
+
+./test-stickies-mcp-evidence.sh
+./test-quicktime-mcp-evidence.sh
+PAGEGUIDE_ALLOW_PRIVATE_APP_SCREENSHOT=1 ./test-voice-memos-mcp-evidence.sh
+PAGEGUIDE_ALLOW_PRIVATE_APP_SCREENSHOT=1 ./test-capcut-mcp-evidence.sh
+```
+
+Voice Memos is opened without recording. CapCut is opened without importing,
+editing, exporting, signing in or publishing. Stickies creates a local-only note,
+QuickTime opens a generated one-second WAV, and Weather searches for San Francisco.
+The private-window gate exists because Voice Memos and CapCut can display existing
+item names. The server uses MCP over stdio and neither sends screenshots nor app
+data over the network.
+
+For an on-screen click-to-advance walkthrough, call `live_arrow_guide` with an
+application and ordered steps. Each target can use an accessible `name`/`role` or
+`screen_bounds`. The tool blocks while `bigarrow` watches the click, then shows the
+next arrow immediately; `bigarrow` 0.5.1+ and Accessibility permission are required.
+
+Register the server with Pi using the MCP Python environment:
+
+```sh
+pi mcp add pageguide-native-apps --exposure direct -- \
+  "$HOME/.local/share/pageguide-mcp-venv/bin/python" \
+  "$PWD/examples/mcp/native_apps_server.py"
+```
+
 ## Scratch MCP evidence test
 
 This example provides a real local MCP server over stdio. Its

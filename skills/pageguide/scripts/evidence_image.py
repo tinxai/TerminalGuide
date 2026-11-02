@@ -157,8 +157,10 @@ def _write_gif_pillow(frames, path, delay_ms):
     from io import BytesIO
     from PIL import Image  # Optional: present in the demo venv, not required by the skill.
     images = [Image.open(BytesIO(data)).convert('RGB') for data in frames]
+    # Omit the GIF loop extension: play once and leave the completed drawing on
+    # its final frame. PageGuide's terminal viewer provides U Replay explicitly.
     images[0].save(str(path), save_all=True, append_images=images[1:],
-                   duration=max(MIN_DELAY_MS, delay_ms), loop=0, disposal=2, optimize=False)
+                   duration=max(MIN_DELAY_MS, delay_ms), disposal=2, optimize=False)
 
 
 def _web_palette():
@@ -263,7 +265,8 @@ def _write_gif_pure(frames, path, delay_ms):
             raise ValueError('All GIF frames must share one size.')
         frame_blocks.append(_lzw(_quantize(rgb, frame_width * frame_height)))
     buffer += _struct.pack('<HH', width, height) + bytes((0xF7, 0, 0)) + palette
-    buffer += b'\x21\xff\x0bNETSCAPE2.0\x03\x01\x00\x00\x00'
+    # No NETSCAPE loop extension: standards-compliant viewers play once and
+    # retain the last rendered frame instead of jumping back to the beginning.
     for block in frame_blocks:
         buffer += b'\x21\xf9\x04\x00' + _struct.pack('<H', delay_cs) + b'\x00\x00'
         buffer += b'\x2c' + _struct.pack('<HHHH', 0, 0, width, height) + b'\x00' + bytes((8,))
