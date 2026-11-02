@@ -252,6 +252,12 @@ def main(argv=None):
     workspace = sub.add_parser("workspace", help="Save a multi-file code walkthrough with file tabs, a tree and a linked flow")
     workspace.add_argument("manifest", help="JSON manifest of explicit files, annotations and flow links")
     workspace.add_argument("--json", action="store_true", help="Print structured citation data")
+    workspace.add_argument(
+        "--verify", action="store_true",
+        help="Check authored edges against the cited source (structural oracle) and print a report instead of saving")
+    workspace.add_argument(
+        "--strict", action="store_true",
+        help="With --verify, treat an unsupported cross-file edge as an error (non-zero exit)")
     collection = sub.add_parser('collection',help='Group an answer and PDF/web/image citations in one evidence pane')
     collection.add_argument('manifest',help='JSON answer claims and explicit saved evidence citations')
     collection.add_argument('--json',action='store_true',help='Print structured citation data')
@@ -308,8 +314,17 @@ def main(argv=None):
             return 0
         if args.action == "workspace":
             from workspace_model import build_workspace
+            doc = build_workspace(args.manifest)
+            if args.verify:
+                from workspace_verify import verify_workspace, format_report
+                findings, summary = verify_workspace(doc, strict=args.strict)
+                if args.json:
+                    print(json.dumps({"summary": summary, "findings": findings}, ensure_ascii=True))
+                else:
+                    print(format_report(doc, findings, summary))
+                return 1 if summary["errors"] else 0
             from herdr_integration import save_snapshot
-            citations = save_snapshot(build_workspace(args.manifest))
+            citations = save_snapshot(doc)
             if args.json:
                 print(json.dumps(citations, ensure_ascii=True))
             else:

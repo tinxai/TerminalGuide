@@ -48,15 +48,15 @@ doc = build_workspace(sys.argv[1])
 overview, overview_meta = render(doc, width=151, root_dir=doc['root'])
 overview_text = plain(overview)
 assert 'STAGES · click to zoom' in overview_text
-assert 'STAGE 03 / ONLINE RAG' in overview_text
+assert '03 · ONLINE RAG' in overview_text
 assert 'STAGE HANDOFFS' in overview_text
 assert 'LEGEND' in overview_text
-assert '┄┄ relationship ▷' in overview_text and 'color-safe crossing' in overview_text
-assert overview_meta['crossing_policy'] == 'horizontal-overpass'
+assert '─▶ relationship' in overview_text  # crossing guarantee is asserted via meta below
+assert overview_meta['crossing_policy'] == 'orthogonal-lanes'
 assert overview_meta['labeled_route_edges'] == overview_meta['routed_edge_ids']
-assert 'writes raw ▷' in overview_text
+assert ' writes ' in overview_text  # consecutive-card bus label (compacted to one word)
 assert '[15]→[14] Retriever · searches chunks · Vector index' in overview_text
-assert '[15]→[14] searches chunks ▷' in overview_text
+assert '[15]→[14] searches chunks' in overview_text
 assert overview_meta['stage_routes'] > 0
 assert overview_meta['width'] == 151
 edge_hit = [hit for hit in overview_meta['edge_hits'] if hit['index'] == 10][-1]
@@ -70,8 +70,9 @@ assert edge_meta['focus_edge'] == 10
 assert len(edge_meta['nodes']) == len(doc['flow'])
 assert sum(node['highlighted'] for node in edge_meta['nodes']) == 2
 assert 'CONNECTION HIGHLIGHT · [15] → [14]' in plain(edge_view)
-assert edge_meta['corridor_counts']['left'] > 0
-assert edge_meta['corridor_counts']['right'] > 0
+# Focus keeps the full system map and dims the rest (no separate corridor panel);
+# cross-stage routing now lives on the overview as labeled stage routes.
+assert sum(not node['highlighted'] for node in edge_meta['nodes']) == len(doc['flow']) - 2
 assert edge_meta['width'] == 220
 
 online_rag = next(hit for hit in overview_meta['stage_hits']
