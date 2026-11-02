@@ -3,10 +3,11 @@
 import json
 import shutil
 import subprocess
+from typing import Annotated, Literal
 
 import anyio
 from mcp.server.fastmcp import FastMCP
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field
 
 from mcp_step_evidence import run_live_arrow_guide
 
@@ -18,27 +19,37 @@ APPS = {
 }
 
 
-class ArrowTarget(BaseModel):
-    """One verified live-screen target. Prefer the object returned by probe_app_target."""
-    name: str | None = Field(
-        default=None, description='Exact macOS Accessibility label verified by probe_app_target.')
+class AccessibilityTarget(BaseModel):
+    """A named macOS Accessibility control verified by probe_app_target."""
+    kind: Literal['accessibility'] = Field(
+        default='accessibility', description='Select the named Accessibility target form.')
+    name: str = Field(
+        description='Exact macOS Accessibility label verified by probe_app_target.')
     role: str | None = Field(
         default=None, description='Optional Accessibility role such as AXButton or AXTextField.')
-    source: str = Field(
-        default='accessibility', description='Target provenance; use accessibility for named controls.')
-    screen_bounds: list[float] | None = Field(
-        default=None, min_length=4, max_length=4,
-        description='Verified global [x, y, width, height] points; never screenshot fractions.')
-    application: str | None = Field(
-        default=None, description='Filled by the server from the application argument.')
+    source: Literal['accessibility'] = Field(
+        default='accessibility', description='Verified semantic target provenance.')
     window: str | None = Field(
         default=None, description='Optional exact window or document title.')
 
-    @model_validator(mode='after')
-    def require_semantic_name_or_bounds(self):
-        if not self.name and self.screen_bounds is None:
-            raise ValueError('A target needs a verified Accessibility name or screen_bounds.')
-        return self
+
+class ScreenBoundsTarget(BaseModel):
+    """A checked global desktop rectangle supplied by a trusted visual adapter."""
+    kind: Literal['screen_bounds'] = Field(
+        default='screen_bounds', description='Select the verified rectangle target form.')
+    screen_bounds: list[float] = Field(
+        min_length=4, max_length=4,
+        description='Exactly [x, y, width, height] in global points; never screenshot fractions.')
+    source: Literal['checked-coordinates'] = Field(
+        default='checked-coordinates', description='Marks bounds as independently verified.')
+    window: str | None = Field(
+        default=None, description='Optional exact window or document title.')
+
+
+ArrowTarget = Annotated[
+    AccessibilityTarget | ScreenBoundsTarget,
+    Field(discriminator='kind'),
+]
 
 
 class ArrowStep(BaseModel):
@@ -47,7 +58,7 @@ class ArrowStep(BaseModel):
     label: str | None = Field(default=None, description='Short human-readable step label.')
     action: str = Field(description='Complete instruction shown in the arrow sign.')
     target: ArrowTarget = Field(
-        description='Verified target; copy probe_app_target.target here unchanged.')
+        description='Verified target. For named controls, copy probe_app_target.target unchanged.')
 
 
 def application_name(value):
@@ -97,6 +108,7 @@ def normalize_steps(application, steps, window=''):
         item.setdefault('id', f'live-step-{index}')
         item.setdefault('label', f'Step {index}')
         target = dict(item.get('target') or {})
+        target.pop('kind', None)
         target['application'] = application
         if window:
             target.setdefault('window', window)
@@ -128,10 +140,10 @@ def probe_target(application, name, role='', window=''):
     resolved = (payload or {}).get('target') or {}
     detail = resolved.get('detail') or {}
     verified_target = {
+        'kind': 'accessibility',
         'name': name,
         'role': role or detail.get('role'),
         'source': 'accessibility',
-        'application': application,
     }
     if window:
         verified_target['window'] = window
@@ -142,11 +154,12 @@ mcp = FastMCP(
     'pageguide-apps',
     instructions=(
         'Local-only live PageGuide arrows for Numbers, Weather, and Stickies. '
-        'Call app_arrow_status first and open_supported_app when the requested app is not '
-        'running. Use probe_app_target to verify each accessible name. Copy its structured '
-        '`target` result unchanged into each step.target, then call live_arrow_guide once '
-        'with the complete ordered steps that are currently knowable. Never inspect server '
-        'source, invent screen bounds, or claim that an unresolved target was highlighted.'
+        'Workflow: (1) call app_arrow_status; (2) call open_supported_app if needed; '
+        '(3) call probe_app_target for every currently visible named control; (4) copy each '
+        'returned target unchanged into an ArrowStep; (5) call live_arrow_guide once with '
+        'the complete ordered step list. If typing or a click must reveal controls that do '
+        'not exist yet, finish the current list and begin one new phase after the UI changes. '
+        'Never inspect server source, invent target data, or narrate an unresolved control.'
     ),
 )
 
@@ -180,7 +193,7 @@ def probe_app_target(application: str, name: str, role: str = '', window: str = 
 @mcp.tool()
 async def live_arrow_guide(application: str, steps: list[ArrowStep], duration: int = 300,
                            window: str = '') -> dict:
-    """Show the complete ordered guide; each target click advances to the next step."""
+    """Run one complete visible-control phase; each target click advances immediately."""
     app = application_name(application)
     normalized = normalize_steps(app, steps, window=window)
     return await anyio.to_thread.run_sync(

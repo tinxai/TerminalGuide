@@ -173,9 +173,13 @@ For OpenCode, the packaged `pageguide-apps` MCP server supports Numbers, Weather
 Stickies. If its tools are unavailable, tell the user to run
 `python3 SKILL_DIR/scripts/pageguide.py setup --opencode-mcp`, then `/reload`; do not
 send an OpenCode user to Claude Desktop or Claude.ai Computer Use settings. Call
-`app_arrow_status`, use `open_supported_app` if needed, verify named controls with
-`probe_app_target`, and only then call `live_arrow_guide`. Never guess a cell's screen
-coordinates or claim that an unresolved control received an arrow.
+the tools in this order: (1) `app_arrow_status`; (2) `open_supported_app` if needed;
+(3) `probe_app_target` for every currently visible named control; (4) copy each returned
+`target` unchanged into an `ArrowStep`; (5) call `live_arrow_guide` **once** with the
+complete ordered list. If typing or a click must reveal controls that do not exist yet,
+finish the current list, observe the changed UI, then make one new list for that phase.
+Never inspect server source, guess coordinates, narrate an unresolved target, or make
+one guide call per already verified step.
 
 The local `pageguide-native-apps` MCP example supports Voice Memos, CapCut,
 Stickies, QuickTime Player and Weather. Each toy task returns separate normal
