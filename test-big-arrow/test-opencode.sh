@@ -1,6 +1,6 @@
 #!/bin/sh
-# Freshly install PageGuide from GitHub main, configure its OpenCode app-arrow
-# server, and open a clean interactive test session.
+# Freshly install PageGuide, its bigarrow runtime, and its OpenCode MCP server,
+# then open an unprompted clean session for normal feature use.
 set -eu
 
 REPOSITORY="https://github.com/tinxai/pageguide_terminal.git"
@@ -31,12 +31,25 @@ cleanup() {
 }
 trap cleanup EXIT HUP INT TERM
 
-for command in git node npx python3 opencode bigarrow; do
+for command in git node npx python3 opencode; do
     command -v "$command" >/dev/null 2>&1 || {
         echo "Error: $command is required and was not found on PATH." >&2
         exit 1
     }
 done
+
+install_bigarrow() {
+    if command -v bigarrow >/dev/null 2>&1; then
+        return
+    fi
+    command -v brew >/dev/null 2>&1 || {
+        echo "Error: Homebrew is required to install bigarrow on macOS." >&2
+        echo "Install Homebrew from https://brew.sh, then run this script again." >&2
+        exit 1
+    }
+    echo "Installing bigarrow and its runtime dependencies..."
+    brew install franzenzenhofer/tap/bigarrow
+}
 
 node -e '
 const [major, minor] = process.versions.node.split(".").map(Number)
@@ -66,6 +79,8 @@ fi
 
 echo "PageGuide source: $SOURCE_LABEL"
 echo
+
+install_bigarrow
 
 # Verify the remote snapshot before replacing a working global installation.
 STAGING_HOME=$(mktemp -d "${TMPDIR:-/tmp}/pageguide-source-check.XXXXXX")
@@ -150,31 +165,14 @@ printf '%s\n' "$MCP_LIST" | grep -q 'pageguide-apps.*connected' || {
 }
 
 mkdir -p "$WORKSPACE"
-cat > "$WORKSPACE/TESTING.md" <<EOF
-# PageGuide live-arrow test
-
-Installed source:
-
-\`$SOURCE_LABEL\`
-
-Start with this safe one-control test:
-
-> Use the pg skill and pageguide-apps tools. Check app-arrow status, open Weather,
-> verify the accessible Search target, and display a live big arrow pointing to
-> Search. Wait for me to click it. Do not give me text-only instructions.
-
-The arrow should disappear when you click Search. You can then ask for an ordered
-multi-step guide in Numbers or Stickies. PageGuide must verify every accessible
-target and must not guess screen coordinates.
-EOF
 
 echo
-echo "Fresh installation and MCP checks passed."
+echo "Fresh installation, dependencies, and MCP checks passed."
 echo "Receipt:  $RECEIPT"
 echo "Workspace: $WORKSPACE"
 echo
 echo "Starting a clean standalone OpenCode session."
-echo "Ask the question in TESTING.md when OpenCode opens."
+echo "Ask your normal app-guide question; no test prompt is injected."
 echo
 
 cd "$WORKSPACE"

@@ -1,8 +1,10 @@
 # Big-arrow fresh-install tests
 
-These scripts install a copied PageGuide skill snapshot, configure the local
-`pageguide-apps` MCP server, verify `bigarrow`, and open a clean test workspace
-outside this repository.
+These scripts provision the feature and nothing else. They freshly install a
+copied PageGuide skill snapshot, install `bigarrow` through Homebrew when needed,
+install the Python MCP dependency, register the local `pageguide-apps` server,
+verify permissions and connectivity, and open a clean agent workspace outside
+this repository.
 
 Test unmerged changes from this checkout:
 
@@ -20,5 +22,6 @@ GitHub `main` commit:
 ```
 
 Each script preflights its selected source before asking to replace an existing
-global `pg` installation. The generated `TESTING.md` contains the Weather Search
-prompt for the interactive arrow test.
+global `pg` installation. It does not generate or inject a test prompt. After the
+agent opens, ask a normal app-guide question; the installed `pg` skill owns the
+feature instructions and behavior.
