@@ -2,7 +2,7 @@
 # End-to-end PageGuide installation smoke test.
 set -eu
 
-SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 BIN_DIR=${PAGEGUIDE_BIN_DIR:-"$HOME/.local/bin"}
 SKILL_DIR=${PAGEGUIDE_SKILL_DIR:-"$HOME/.agents/skills/pageguide"}
 CHECK_HERDR=1

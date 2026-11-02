@@ -6,7 +6,7 @@
 # Standalone — does not touch the shipping code_diagram.py renderer.
 set -euo pipefail
 
-ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$ROOT"
 
 PYTHON=${PYTHON:-python3}

@@ -2,7 +2,7 @@
 # Viewable PageGuide diagram tests, including tldraw -> interactive terminal evidence.
 set -euo pipefail
 
-ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$ROOT"
 
 case_name=${1:-architecture}

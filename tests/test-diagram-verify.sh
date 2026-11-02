@@ -4,7 +4,7 @@
 # the build, and that a planted bogus cross-file edge is caught.
 set -euo pipefail
 
-ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$ROOT"
 
 PYTHON=${PYTHON:-python3}

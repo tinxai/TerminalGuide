@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Exercise Numbers through real MCP stdio and return dual evidence.
 set -euo pipefail
-ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$ROOT"
 VENV=${PAGEGUIDE_MCP_VENV:-"$HOME/.local/share/pageguide-mcp-venv"}
 PYTHON="$VENV/bin/python"

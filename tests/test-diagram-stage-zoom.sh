@@ -6,7 +6,7 @@
 #   ./test-diagram-stage-zoom.sh --interactive # automated test, then open viewer
 set -euo pipefail
 
-ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$ROOT"
 
 PYTHON=${PYTHON:-python3}
