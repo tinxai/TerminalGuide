@@ -3,12 +3,14 @@ import argparse
 import importlib.util
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 
 SKILL = Path(__file__).resolve().parent.parent
 VENV = Path.home() / '.local/share/pageguide-pdf-venv'
 PACKAGES = ['PyMuPDF>=1.24', 'Pillow>=10', 'playwright', 'python-pptx']
+MCP_PACKAGES = ['mcp==1.30.0']
 MODULES = {'pdf': 'pymupdf', 'web': 'playwright'}
 SIGNATURE = '# PageGuide managed launcher\n'
 GUARD = 'PAGEGUIDE_VENV_REEXEC'
@@ -80,12 +82,35 @@ def run(command):
     subprocess.run(command, check=True)
 
 
+def install_opencode_mcp():
+    """Install and globally register the packaged three-app arrow server."""
+    if sys.platform != 'darwin':
+        raise ValueError('The OpenCode app-arrow integration requires macOS.')
+    opencode = shutil.which('opencode')
+    if not opencode:
+        raise ValueError('OpenCode is not installed or is not on PATH.')
+    if not shutil.which('bigarrow'):
+        raise ValueError('bigarrow 0.5.1 or newer is required and was not found on PATH.')
+    if not venv_python().is_file():
+        run([sys.executable, '-m', 'venv', str(VENV)])
+    run([str(venv_python()), '-m', 'pip', 'install', '--upgrade'] + MCP_PACKAGES)
+    server = SKILL / 'scripts' / 'opencode_apps_server.py'
+    if not server.is_file():
+        raise ValueError(f'The packaged OpenCode app server is missing: {server}')
+    run([opencode, 'mcp', 'add', 'pageguide-apps', '--global', '--',
+         str(venv_python()), str(server)])
+    print('Configured OpenCode to start PageGuide arrows for Numbers, Weather, and Stickies.')
+    print('Run /reload in an existing OpenCode session, then check /mcps.')
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog='pageguide.py setup', description=__doc__)
     parser.add_argument('--check', action='store_true', help='Only report what is installed')
     parser.add_argument('--no-browser', action='store_true', help='Skip the Chromium download (website tasks)')
     parser.add_argument('--herdr', action='store_true', help='Register Ctrl-click evidence in Herdr')
     parser.add_argument('--launcher', action='store_true', help='Also install the pg command in ~/.local/bin')
+    parser.add_argument('--opencode-mcp', action='store_true',
+                        help='Configure OpenCode live arrows for Numbers, Weather, and Stickies')
     parser.add_argument('--macos-handler', action='store_true',
                         help='Build the macOS app that opens pageguide:// links in iTerm2 or Terminal')
     parser.add_argument('--remove-macos-handler', action='store_true', help='Remove that app')
@@ -96,6 +121,9 @@ def main(argv=None):
                         help='Force the citation link type; auto (default) uses https except in iTerm2 with the macOS app')
     args = parser.parse_args(argv)
     try:
+        if args.opencode_mcp:
+            install_opencode_mcp()
+            return 0
         if args.wezterm or args.remove_wezterm:
             import wezterm_setup
             if args.remove_wezterm:

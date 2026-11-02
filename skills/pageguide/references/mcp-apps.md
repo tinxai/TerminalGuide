@@ -87,6 +87,9 @@ so the exact file is raised before its control is highlighted.
 prebuilt command without a terminal round trip. A click on the sign/shaft, timeout,
 target loss, or app error interrupts the sequence instead of advancing. Require
 bigarrow 0.5.1 or newer and Accessibility permission for the terminal or MCP host.
+After every target in the sequence is clicked, the worker shows a green **Done**
+notification over the target app with an **X** close button. It remains until the user
+dismisses it (or its duration expires). Interrupted guides never show Done.
 
 ## Capture contract for every action
 

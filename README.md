@@ -55,6 +55,18 @@ options: `--no-browser` (skip Chromium), `--herdr`, `--macos-handler` and `--lin
 If you skip this step, the agent tells you and runs it the first time a PDF or website
 task needs it.
 
+To let OpenCode automatically connect to the local live-arrow tools for Numbers,
+Weather and Stickies, run this once after installation:
+
+```sh
+python3 ~/.agents/skills/pg/scripts/pageguide.py setup --opencode-mcp
+```
+
+This installs the local MCP dependency, registers `pageguide-apps` globally in
+OpenCode, and leaves app actions under the user's control. Existing OpenCode sessions
+pick it up with `/reload`. macOS may ask once for Accessibility permission. The server
+is allowlisted to those three apps and does not provide arbitrary desktop control.
+
 <details>
 <summary>Install from a clone instead (no Node.js)</summary>
 

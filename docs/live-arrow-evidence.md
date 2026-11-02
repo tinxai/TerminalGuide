@@ -128,3 +128,26 @@ with `trajectory.observe(...)` (manual) or wrap each adapter action in
 to persist the real arrow as evidence. The saved PageGuide evidence is the source
 of truth; a live `bigarrow` overlay is an optional second renderer, never a second
 verification system.
+
+For the packaged `pageguide-apps` MCP server, follow one structured sequence:
+
+1. Check status and open the requested supported app if needed.
+2. Probe every currently visible named control required by the task.
+3. Copy each probe's returned `target` object unchanged into an `ArrowStep` with
+   an `action` string.
+4. Call `live_arrow_guide` once with the complete ordered step list. Do not call
+   it separately for controls that are already verified.
+5. If typing or an earlier click must create controls that are not visible yet,
+   end that phase, observe the changed UI, and submit one new ordered list for the
+   newly visible controls.
+
+After the final target click, PageGuide automatically displays a green **Done**
+notification over the app with an **X** button. The user dismisses it; agents must
+not add a fake completion target to the step list. Interrupted guides do not display
+the Done notification.
+
+The MCP schema distinguishes `kind: "accessibility"` targets (an exact verified
+`name` and optional `role`) from `kind: "screen_bounds"` targets (exactly four
+verified global desktop coordinates). Never inspect the server source to infer
+the schema, convert screenshot fractions to desktop coordinates, or describe an
+unresolved target as if an arrow appeared.

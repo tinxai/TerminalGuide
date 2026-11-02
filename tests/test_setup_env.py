@@ -65,6 +65,33 @@ class SetupEnvTests(unittest.TestCase):
             execv.assert_called_once()
             os.environ.pop(setup_env.GUARD, None)
 
+    def test_opencode_mcp_registers_packaged_three_app_server(self):
+        python = self.root / 'venv/bin/python'
+        python.parent.mkdir(parents=True)
+        python.write_text('', encoding='utf-8')
+        server = self.root / 'skill/scripts/opencode_apps_server.py'
+        server.parent.mkdir(parents=True)
+        server.write_text('', encoding='utf-8')
+        with patch.object(setup_env, 'VENV', self.root / 'venv'), \
+                patch.object(setup_env, 'SKILL', self.root / 'skill'), \
+                patch.object(setup_env.sys, 'platform', 'darwin'), \
+                patch('setup_env.shutil.which', side_effect=lambda name: '/bin/' + name), \
+                patch('setup_env.run') as run:
+            setup_env.install_opencode_mcp()
+        run.assert_any_call([str(python), '-m', 'pip', 'install', '--upgrade', 'mcp==1.30.0'])
+        run.assert_any_call(['/bin/opencode', 'mcp', 'add', 'pageguide-apps', '--global', '--',
+                             str(python), str(server)])
+
+    def test_app_arrow_server_publishes_a_structured_step_contract(self):
+        server = (ROOT / 'skills/pageguide/scripts/opencode_apps_server.py').read_text()
+        self.assertIn('class AccessibilityTarget(BaseModel)', server)
+        self.assertIn('class ScreenBoundsTarget(BaseModel)', server)
+        self.assertIn("Field(discriminator='kind')", server)
+        self.assertIn('class ArrowStep(BaseModel)', server)
+        self.assertIn('steps: list[ArrowStep]', server)
+        self.assertIn("'target': verified_target", server)
+        self.assertNotIn('steps: list[dict]', server)
+
 
 if __name__ == '__main__':
     unittest.main()

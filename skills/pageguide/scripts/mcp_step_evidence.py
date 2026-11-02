@@ -475,6 +475,25 @@ def live_bigarrow_command(step, executable='bigarrow', duration=300):
     return command
 
 
+def completion_bigarrow_command(steps, executable='bigarrow', duration=300):
+    """Build the dismissible green Done overlay shown after a complete live guide."""
+    if not steps:
+        raise ValueError('A completion notification requires at least one guide step.')
+    target = steps[-1].get('target') or {}
+    application = bigarrow_application(target)
+    command = [executable, 'point']
+    if application:
+        command += ['--window', application, '--anchor', 'center']
+    else:
+        bounds = screen_bounds(target)
+        if bounds is None:
+            raise ValueError('A completion notification needs an application or screen bounds.')
+        command += ['--rect', ','.join(str(round(value, 2)) for value in bounds)]
+    command += ['--text', 'Done', '--color', 'green', '--style', 'box',
+                '--close-button', '--duration', str(duration), '--no-animation', '--json']
+    return command
+
+
 def run_live_arrow_guide(steps, executable='bigarrow', duration=300, runner=None,
                          clock=None, on_step=None):
     """Watch target clicks and hand off immediately to the next on-screen arrow."""
@@ -517,8 +536,26 @@ def run_live_arrow_guide(steps, executable='bigarrow', duration=300, runner=None
         previous_end = ended
     transitions = [event['transition_ms'] for event in events
                    if event['transition_ms'] is not None]
+    done_command = completion_bigarrow_command(steps, executable=executable, duration=duration)
+    done_result = run(done_command, check=False, capture_output=True, text=True)
+    done_returncode = getattr(done_result, 'returncode', 0)
+    done_stdout = getattr(done_result, 'stdout', '') or ''
+    done_payload = None
+    for line in reversed(done_stdout.splitlines()):
+        try:
+            done_payload = json.loads(line)
+            break
+        except json.JSONDecodeError:
+            continue
+    notification = {
+        'status': 'dismissed' if done_returncode == 0 else 'failed',
+        'text': 'Done',
+        'dismissed_reason': (done_payload or {}).get('dismissedReason'),
+        'command': done_command,
+    }
     return {'status': 'completed', 'completed': True, 'events': events,
-            'max_transition_ms': max(transitions) if transitions else 0}
+            'max_transition_ms': max(transitions) if transitions else 0,
+            'completion_notification': notification}
 
 
 class ActionTrajectory:
