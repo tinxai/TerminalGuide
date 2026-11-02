@@ -203,6 +203,10 @@ user authorization.
   text and give a plain version beside each. Read
   [references/clarify.md](references/clarify.md) first.
 
+- **Voice:** `pg voice` is the user's own tool for speaking a message (record, local
+  transcription, copied text). Do not run it yourself: it waits for the user to speak. If
+  the user asks how to talk to you, point them to `pg voice --install` and `pg voice`.
+
 **Explain only new terms.** Before an answer that uses specialised words, run
 `pg terms check TERM...` with the few terms a newcomer might not know. Gloss only
 those marked `new` or `regloss`, in a few words inline, at most three per answer;

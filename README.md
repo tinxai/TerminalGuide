@@ -390,6 +390,25 @@ Only `known` is permanent, and only you set it. Terms are kept per project by de
 (`--global` for all), because words like "pipeline" mean different things in different repos.
 The file is `~/.local/state/pageguide/terms.json`; it stays on your machine.
 
+## Talk to your agent
+
+Speak your next message instead of typing it. `pg voice` records from the microphone until
+you press Enter, turns it into text on your Mac with a local Whisper model (nothing is
+uploaded), prints it and copies it, so you can paste it as your message to Claude Code,
+Codex or Pi. It is also the way to start an app task by voice, such as "open Numbers and add
+the totals from column B".
+
+```bash
+pg voice --install            # once: adds the speech-to-text engine (the small model downloads on first use)
+pg voice                      # speak, then press Enter
+pg voice --seconds 10         # stop by itself after 10 seconds
+pg voice --file note.m4a      # transcribe a recording you already have
+```
+
+macOS asks once to let your terminal use the microphone. English is the default; for another
+language use `--model small --language fr`. This is input only: PageGuide does not send the
+text to the agent for you, and it does not steer a running agent yet.
+
 ## Opening the evidence
 
 Evidence appears as numbered links in the agent's answer. The links are IDs for evidence
