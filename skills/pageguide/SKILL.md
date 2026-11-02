@@ -169,6 +169,13 @@ verified global screen bounds exist, but never replaces the saved evidence. For 
 on-screen walkthrough, run the ordered targets through `live_arrow_guide`: each arrow
 uses `--until-click --follow --no-animation`; a target click immediately starts the
 next arrow, while closing the arrow or losing the target stops the sequence.
+For OpenCode, the packaged `pageguide-apps` MCP server supports Numbers, Weather, and
+Stickies. If its tools are unavailable, tell the user to run
+`python3 SKILL_DIR/scripts/pageguide.py setup --opencode-mcp`, then `/reload`; do not
+send an OpenCode user to Claude Desktop or Claude.ai Computer Use settings. Call
+`app_arrow_status`, use `open_supported_app` if needed, verify named controls with
+`probe_app_target`, and only then call `live_arrow_guide`. Never guess a cell's screen
+coordinates or claim that an unresolved control received an arrow.
 
 The local `pageguide-native-apps` MCP example supports Voice Memos, CapCut,
 Stickies, QuickTime Player and Weather. Each toy task returns separate normal

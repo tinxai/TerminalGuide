@@ -82,7 +82,7 @@ class NativeAppEvidenceTests(unittest.TestCase):
     def test_each_app_has_mcp_tool_and_shell_test(self):
         server = (ROOT / 'examples/mcp/native_apps_server.py').read_text(encoding='utf-8')
         client = (ROOT / 'examples/mcp/native_apps_client.py').read_text(encoding='utf-8')
-        harness = (ROOT / 'test-native-apps-mcp-evidence.sh').read_text(encoding='utf-8')
+        harness = (ROOT / 'tests/test-native-apps-mcp-evidence.sh').read_text(encoding='utf-8')
         self.assertIn("--guide-path", client)
         self.assertIn('PAGEGUIDE_GUIDE_PATH', harness)
         self.assertIn('def live_arrow_guide', server)
@@ -92,7 +92,7 @@ class NativeAppEvidenceTests(unittest.TestCase):
                     'weather': 'weather_demo'}
         for app, tool in expected.items():
             self.assertIn(f'def {tool}', server)
-            script = ROOT / f'test-{app}-mcp-evidence.sh'
+            script = ROOT / 'tests' / f'test-{app}-mcp-evidence.sh'
             result = subprocess.run(['sh', '-n', str(script)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
 
