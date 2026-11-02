@@ -11,18 +11,22 @@ RECEIPT="$SCRIPT_DIR/install-receipt.json"
 SKILL_DIR="$HOME/.agents/skills/pg"
 STAGING_HOME=
 MODE=main
+LAUNCH=1
 
-case "${1:-}" in
-    "") ;;
-    --local) MODE=local ;;
-    -h|--help)
-        echo "Usage: $0 [--local]"
-        echo "  default  Freshly install the current GitHub main commit"
-        echo "  --local  Freshly install the local repository changes for pre-merge testing"
-        exit 0
-        ;;
-    *) echo "Error: unknown option: $1" >&2; exit 2 ;;
-esac
+for argument in "$@"; do
+    case "$argument" in
+        --local) MODE=local ;;
+        --check-only) LAUNCH=0 ;;
+        -h|--help)
+            echo "Usage: $0 [--local] [--check-only]"
+            echo "  default       Freshly install main, check readiness, and open OpenCode"
+            echo "  --local       Freshly install this checkout instead of GitHub main"
+            echo "  --check-only  Freshly install and check readiness without opening OpenCode"
+            exit 0
+            ;;
+        *) echo "Error: unknown option: $argument" >&2; exit 2 ;;
+    esac
+done
 
 cleanup() {
     if [ -n "$STAGING_HOME" ] && [ -d "$STAGING_HOME" ]; then
@@ -167,9 +171,20 @@ printf '%s\n' "$MCP_LIST" | grep -q 'pageguide-apps.*connected' || {
 mkdir -p "$WORKSPACE"
 
 echo
+echo "Fresh feature readiness"
+echo "  [PASS] 1. MCP connected: pageguide-apps in OpenCode"
+echo "  [PASS] 2. bigarrow connected: executable and macOS permissions ready"
+echo "  [PASS] 3. Skill installed fresh: $SKILL_DIR"
+echo
 echo "Fresh installation, dependencies, and MCP checks passed."
 echo "Receipt:  $RECEIPT"
 echo "Workspace: $WORKSPACE"
+
+if [ "$LAUNCH" -eq 0 ]; then
+    echo "Check-only mode complete; OpenCode was not launched."
+    exit 0
+fi
+
 echo
 echo "Starting a clean standalone OpenCode session."
 echo "Ask your normal app-guide question; no test prompt is injected."

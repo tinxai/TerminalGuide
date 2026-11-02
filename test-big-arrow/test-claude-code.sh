@@ -12,18 +12,22 @@ SKILL_DIR="$HOME/.claude/skills/pg"
 MCP_VENV="$HOME/.local/share/pageguide-apps-mcp-venv"
 STAGING_HOME=
 MODE=main
+LAUNCH=1
 
-case "${1:-}" in
-    "") ;;
-    --local) MODE=local ;;
-    -h|--help)
-        echo "Usage: $0 [--local]"
-        echo "  default  Freshly install the current GitHub main commit"
-        echo "  --local  Freshly install local changes for pre-merge testing"
-        exit 0
-        ;;
-    *) echo "Error: unknown option: $1" >&2; exit 2 ;;
-esac
+for argument in "$@"; do
+    case "$argument" in
+        --local) MODE=local ;;
+        --check-only) LAUNCH=0 ;;
+        -h|--help)
+            echo "Usage: $0 [--local] [--check-only]"
+            echo "  default       Freshly install main, check readiness, and open Claude Code"
+            echo "  --local       Freshly install this checkout instead of GitHub main"
+            echo "  --check-only  Freshly install and check readiness without opening Claude Code"
+            exit 0
+            ;;
+        *) echo "Error: unknown option: $argument" >&2; exit 2 ;;
+    esac
+done
 
 cleanup() {
     if [ -n "$STAGING_HOME" ] && [ -d "$STAGING_HOME" ]; then
@@ -166,9 +170,20 @@ printf '%s\n' "$MCP_LIST" | grep -q 'pageguide-apps.*Connected' || {
 mkdir -p "$WORKSPACE"
 
 echo
+echo "Fresh feature readiness"
+echo "  [PASS] 1. MCP connected: pageguide-apps in Claude Code"
+echo "  [PASS] 2. bigarrow connected: executable and macOS permissions ready"
+echo "  [PASS] 3. Skill installed fresh: $SKILL_DIR"
+echo
 echo "Fresh Claude Code installation, dependencies, and MCP checks passed."
 echo "Receipt:  $RECEIPT"
 echo "Workspace: $WORKSPACE"
+
+if [ "$LAUNCH" -eq 0 ]; then
+    echo "Check-only mode complete; Claude Code was not launched."
+    exit 0
+fi
+
 echo
 echo "Starting Claude Code. Ask your normal app-guide question; no test prompt is injected."
 echo

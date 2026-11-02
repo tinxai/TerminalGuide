@@ -13,6 +13,18 @@ Test unmerged changes from this checkout:
 ./test-big-arrow/test-claude-code.sh --local
 ```
 
+To freshly install and print only the three readiness checks without launching
+an agent:
+
+```sh
+./test-big-arrow/test-opencode.sh --local --check-only
+./test-big-arrow/test-claude-code.sh --local --check-only
+```
+
+The report confirms: (1) `pageguide-apps` MCP is connected, (2) `bigarrow` is
+installed with required macOS permissions, and (3) the selected `pg` skill
+snapshot was freshly installed.
+
 After the app-arrow changes are merged, omit `--local` to test the current
 GitHub `main` commit:
 
