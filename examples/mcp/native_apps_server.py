@@ -52,8 +52,7 @@ def run_tool(app, allow_private_window=False, guide_path='auto'):
                 artifact=result['artifact'], text_evidence=text,
                 screenshot_evidence=screenshots, steps=steps,
                 trajectory=result['trajectory'],
-                evidence_views=result['evidence_views'],
-                bundle_evidence=result.get('bundle_evidence', []))
+                evidence_views=result['evidence_views'])
 
 
 @mcp.tool()
@@ -72,7 +71,7 @@ def native_apps_test_info() -> dict:
         'transport': 'stdio',
         'apps': list(APP_CONFIG),
         'evidence': ['normal PageGuide text workspace', 'native application screenshot'],
-        'guide_modes': ['manual checkpointed bundle', 'auto', 'live click-to-advance arrows'],
+        'guide_modes': ['manual point-and-decide arrows', 'auto', 'live click-to-advance arrows'],
         'excluded_actions': ['sign in', 'share', 'publish', 'upload', 'invite'],
     }
 

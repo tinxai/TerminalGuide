@@ -60,7 +60,7 @@ async def run(app, info_only=False, allow_private_window=False, guide_path='auto
             if app in ('voice-memos', 'voice-memo', 'capcut'):
                 arguments['allow_private_window'] = allow_private_window
             result = result_object(await session.call_tool(TOOLS[app], arguments))
-            expected_status = 'awaiting_user' if guide_path == 'manual' else 'completed'
+            expected_status = 'guided' if guide_path == 'manual' else 'completed'
             expected_completed = guide_path != 'manual'
             if (result.get('task_completed') is not expected_completed
                     or result.get('status') != expected_status):
@@ -89,12 +89,8 @@ def main(argv=None):
         print(f"- {citation['label']}: {citation['url']}")
     print(f"\nGuide path: {result['guide_path']} ({result['status']})")
     if result['guide_path'] == 'manual':
-        for citation in result.get('bundle_evidence', []):
-            print('Bundled walkthrough: ' + citation['url'])
-        checkpoint = result['evidence_views']['guide_manual'].get('checkpoint')
-        if checkpoint:
-            print('Stop here: ' + checkpoint['label'])
-            print("Reply 'done' after completing it, or 'allow' to authorize that exact action.")
+        print('The big arrow points at each control in turn; click it yourself if '
+              'you want to perform that step. Nothing is changed for you.')
     print('\nInspectable MCP steps:')
     for step in result.get('steps', []):
         print(f"{step['index']}. {step['label']}")

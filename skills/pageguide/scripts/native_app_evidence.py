@@ -222,12 +222,11 @@ def run_demo_trajectory(app, allow_private_window=False, progress=None,
     action_target = {'name': 'Application action target',
                      'bounds': list(region), 'source': 'checked-coordinates'}
     if guide_path == 'manual':
-        trajectory.request_user_action(
+        trajectory.observe(
             'adapter-action', 'Application action', config['description'],
-            'The next control or content is highlighted; perform this action to continue.',
-            region, target=action_target, parent_step='mcp-connect',
-            safety='user_required',
-            safety_reason='The human performs the requested application change.')
+            'The arrow points at this control; click it yourself if you want to '
+            'perform the action. Nothing is changed for you.',
+            region, target=action_target, parent_step='mcp-connect')
     else:
         trajectory.perform('adapter-action', 'Application action', config['description'],
                            perform_action,
@@ -243,16 +242,14 @@ def run_demo_trajectory(app, allow_private_window=False, progress=None,
                            (0.03, 0.12, 0.94, 0.82),
                            target={'role': 'window', 'name': config['owner']},
                            parent_step='adapter-action')
-    bundle_evidence = (trajectory.bundle(f'{config["owner"]} manual walkthrough')
-                       if guide_path == 'manual' else [])
     result = dict(kind='native-app-demo', version=2, app=app,
                   application=config['owner'], action=config['description'],
                   artifact=artifact, captured_at=datetime.now(timezone.utc).isoformat(),
                   guide_path=guide_path,
-                  status='awaiting_user' if guide_path == 'manual' else 'completed',
+                  status='guided' if guide_path == 'manual' else 'completed',
                   task_completed=guide_path != 'manual',
                   screenshot=capture(), steps=trajectory.steps,
-                  trajectory=trajectory.manifest(), bundle_evidence=bundle_evidence,
+                  trajectory=trajectory.manifest(),
                   evidence_views={'completion': trajectory.evidence('completion'),
                                   'guide': trajectory.evidence('guide', 'auto'),
                                   'guide_manual': trajectory.evidence('guide', 'manual'),
