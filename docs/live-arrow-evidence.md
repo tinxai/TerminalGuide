@@ -70,26 +70,19 @@ a full-display capture). Prefer this over `highlight_region`'s synthetic outline
 
 ## 2. What apps are supported
 
-Two tiers. **First-class demo apps** ship with safe, scripted toy tasks via the
-PageGuide CLI/MCP example. **Any accessible app** can be guided ad hoc, because the
-arrow targets controls through macOS Accessibility — so apps with no special
-support still work.
+The live-arrow feature is currently **supported and tested only** with these three
+macOS apps. The packaged `pageguide-apps` MCP server rejects other application
+names. Accessibility support in `bigarrow` does not by itself mean PageGuide has
+tested or supports another app.
 
-| App | Tier | What the guide can do |
-| --- | --- | --- |
-| Apple Numbers | Demo | Toy sales workbook; highlight/edit a revenue row; also ad-hoc edits (e.g. change a cell colour) |
-| Apple Calendar | Demo | Create private events in a dedicated `PageGuide Demo` calendar |
-| Voice Memos | Demo | Launch only (never records); screenshot needs `--allow-private-window` |
-| CapCut | Demo | Launch only (no import/edit/export/sign-in) |
-| Stickies | Demo | Create a local test note |
-| QuickTime Player | Demo | Open a generated one-second tone |
-| Weather | Demo | Search for San Francisco |
-| Progress Tracker | Any app (Accessibility) | Add a habit, create a Calendar-tab event, open Settings — each step pointed at live |
-| Other native macOS apps | Any app (Accessibility) | Any control the arrow can reach by role/name; checked coordinates only as a last-resort fallback |
+| Supported and tested app | Tested use |
+| --- | --- |
+| **Apple Numbers** | Guide verified accessible controls in a visible workbook, including the managed toy sales workbook and cell-formatting flows. |
+| **Weather** | Guide the Search field and visible search-result controls. |
+| **Stickies** | Guide verified controls for a local test note. |
 
-Night/dark mode is **not** app-specific for Progress Tracker — it follows macOS
-System Settings → Appearance, so that task is guided in System Settings, not the
-app.
+Do not advertise Calendar, Voice Memos, CapCut, QuickTime Player, Progress Tracker,
+System Settings, or arbitrary native apps as supported by this live-arrow MCP server.
 
 ---
 
@@ -101,12 +94,12 @@ Describe the task in plain language and name the app. Phrasing decides the mode:
   "how do I…", "show me step by step…", "teach me…", or "which button do I click
   to…".
   - "How do I change the colour of a filled cell from blue to red in Numbers?"
-  - "How do I add a new habit in Progress Tracker?"
-  - "How do I create an event in the Calendar tab in Progress Tracker?"
+  - "Show me step by step how to search for Ho Chi Minh City in Weather."
+  - "Teach me how to work with this local note in Stickies."
 - **Completion mode** — you want the result done for you. Phrase it as an
   instruction: "create…", "change…", "do this for me".
-  - "Create a new event on Saturday in Calendar."
-  - "Change this cell to red."
+  - "Change the selected Numbers cell to red."
+  - "Search for San Francisco in Weather."
 
 Tips for a good guide:
 
@@ -131,13 +124,15 @@ verification system.
 
 For the packaged `pageguide-apps` MCP server, follow one structured sequence:
 
-1. Check status and open the requested supported app if needed.
-2. Probe every currently visible named control required by the task.
-3. Copy each probe's returned `target` object unchanged into an `ArrowStep` with
+1. Confirm the requested app is Numbers, Weather, or Stickies. Do not claim live-arrow
+   support for another app.
+2. Check status and open the requested supported app if needed.
+3. Probe every currently visible named control required by the task.
+4. Copy each probe's returned `target` object unchanged into an `ArrowStep` with
    an `action` string.
-4. Call `live_arrow_guide` once with the complete ordered step list. Do not call
+5. Call `live_arrow_guide` once with the complete ordered step list. Do not call
    it separately for controls that are already verified.
-5. If typing or an earlier click must create controls that are not visible yet,
+6. If typing or an earlier click must create controls that are not visible yet,
    end that phase, observe the changed UI, and submit one new ordered list for the
    newly visible controls.
 
