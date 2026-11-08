@@ -127,9 +127,9 @@ Real recordings of PageGuide. Each one starts with what you type.
 /pg explain the code in this repo
 ```
 
-<p align="center"><img src="docs/images/code-diagram.gif" alt="A code workspace with callouts; pressing G switches to a diagram of the whole pipeline, each box linked to source lines" width="900"></p>
+<p align="center"><img src="docs/images/code-diagram.gif" alt="A diagram of the whole pipeline: clicking a box shows its evidence, and its link opens the exact lines in pageguide.py; another box opens pdf_evidence.py" width="900"></p>
 
-> **Press `G` and the code becomes a map.** Every box opens the exact lines behind it. (This is PageGuide explaining its own code.)
+> **Click a box, see its evidence. Click again, land on the exact lines.** Different boxes point into different files, so you can check each claim at its source. (This is PageGuide explaining its own code.)
 
 <h3><img src="docs/images/h-agents.png" alt="Keep track of many agents at once." width="100%"></h3>
 
