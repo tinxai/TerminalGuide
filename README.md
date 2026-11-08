@@ -68,26 +68,44 @@ Details: [Opening the evidence](docs/full-guide.md#opening-the-evidence).
 /pg read examples/papers/pageguide.pdf and cite the passage that says what current web agents lack
 ```
 
-Click the citation it returns. You should see the passage highlighted on its page.
-
-![A PDF citation opens on the full page, then zooms to the highlighted passage "Answer not verifiable from the page"](docs/images/pdf-evidence.gif)
+Click the citation it returns. The passage opens highlighted on its page (see the first
+demo below).
 
 ## See it in action
 
-**A website.** PageGuide runs a real browser, boxes the evidence with an arrow, and keeps
-the untouched screenshot one key away (`O`). Here it finds "Nevado Mismi" on a Wikipedia page.
+Each demo is a real recording of the PageGuide viewer.
 
-![Website evidence: an orange arrow points at the words "Nevado Mismi" on the page; pressing O shows the original screenshot, then N moves to the next match](docs/images/web-evidence.gif)
+### 1. Don't trust the answer, see the page it came from
 
-**A codebase.** Ask it to explain a repo and you get a diagram. Every box is linked to the
-exact lines of code behind it. This is PageGuide explaining its own code.
+**You ask:** "Cite the passage that says what current web agents lack."
+**You see:** the PDF opens on the right page, then zooms to the exact words, highlighted in yellow.
 
-![A code workspace opens on a source file with callouts; pressing G switches to a diagram of the whole pipeline, with each box linked to source](docs/images/code-diagram.gif)
+![Demo: a PDF citation opens on the full page, then zooms to the highlighted words "Answer not verifiable from the page"](docs/images/pdf-evidence.gif)
 
-**Several agents.** The dashboard shows what each agent did and which of its citations you
-have not looked at yet. (Demo data.)
+### 2. Find a fact on a website, with proof
 
-![The dashboard lists three agents and their new evidence; pressing r marks one as seen and u marks it new again](docs/images/dashboard.gif)
+**You ask:** "Find Nevado Mismi on the Amazon River Wikipedia page."
+**You see:** a real browser run, with an orange arrow on the exact words. Press `O` for the
+untouched screenshot and `N` for the next match.
+
+![Demo: an orange arrow points at the words "Nevado Mismi" on a Wikipedia page; pressing O shows the original screenshot and N moves to the next match](docs/images/web-evidence.gif)
+
+### 3. Understand a whole codebase in one picture
+
+**You ask:** "Explain the code in this repo."
+**You see:** the source with numbered callouts. Press `G` and it becomes a diagram of the
+whole pipeline, where every box links to the exact lines behind it. (This is PageGuide
+explaining its own code.)
+
+![Demo: a code workspace with callouts; pressing G switches to a diagram of the whole pipeline, each box linked to source lines](docs/images/code-diagram.gif)
+
+### 4. Keep track of many agents at once
+
+**You do:** run several agents in parallel and leave `pg dashboard` open.
+**You see:** one row per agent with how much of its evidence you haven't looked at yet. Press
+`r` to mark it seen, `u` to mark it new again. (Demo data.)
+
+![Demo: the dashboard lists three agents and their new evidence; pressing r marks one as seen and u marks it new again](docs/images/dashboard.gif)
 
 ## Example questions
 
@@ -110,6 +128,11 @@ clicked for you, and every step is also saved as a screenshot you can open later
 /pg show me step by step how to add a filter in Numbers
 /pg show me step by step how to search for Tokyo in Weather
 ```
+
+**You see:** a big arrow on one control at a time, with the step written on it. Here it points
+at a Stickies note's **close** button, then its **collapse** button.
+
+![Demo: a big orange arrow points at the close button of a Stickies note labelled "Step 1: close the note", then at the collapse button labelled "Step 2: or collapse it"](docs/images/big-arrow.gif)
 
 **Works with:** Apple **Numbers**, **Weather** and **Stickies**. Other apps are not
 supported yet.
