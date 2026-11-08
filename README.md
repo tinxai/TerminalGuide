@@ -1,5 +1,7 @@
 # 🍊 PageGuide: answers you can check
 
+PageGuide makes your AI agent **show its evidence**, not just an answer: the highlighted words, the arrow on the page, the exact lines of code. Click a citation, see the source. It also guides you click by click through Mac apps. It runs in your terminal, keeps everything on your machine, and brings the idea of the [PageGuide paper](https://pageguide.github.io/) to the terminal.
+
 <p align="center"><img src="docs/images/overview.png" alt="PageGuide: answers you can check. Works with Claude Code, Codex, OpenCode and Pi. Needs Python 3.9+, Node.js 22.20+ and macOS or Linux. Features: PDF highlights in Skim, proof on a website, a codebase as a diagram, step-by-step big arrow guides, and a dashboard for many agents." width="900"></p>
 
 <p align="center">
@@ -9,18 +11,6 @@
   <img alt="agents" src="https://img.shields.io/badge/works%20with-Claude%20Code%20%7C%20Codex%20%7C%20OpenCode%20%7C%20Pi-6e40c9">
   <img alt="privacy" src="https://img.shields.io/badge/evidence-stays%20on%20your%20machine-2da44e">
 </p>
-
-When an AI agent answers a question about a PDF, a website, a codebase or a log, you
-usually have to trust it. PageGuide makes the agent **show its evidence**: the exact
-highlighted passage, the boxed button on the page, or the cited lines of code, next to a
-plain-language explanation. Click a citation, see the proof.
-
-It also **guides you step by step** through apps on your Mac: a big arrow points at the
-button to click, and you decide when to click it.
-
-PageGuide is a skill for coding agents such as Claude Code, Codex, OpenCode and Pi. It runs
-in your terminal and keeps everything on your machine. It brings the idea of the
-[PageGuide paper](https://pageguide.github.io/) to the terminal.
 
 ## What you can ask
 
