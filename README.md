@@ -99,7 +99,7 @@ demo below).
 
 Real recordings of PageGuide. Each one starts with what you type.
 
-### Don't trust the answer. See the page it came from.
+<h3><img src="docs/images/h-pdf.png" alt="Don't trust the answer. See the page it came from." width="100%"></h3>
 
 *Every claim comes with its proof, so you can check it in one click.*
 
@@ -111,7 +111,7 @@ Real recordings of PageGuide. Each one starts with what you type.
 
 > **Skim opens your paper on the right page, with the exact words highlighted in yellow.** Sharp text, real PDF, and your explanation attached as a note.
 
-### Find a fact on a website, with proof.
+<h3><img src="docs/images/h-web.png" alt="Find a fact on a website, with proof." width="100%"></h3>
 
 *A real browser run, with an arrow on the exact words.*
 
@@ -123,7 +123,7 @@ Real recordings of PageGuide. Each one starts with what you type.
 
 > **An arrow on the evidence, plus the untouched screenshot.** Press `O` to compare, `N` for the next match.
 
-### Understand a whole codebase in one picture.
+<h3><img src="docs/images/h-code.png" alt="Understand a whole codebase in one picture." width="100%"></h3>
 
 *From a wall of files to a diagram where every box links to its code.*
 
@@ -135,7 +135,7 @@ Real recordings of PageGuide. Each one starts with what you type.
 
 > **Press `G` and the code becomes a map.** Every box opens the exact lines behind it. (This is PageGuide explaining its own code.)
 
-### Keep track of many agents at once.
+<h3><img src="docs/images/h-agents.png" alt="Keep track of many agents at once." width="100%"></h3>
 
 *Several agents in parallel: see who did what, and what you haven't reviewed yet.*
 
@@ -158,7 +158,7 @@ pg dashboard
 /pg explain the jargon in your last answer, with examples
 ```
 
-## Step-by-step guides on your Mac (big arrow)
+<h2><img src="docs/images/h-arrow.png" alt="Step-by-step guides on your Mac (big arrow)" width="100%"></h2>
 
 Ask "how do I…" and PageGuide shows you the way with a **big arrow** drawn on the screen.
 It points at one button at a time. You click it, and the next arrow appears. Nothing is
