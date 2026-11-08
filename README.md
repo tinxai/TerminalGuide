@@ -1,6 +1,14 @@
-# 🍊 PageGuide: answers you can check
+# 🍊 PageGuide Terminal: checkable answers from your coding agents, directly in your terminal
 
-<p align="center"><img src="docs/images/overview.png" alt="PageGuide: answers you can check. Works with Claude Code, Codex, OpenCode and Pi. Needs Python 3.9+, Node.js 22.20+ and macOS or Linux. Features: PDF highlights in Skim, proof on a website, a codebase as a diagram, step-by-step big arrow guides, and a dashboard for many agents." width="900"></p>
+PageGuide makes your AI agent **show its evidence**, not just an answer:
+
+- **See the proof.** The highlighted words, the arrow on the page, the exact lines of code. Click a citation, see the source.
+- **Get guided.** A big arrow walks you click by click through Mac apps.
+- **Stay private.** It runs in your terminal and keeps everything on your machine.
+
+It brings the idea of the [PageGuide paper](https://pageguide.github.io/) to the terminal.
+
+<p align="center"><img src="docs/images/overview.png" alt="PageGuide: answers you can check, in your terminal. Features: PDF highlights in Skim, proof on a website, a codebase as a diagram, a dashboard for many agents, and step-by-step big arrow guides." width="900"></p>
 
 <p align="center">
   <img alt="version" src="https://img.shields.io/badge/version-v0.1.0-e8590c">
@@ -10,32 +18,7 @@
   <img alt="privacy" src="https://img.shields.io/badge/evidence-stays%20on%20your%20machine-2da44e">
 </p>
 
-When an AI agent answers a question about a PDF, a website, a codebase or a log, you
-usually have to trust it. PageGuide makes the agent **show its evidence**: the exact
-highlighted passage, the boxed button on the page, or the cited lines of code, next to a
-plain-language explanation. Click a citation, see the proof.
-
-It also **guides you step by step** through apps on your Mac: a big arrow points at the
-button to click, and you decide when to click it.
-
-PageGuide is a skill for coding agents such as Claude Code, Codex, OpenCode and Pi. It runs
-in your terminal and keeps everything on your machine. It brings the idea of the
-[PageGuide paper](https://pageguide.github.io/) to the terminal.
-
-## What you can ask
-
-| Ask about | What you get back |
-|---|---|
-| A **PDF or paper** | The exact passage highlighted on its page |
-| A **website** | Screenshots with arrows on the evidence, from a real browser run |
-| A **codebase, log or CSV** | Numbered callouts on the exact lines, and a diagram across files |
-| A **database** | The rows of a read-only query, highlighted |
-| A **Mac app** (Numbers, Weather, Stickies) | A big arrow on each button to click, one step at a time |
-| **Several agents at once** | Everything each agent cited, in one inbox and dashboard |
-| **Your Git changes** | A live, evidence-linked summary of every edit as you save |
-| **Jargon** | A plain explanation beside the original text |
-
-## Install
+<h2><img src="docs/images/h-install.png" alt="Install" width="100%"></h2>
 
 You need a Mac or Linux machine with **Python 3.9+** and **Node.js 22.20+**.
 
@@ -92,7 +75,7 @@ use `powerpoint` in place of `skim`. More in the [full guide](docs/full-guide.md
 Click the citation it returns. The passage opens highlighted on its page (see the first
 demo below).
 
-## See it in action
+<h2><img src="docs/images/h-demos.png" alt="See it in action" width="100%"></h2>
 
 Real recordings of PageGuide. Each one starts with what you type.
 
@@ -128,23 +111,27 @@ Real recordings of PageGuide. Each one starts with what you type.
 /pg explain the code in this repo
 ```
 
-<p align="center"><img src="docs/images/code-diagram.gif" alt="A code workspace with callouts; pressing G switches to a diagram of the whole pipeline, each box linked to source lines" width="900"></p>
+<p align="center"><img src="docs/images/code-diagram.gif" alt="A diagram of the whole pipeline: clicking a box shows its evidence, and its link opens the exact lines in pageguide.py; another box opens pdf_evidence.py" width="900"></p>
 
-> **Press `G` and the code becomes a map.** Every box opens the exact lines behind it. (This is PageGuide explaining its own code.)
+> **Click a box, see its evidence. Click again, land on the exact lines.** Different boxes point into different files, so you can check each claim at its source. (This is PageGuide explaining its own code.)
 
 <h3><img src="docs/images/h-agents.png" alt="Keep track of many agents at once." width="100%"></h3>
 
 *Several agents in parallel: see who did what, and what you haven't reviewed yet.*
 
-```text
-pg dashboard
+```sh
+pg inbox          # newest evidence from every agent
+pg dashboard      # full-screen live view
+pg conflicts      # did two agents edit the same lines?
 ```
 
 <p align="center"><img src="docs/images/dashboard.gif" alt="The dashboard lists three agents and their new evidence; pressing r marks one as seen and u marks it new again" width="640"></p>
 
 > **One row per agent, with a count of what's new.** `r` marks it seen, `u` marks it new again. (Demo data.)
 
-## Example questions
+Every citation records which agent, repository and branch made it. Details: [the full guide](docs/full-guide.md#running-several-agents-at-once).
+
+<h2><img src="docs/images/h-examples.png" alt="Example questions" width="100%"></h2>
 
 ```text
 /pg read paper.pdf and explain its motivation, citing the passages
@@ -171,8 +158,7 @@ clicked for you, and every step is also saved as a screenshot you can open later
 > **A big arrow on one control at a time, with the step written on it.** Here it points at a
 > Stickies note's **close** button, then its **collapse** button.
 
-**Works with:** Apple **Numbers**, **Weather** and **Stickies**. Other apps are not
-supported yet.
+**Tested with:** Apple **Numbers**, **Weather** and **Stickies**.
 
 **Set it up once:**
 
@@ -206,28 +192,16 @@ pg diff --staged             # explain the staged diff instead (git diff --cache
 pg diff --worktree feature   # point at a linked worktree by branch, folder, or path
 ```
 
-<p align="center"><img src="docs/images/diff-watch.png" alt="A pg diff --watch terminal showing a CHANGES list: src/auth.py with +8 -2 and a bullet about rotating refresh tokens linked to EVIDENCE (L18-L31), and tests/test_auth.py with +24 -0 linked to EVIDENCE (L40-L67)" width="820"></p>
+<p align="center"><img src="docs/images/diff-watch.png" alt="A pg diff --watch terminal showing a CHANGES list: each changed file gets a cited bullet ending in an EVIDENCE (Lx-Ly) link with its +N -N counts" width="820"></p>
 
-> **Every bullet ends in a Ctrl-clickable `EVIDENCE (Lx-Ly)` link** to the exact lines
+> **Every bullet ends in a Ctrl-clickable `(Lx-Ly)` evidence link** to the exact lines
 > that back it, with `+N`/`-N` counts. Press `Ctrl-C` to stop.
 
 Limitations: diffs are capped at 2 MiB (truncation is shown); binary, symlink, oversized,
 and deleted files appear as metadata, not contents; and it needs an installed coding agent
 (Pi → OpenCode → Codex → Claude Code, or pass `--agent`).
 
-## Running several agents at once
-
-Every citation records which agent, repository and branch made it:
-
-```sh
-pg inbox          # newest evidence from every agent
-pg dashboard      # full-screen live view
-pg conflicts      # did two agents edit the same lines?
-```
-
-Details: [the full guide](docs/full-guide.md#running-several-agents-at-once).
-
-## If something doesn't work
+<h2><img src="docs/images/h-fix.png" alt="If something doesn't work" width="100%"></h2>
 
 - **A link shows "site can't be reached" in a browser.** Expected. Open it in your terminal
   as in step 3, or run `pg open LINK`.
@@ -240,14 +214,14 @@ Details: [the full guide](docs/full-guide.md#running-several-agents-at-once).
 
 More fixes: [troubleshooting](docs/troubleshooting.md).
 
-## Update and remove
+<h2><img src="docs/images/h-update.png" alt="Update and remove" width="100%"></h2>
 
 ```sh
 npx skills update      # update
 ./remove.sh            # remove the skill, the pg command and saved evidence
 ```
 
-## More
+<h2><img src="docs/images/h-more.png" alt="More" width="100%"></h2>
 
 - [Full guide](docs/full-guide.md): every feature in detail (databases, slide decks, Skim,
   plans for parallel agents, terminal setup)
