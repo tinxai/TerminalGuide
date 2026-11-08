@@ -1,4 +1,14 @@
-# 🍊 PageGuide
+# 🍊 PageGuide: answers you can check
+
+<p align="center"><img src="docs/images/hero.png" alt="PageGuide: answers you can check. Exact words highlighted in a PDF and an arrow on the proof on a website" width="100%"></p>
+
+<p align="center">
+  <img alt="version" src="https://img.shields.io/badge/version-v0.1.0-e8590c">
+  <img alt="python" src="https://img.shields.io/badge/python-3.9%2B-3776ab">
+  <img alt="platform" src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-555">
+  <img alt="agents" src="https://img.shields.io/badge/works%20with-Claude%20Code%20%7C%20Codex%20%7C%20OpenCode%20%7C%20Pi-6e40c9">
+  <img alt="privacy" src="https://img.shields.io/badge/evidence-stays%20on%20your%20machine-2da44e">
+</p>
 
 **Answers you can check.**
 
@@ -184,16 +194,6 @@ More in [live on-screen arrows](docs/live-arrow-evidence.md).
 too, but only by screen position for now, and it is not part of the supported-apps list yet.
 Chrome hides page buttons from the arrow tool unless you start it with
 `--force-renderer-accessibility`.
-
-## Talk to your agent
-
-```sh
-pg voice --install     # once: adds local speech-to-text
-pg voice               # speak, then press Enter; the text is copied
-```
-
-Paste the copied text as your next message. The speech is turned into text on your Mac and
-nothing is uploaded. Claude Code also has its own `/voice` command.
 
 ## Running several agents at once
 
