@@ -18,18 +18,6 @@ It brings the idea of the [PageGuide paper](https://pageguide.github.io/) to the
   <img alt="privacy" src="https://img.shields.io/badge/evidence-stays%20on%20your%20machine-2da44e">
 </p>
 
-## What you can ask
-
-| Ask about | What you get back |
-|---|---|
-| A **PDF or paper** | The exact passage highlighted on its page |
-| A **website** | Screenshots with arrows on the evidence, from a real browser run |
-| A **codebase, log or CSV** | Numbered callouts on the exact lines, and a diagram across files |
-| A **database** | The rows of a read-only query, highlighted |
-| A **Mac app** (Numbers, Weather, Stickies) | A big arrow on each button to click, one step at a time |
-| **Several agents at once** | Everything each agent cited, in one inbox and dashboard |
-| **Jargon** | A plain explanation beside the original text |
-
 ## Install
 
 You need a Mac or Linux machine with **Python 3.9+** and **Node.js 22.20+**.
