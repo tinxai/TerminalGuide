@@ -2,6 +2,8 @@
 
 **Answers you can check.**
 
+<p align="center"><img src="docs/images/teaser.gif" alt="PageGuide in 15 seconds: check a PDF claim in Skim, get proof from a real website, see a codebase as a diagram, and get guided step by step with a big arrow" width="860"></p>
+
 When an AI agent answers a question about a PDF, a website, a codebase or a log, you
 usually have to trust it. PageGuide makes the agent **show its evidence**: the exact
 highlighted passage, the boxed button on the page, or the cited lines of code, next to a
