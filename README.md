@@ -32,6 +32,7 @@ in your terminal and keeps everything on your machine. It brings the idea of the
 | A **database** | The rows of a read-only query, highlighted |
 | A **Mac app** (Numbers, Weather, Stickies) | A big arrow on each button to click, one step at a time |
 | **Several agents at once** | Everything each agent cited, in one inbox and dashboard |
+| **Your Git changes** | A live, evidence-linked summary of every edit as you save |
 | **Jargon** | A plain explanation beside the original text |
 
 ## Install
@@ -202,6 +203,25 @@ pg conflicts      # did two agents edit the same lines?
 ```
 
 Details: [the full guide](docs/full-guide.md#running-several-agents-at-once).
+
+## Watch your changes explained
+
+Keep a live, plain-language summary of your working tree as you edit:
+
+```sh
+pg diff --watch              # explains every change; refreshes when you save
+pg diff --once               # one summary (handy in scripts)
+pg diff --staged             # explain the staged diff instead (git diff --cached)
+pg diff --worktree feature   # point at a linked worktree by branch, folder, or path
+```
+
+Each file gets at least one bullet, and every bullet ends in a Ctrl-clickable
+`EVIDENCE (Lx-Ly)` link to the exact lines. Press Ctrl-C to stop.
+
+It is strictly read-only — PageGuide never edits, stages, reverts, or commits
+anything. Limitations: diffs are capped at 2 MiB (truncation is shown); binary,
+symlink, oversized, and deleted files appear as metadata, not contents; and it
+needs an installed coding agent (Pi → OpenCode → Codex → Claude Code, or `--agent`).
 
 ## If something doesn't work
 
