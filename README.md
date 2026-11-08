@@ -192,6 +192,29 @@ too, but only by screen position for now, and it is not part of the supported-ap
 Chrome hides page buttons from the arrow tool unless you start it with
 `--force-renderer-accessibility`.
 
+<h2><img src="docs/images/h-diff.png" alt="Semantic Git diff: watch your Git changes, explained live" width="100%"></h2>
+
+Keep a running, plain-language summary of your working tree while you code. Each time
+your edits settle, PageGuide hands the diff to your coding agent — as **untrusted data,
+with tools disabled** — and prints one short, cited bullet per changed file. It never
+edits, stages, reverts, or commits anything.
+
+```text
+pg diff --watch              # explains every change; refreshes when you save
+pg diff --once               # one summary (handy in scripts)
+pg diff --staged             # explain the staged diff instead (git diff --cached)
+pg diff --worktree feature   # point at a linked worktree by branch, folder, or path
+```
+
+<p align="center"><img src="docs/images/diff-watch.png" alt="A pg diff --watch terminal showing a CHANGES list: src/auth.py with +8 -2 and a bullet about rotating refresh tokens linked to EVIDENCE (L18-L31), and tests/test_auth.py with +24 -0 linked to EVIDENCE (L40-L67)" width="820"></p>
+
+> **Every bullet ends in a Ctrl-clickable `EVIDENCE (Lx-Ly)` link** to the exact lines
+> that back it, with `+N`/`-N` counts. Press `Ctrl-C` to stop.
+
+Limitations: diffs are capped at 2 MiB (truncation is shown); binary, symlink, oversized,
+and deleted files appear as metadata, not contents; and it needs an installed coding agent
+(Pi → OpenCode → Codex → Claude Code, or pass `--agent`).
+
 ## Running several agents at once
 
 Every citation records which agent, repository and branch made it:
@@ -203,25 +226,6 @@ pg conflicts      # did two agents edit the same lines?
 ```
 
 Details: [the full guide](docs/full-guide.md#running-several-agents-at-once).
-
-## Watch your changes explained
-
-Keep a live, plain-language summary of your working tree as you edit:
-
-```sh
-pg diff --watch              # explains every change; refreshes when you save
-pg diff --once               # one summary (handy in scripts)
-pg diff --staged             # explain the staged diff instead (git diff --cached)
-pg diff --worktree feature   # point at a linked worktree by branch, folder, or path
-```
-
-Each file gets at least one bullet, and every bullet ends in a Ctrl-clickable
-`EVIDENCE (Lx-Ly)` link to the exact lines. Press Ctrl-C to stop.
-
-It is strictly read-only — PageGuide never edits, stages, reverts, or commits
-anything. Limitations: diffs are capped at 2 MiB (truncation is shown); binary,
-symlink, oversized, and deleted files appear as metadata, not contents; and it
-needs an installed coding agent (Pi → OpenCode → Codex → Claude Code, or `--agent`).
 
 ## If something doesn't work
 
