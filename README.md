@@ -2,7 +2,7 @@
 
 PageGuide makes your AI agent **show its evidence**, not just an answer: the highlighted words, the arrow on the page, the exact lines of code. Click a citation, see the source. It also guides you click by click through Mac apps. It runs in your terminal, keeps everything on your machine, and brings the idea of the [PageGuide paper](https://pageguide.github.io/) to the terminal.
 
-<p align="center"><img src="docs/images/overview.png" alt="PageGuide: answers you can check, in your terminal. Works with Claude Code, Codex, OpenCode and Pi. Needs Python 3.9+, Node.js 22.20+ and macOS or Linux. Features: PDF highlights in Skim, proof on a website, a codebase as a diagram, step-by-step big arrow guides, and a dashboard for many agents." width="900"></p>
+<p align="center"><img src="docs/images/overview.png" alt="PageGuide: answers you can check, in your terminal. Features: PDF highlights in Skim, proof on a website, a codebase as a diagram, a dashboard for many agents, and step-by-step big arrow guides." width="900"></p>
 
 <p align="center">
   <img alt="version" src="https://img.shields.io/badge/version-v0.1.0-e8590c">
