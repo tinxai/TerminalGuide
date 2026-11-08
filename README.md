@@ -1,4 +1,4 @@
-# 🍊 PageGuide: answers you can check
+# PageGuide: answers you can check
 
 <p align="center"><img src="docs/images/hero.png" alt="PageGuide: answers you can check. Exact words highlighted in a PDF and an arrow on the proof on a website" width="100%"></p>
 
@@ -12,7 +12,7 @@
 
 **Answers you can check.**
 
-<p align="center"><img src="docs/images/teaser.gif" alt="PageGuide in 15 seconds: check a PDF claim in Skim, get proof from a real website, see a codebase as a diagram, and get guided step by step with a big arrow" width="860"></p>
+<p align="center"><img src="docs/images/features.png" alt="PageGuide features: PDF highlights in Skim, proof on a website, a codebase as a diagram, step-by-step big arrow guides, and a dashboard for many agents" width="900"></p>
 
 When an AI agent answers a question about a PDF, a website, a codebase or a log, you
 usually have to trust it. PageGuide makes the agent **show its evidence**: the exact
@@ -99,7 +99,7 @@ demo below).
 
 Real recordings of PageGuide. Each one starts with what you type.
 
-### 📄 Don't trust the answer. See the page it came from.
+### Don't trust the answer. See the page it came from.
 
 *Every claim comes with its proof, so you can check it in one click.*
 
@@ -109,9 +109,9 @@ Real recordings of PageGuide. Each one starts with what you type.
 
 <p align="center"><img src="docs/images/skim-pdf.gif" alt="Skim opens the paper on the cited page, then zooms to the yellow highlight on the words: Answer not verifiable from the page" width="820"></p>
 
-> ✅ **Skim opens your paper on the right page, with the exact words highlighted in yellow.** Sharp text, real PDF, and your explanation attached as a note.
+> **Skim opens your paper on the right page, with the exact words highlighted in yellow.** Sharp text, real PDF, and your explanation attached as a note.
 
-### 🌐 Find a fact on a website, with proof.
+### Find a fact on a website, with proof.
 
 *A real browser run, with an arrow on the exact words.*
 
@@ -121,9 +121,9 @@ Real recordings of PageGuide. Each one starts with what you type.
 
 <p align="center"><img src="docs/images/web-evidence.gif" alt="An orange arrow points at the words Nevado Mismi on a Wikipedia page; pressing O shows the original screenshot and N moves to the next match" width="760"></p>
 
-> ✅ **An arrow on the evidence, plus the untouched screenshot.** Press `O` to compare, `N` for the next match.
+> **An arrow on the evidence, plus the untouched screenshot.** Press `O` to compare, `N` for the next match.
 
-### 🧭 Understand a whole codebase in one picture.
+### Understand a whole codebase in one picture.
 
 *From a wall of files to a diagram where every box links to its code.*
 
@@ -133,9 +133,9 @@ Real recordings of PageGuide. Each one starts with what you type.
 
 <p align="center"><img src="docs/images/code-diagram.gif" alt="A code workspace with callouts; pressing G switches to a diagram of the whole pipeline, each box linked to source lines" width="900"></p>
 
-> ✅ **Press `G` and the code becomes a map.** Every box opens the exact lines behind it. (This is PageGuide explaining its own code.)
+> **Press `G` and the code becomes a map.** Every box opens the exact lines behind it. (This is PageGuide explaining its own code.)
 
-### 👀 Keep track of many agents at once.
+### Keep track of many agents at once.
 
 *Several agents in parallel: see who did what, and what you haven't reviewed yet.*
 
@@ -145,7 +145,7 @@ pg dashboard
 
 <p align="center"><img src="docs/images/dashboard.gif" alt="The dashboard lists three agents and their new evidence; pressing r marks one as seen and u marks it new again" width="640"></p>
 
-> ✅ **One row per agent, with a count of what's new.** `r` marks it seen, `u` marks it new again. (Demo data.)
+> **One row per agent, with a count of what's new.** `r` marks it seen, `u` marks it new again. (Demo data.)
 
 ## Example questions
 
@@ -171,7 +171,7 @@ clicked for you, and every step is also saved as a screenshot you can open later
 
 <p align="center"><img src="docs/images/big-arrow.gif" alt="A big orange arrow points at the close button of a Stickies note labelled Step 1: close the note, then at the collapse button labelled Step 2: or collapse it" width="640"></p>
 
-> 🎯 **A big arrow on one control at a time, with the step written on it.** Here it points at a
+> **A big arrow on one control at a time, with the step written on it.** Here it points at a
 > Stickies note's **close** button, then its **collapse** button.
 
 **Works with:** Apple **Numbers**, **Weather** and **Stickies**. Other apps are not
