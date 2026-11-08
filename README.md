@@ -1,4 +1,4 @@
-# 🍊 PageGuide: checkable answers from your terminal coding agent
+# 🍊 PageGuide Terminal: checkable answers from your coding agents, directly in your terminal
 
 PageGuide makes your AI agent **show its evidence**, not just an answer: the highlighted words, the arrow on the page, the exact lines of code. Click a citation, see the source. It also guides you click by click through Mac apps. It runs in your terminal, keeps everything on your machine, and brings the idea of the [PageGuide paper](https://pageguide.github.io/) to the terminal.
 
