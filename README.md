@@ -1,9 +1,12 @@
-# PageGuide: answers you can check
+# 🍊 PageGuide: answers you can check
 
 <p align="center"><img src="docs/images/overview.png" alt="PageGuide: answers you can check. Works with Claude Code, Codex, OpenCode and Pi. Needs Python 3.9+, Node.js 22.20+ and macOS or Linux. Features: PDF highlights in Skim, proof on a website, a codebase as a diagram, step-by-step big arrow guides, and a dashboard for many agents." width="900"></p>
 
 <p align="center">
   <img alt="version" src="https://img.shields.io/badge/version-v0.1.0-e8590c">
+  <img alt="python" src="https://img.shields.io/badge/python-3.9%2B-3776ab">
+  <img alt="platform" src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-555">
+  <img alt="agents" src="https://img.shields.io/badge/works%20with-Claude%20Code%20%7C%20Codex%20%7C%20OpenCode%20%7C%20Pi-6e40c9">
   <img alt="privacy" src="https://img.shields.io/badge/evidence-stays%20on%20your%20machine-2da44e">
 </p>
 
