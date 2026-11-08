@@ -62,6 +62,18 @@ The links look like `https://pageguide.invalid/...`. They are IDs for evidence s
 your machine, not web pages, so a browser can't open them. Use one of the ways above.
 Details: [Opening the evidence](docs/full-guide.md#opening-the-evidence).
 
+**Reading PDFs? Use Skim (Mac, recommended).** A PDF page shown as an image inside a terminal
+can be small or blurry. [Skim](https://skim-app.sourceforge.io/) is a free PDF reader that shows
+the whole paper sharp, with the highlight and your explanation attached as notes. Turn it on
+once, and clicking a PDF citation opens Skim at the cited page:
+
+```sh
+mkdir -p ~/.config/pageguide && echo skim > ~/.config/pageguide/open-pdf-in
+```
+
+Delete that file to go back to the in-terminal view. (Slide decks can open in PowerPoint instead:
+use `powerpoint` in place of `skim`. More in the [full guide](docs/full-guide.md#open-pdf-evidence-in-skim-macos).)
+
 **4. Try it**
 
 ```text
@@ -83,9 +95,9 @@ Real recordings of PageGuide. Each one starts with what you type.
 /pg cite the passage that says what current web agents lack
 ```
 
-<p align="center"><img src="docs/images/pdf-evidence.gif" alt="A PDF citation opens on the full page, then zooms to the highlighted words: Answer not verifiable from the page" width="820"></p>
+<p align="center"><img src="docs/images/skim-pdf.gif" alt="Skim opens the paper on the cited page, then zooms to the yellow highlight on the words: Answer not verifiable from the page" width="820"></p>
 
-> ✅ **The exact words, highlighted in yellow, on the right page.** No searching the PDF yourself.
+> ✅ **Skim opens your paper on the right page, with the exact words highlighted in yellow.** Sharp text, real PDF, and your explanation attached as a note.
 
 ### 🌐 Find a fact on a website, with proof.
 
