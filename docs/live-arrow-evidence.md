@@ -70,8 +70,9 @@ a full-display capture). Prefer this over `highlight_region`'s synthetic outline
 
 ## 2. What apps are supported
 
-The live-arrow feature is currently **supported and tested only** with these three
-macOS apps. The packaged `pageguide-apps` MCP server rejects other application
+The live-arrow feature is currently **supported** with these four macOS apps (Numbers,
+Weather and Stickies are also tested on a clean install; Chrome needs the one-time setting
+below). The packaged `pageguide-apps` MCP server rejects other application
 names. Accessibility support in `bigarrow` does not by itself mean PageGuide has
 tested or supports another app.
 
@@ -80,9 +81,25 @@ tested or supports another app.
 | **Apple Numbers** | Guide verified accessible controls in a visible workbook, including the managed toy sales workbook and cell-formatting flows. |
 | **Weather** | Guide the Search field and visible search-result controls. |
 | **Stickies** | Guide verified controls for a local test note. |
+| **Google Chrome** | Guide a real website in your own browser: pick the tab by its title, then point at named page controls (links, buttons, fields). Arrows only point; you do every click and type. |
+
+### Google Chrome: one-time setting
+
+Chrome hides the controls inside a web page from other apps until you turn on its
+accessibility mode. Without it, only Chrome's own toolbar and tabs can be found by name.
+
+1. In Chrome, open `chrome://accessibility`.
+2. Turn on **Native accessibility API**. It takes effect straight away, no restart.
+   (Alternatively start Chrome with `--force-renderer-accessibility`.)
+
+Then ask, for example: "show me step by step how to open the Google coding assessment on
+the Hack2Hire tab". The guide puts the right tab in front by its title, finds each control by
+its visible name, and moves to the next arrow when you click. If a control can't be found by
+name (a canvas, a map, or an image), the guide says so instead of guessing where it is. It
+never clicks, types, signs in, or enters credentials for you.
 
 Do not advertise Calendar, Voice Memos, CapCut, QuickTime Player, Progress Tracker,
-System Settings, or arbitrary native apps as supported by this live-arrow MCP server.
+System Settings, other browsers, or arbitrary native apps as supported by this live-arrow MCP server.
 
 ---
 
@@ -124,7 +141,7 @@ verification system.
 
 For the packaged `pageguide-apps` MCP server, follow one structured sequence:
 
-1. Confirm the requested app is Numbers, Weather, or Stickies. Do not claim live-arrow
+1. Confirm the requested app is Numbers, Weather, Stickies, or Google Chrome. Do not claim live-arrow
    support for another app.
 2. Check status and open the requested supported app if needed.
 3. Probe every currently visible named control required by the task.

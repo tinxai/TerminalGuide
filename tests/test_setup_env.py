@@ -92,6 +92,12 @@ class SetupEnvTests(unittest.TestCase):
         self.assertIn("'target': verified_target", server)
         self.assertNotIn('steps: list[dict]', server)
 
+    def test_app_arrow_server_allowlist_is_exactly_the_documented_apps(self):
+        server = (ROOT / 'skills/pageguide/scripts/opencode_apps_server.py').read_text()
+        block = server.split('APPS = {', 1)[1].split('}', 1)[0]
+        names = {line.split(':', 1)[1].strip(" ',\n") for line in block.splitlines() if ':' in line}
+        self.assertEqual(names, {'Numbers', 'Weather', 'Stickies', 'Google Chrome'})
+
 
 if __name__ == '__main__':
     unittest.main()

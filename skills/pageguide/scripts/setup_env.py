@@ -99,7 +99,7 @@ def install_opencode_mcp():
         raise ValueError(f'The packaged OpenCode app server is missing: {server}')
     run([opencode, 'mcp', 'add', 'pageguide-apps', '--global', '--',
          str(venv_python()), str(server)])
-    print('Configured OpenCode to start PageGuide arrows for Numbers, Weather, and Stickies.')
+    print('Configured OpenCode to start PageGuide arrows for Numbers, Weather, Stickies, and Google Chrome.')
     print('Run /reload in an existing OpenCode session, then check /mcps.')
 
 
@@ -110,7 +110,7 @@ def main(argv=None):
     parser.add_argument('--herdr', action='store_true', help='Register Ctrl-click evidence in Herdr')
     parser.add_argument('--launcher', action='store_true', help='Also install the pg command in ~/.local/bin')
     parser.add_argument('--opencode-mcp', action='store_true',
-                        help='Configure OpenCode live arrows for Numbers, Weather, and Stickies')
+                        help='Configure OpenCode live arrows for Numbers, Weather, Stickies, and Google Chrome')
     parser.add_argument('--macos-handler', action='store_true',
                         help='Build the macOS app that opens pageguide:// links in iTerm2 or Terminal')
     parser.add_argument('--remove-macos-handler', action='store_true', help='Remove that app')

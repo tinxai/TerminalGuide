@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local MCP tools for PageGuide arrows in three allowlisted macOS apps."""
+"""Local MCP tools for PageGuide arrows in four allowlisted macOS apps."""
 import json
 import shutil
 import subprocess
@@ -16,7 +16,10 @@ APPS = {
     'numbers': 'Numbers',
     'weather': 'Weather',
     'stickies': 'Stickies',
+    'chrome': 'Google Chrome',
+    'google chrome': 'Google Chrome',
 }
+DISPLAY_NAMES = 'Numbers, Weather, Stickies, and Google Chrome'
 
 
 class AccessibilityTarget(BaseModel):
@@ -64,7 +67,7 @@ class ArrowStep(BaseModel):
 def application_name(value):
     key = str(value or '').strip().lower()
     if key not in APPS:
-        raise ValueError('Supported applications are Numbers, Weather, and Stickies.')
+        raise ValueError(f'Supported applications are {DISPLAY_NAMES}.')
     return APPS[key]
 
 
@@ -153,7 +156,7 @@ def probe_target(application, name, role='', window=''):
 mcp = FastMCP(
     'pageguide-apps',
     instructions=(
-        'Local-only live PageGuide arrows for Numbers, Weather, and Stickies. '
+        'Local-only live PageGuide arrows for Numbers, Weather, Stickies, and Google Chrome. '
         'Workflow: (1) call app_arrow_status; (2) call open_supported_app if needed; '
         '(3) call probe_app_target for every currently visible named control; (4) copy each '
         'returned target unchanged into an ArrowStep; (5) call live_arrow_guide once with '
@@ -161,14 +164,20 @@ mcp = FastMCP(
         'not exist yet, finish the current list and begin one new phase after the UI changes. '
         'After the final target click, the server automatically shows a green Done notification '
         'with an X close button; do not create a separate completion step. Never inspect server '
-        'source, invent target data, or narrate an unresolved control.'
+        'source, invent target data, or narrate an unresolved control. '
+        'Google Chrome: pass the tab title as `window` so the right tab comes to the front. '
+        'Chrome hides web-page controls from Accessibility until the user turns on '
+        'chrome://accessibility > Native accessibility API (or starts Chrome with '
+        '--force-renderer-accessibility); without it only the toolbar and tabs resolve, so tell '
+        'the user instead of guessing. Arrows only point: never click, type, sign in, or enter '
+        'credentials on the user\'s behalf.'
     ),
 )
 
 
 @mcp.tool()
 def app_arrow_status() -> dict:
-    """Check the three allowlisted apps, bigarrow, and Accessibility readiness."""
+    """Check the allowlisted apps, bigarrow, and Accessibility readiness."""
     return {
         'applications': {
             name: {'application': application, 'installed': app_is_installed(application),

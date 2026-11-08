@@ -169,8 +169,9 @@ verified global screen bounds exist, but never replaces the saved evidence. For 
 on-screen walkthrough, run the ordered targets through `live_arrow_guide`: each arrow
 uses `--until-click --follow --no-animation`; a target click immediately starts the
 next arrow, while closing the arrow or losing the target stops the sequence.
-For OpenCode, the packaged `pageguide-apps` MCP server supports Numbers, Weather, and
-Stickies. If its tools are unavailable, tell the user to run
+For OpenCode, the packaged `pageguide-apps` MCP server supports Numbers, Weather, Stickies,
+and Google Chrome (pass the tab title as `window`; page controls need Chrome's
+`chrome://accessibility` > Native accessibility API turned on). If its tools are unavailable, tell the user to run
 `python3 SKILL_DIR/scripts/pageguide.py setup --opencode-mcp`, then `/reload`; do not
 send an OpenCode user to Claude Desktop or Claude.ai Computer Use settings. Call
 the tools in this order: (1) `app_arrow_status`; (2) `open_supported_app` if needed;
