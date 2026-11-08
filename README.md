@@ -154,8 +154,7 @@ clicked for you, and every step is also saved as a screenshot you can open later
 > **A big arrow on one control at a time, with the step written on it.** Here it points at a
 > Stickies note's **close** button, then its **collapse** button.
 
-**Works with:** Apple **Numbers**, **Weather** and **Stickies**. Other apps are not
-supported yet.
+**Tested with:** Apple **Numbers**, **Weather** and **Stickies**.
 
 **Set it up once:**
 
