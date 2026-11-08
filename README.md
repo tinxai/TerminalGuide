@@ -73,39 +73,55 @@ demo below).
 
 ## See it in action
 
-Each demo is a real recording of the PageGuide viewer.
+Real recordings of PageGuide. Each one starts with what you type.
 
-### 1. Don't trust the answer, see the page it came from
+### 📄 Don't trust the answer. See the page it came from.
 
-**You ask:** "Cite the passage that says what current web agents lack."
-**You see:** the PDF opens on the right page, then zooms to the exact words, highlighted in yellow.
+*Every claim comes with its proof, so you can check it in one click.*
 
-![Demo: a PDF citation opens on the full page, then zooms to the highlighted words "Answer not verifiable from the page"](docs/images/pdf-evidence.gif)
+```text
+/pg cite the passage that says what current web agents lack
+```
 
-### 2. Find a fact on a website, with proof
+<p align="center"><img src="docs/images/pdf-evidence.gif" alt="A PDF citation opens on the full page, then zooms to the highlighted words: Answer not verifiable from the page" width="820"></p>
 
-**You ask:** "Find Nevado Mismi on the Amazon River Wikipedia page."
-**You see:** a real browser run, with an orange arrow on the exact words. Press `O` for the
-untouched screenshot and `N` for the next match.
+> ✅ **The exact words, highlighted in yellow, on the right page.** No searching the PDF yourself.
 
-![Demo: an orange arrow points at the words "Nevado Mismi" on a Wikipedia page; pressing O shows the original screenshot and N moves to the next match](docs/images/web-evidence.gif)
+### 🌐 Find a fact on a website, with proof.
 
-### 3. Understand a whole codebase in one picture
+*A real browser run, with an arrow on the exact words.*
 
-**You ask:** "Explain the code in this repo."
-**You see:** the source with numbered callouts. Press `G` and it becomes a diagram of the
-whole pipeline, where every box links to the exact lines behind it. (This is PageGuide
-explaining its own code.)
+```text
+/pg find Nevado Mismi on the Amazon River Wikipedia page
+```
 
-![Demo: a code workspace with callouts; pressing G switches to a diagram of the whole pipeline, each box linked to source lines](docs/images/code-diagram.gif)
+<p align="center"><img src="docs/images/web-evidence.gif" alt="An orange arrow points at the words Nevado Mismi on a Wikipedia page; pressing O shows the original screenshot and N moves to the next match" width="760"></p>
 
-### 4. Keep track of many agents at once
+> ✅ **An arrow on the evidence, plus the untouched screenshot.** Press `O` to compare, `N` for the next match.
 
-**You do:** run several agents in parallel and leave `pg dashboard` open.
-**You see:** one row per agent with how much of its evidence you haven't looked at yet. Press
-`r` to mark it seen, `u` to mark it new again. (Demo data.)
+### 🧭 Understand a whole codebase in one picture.
 
-![Demo: the dashboard lists three agents and their new evidence; pressing r marks one as seen and u marks it new again](docs/images/dashboard.gif)
+*From a wall of files to a diagram where every box links to its code.*
+
+```text
+/pg explain the code in this repo
+```
+
+<p align="center"><img src="docs/images/code-diagram.gif" alt="A code workspace with callouts; pressing G switches to a diagram of the whole pipeline, each box linked to source lines" width="900"></p>
+
+> ✅ **Press `G` and the code becomes a map.** Every box opens the exact lines behind it. (This is PageGuide explaining its own code.)
+
+### 👀 Keep track of many agents at once.
+
+*Several agents in parallel: see who did what, and what you haven't reviewed yet.*
+
+```text
+pg dashboard
+```
+
+<p align="center"><img src="docs/images/dashboard.gif" alt="The dashboard lists three agents and their new evidence; pressing r marks one as seen and u marks it new again" width="640"></p>
+
+> ✅ **One row per agent, with a count of what's new.** `r` marks it seen, `u` marks it new again. (Demo data.)
 
 ## Example questions
 
@@ -129,10 +145,10 @@ clicked for you, and every step is also saved as a screenshot you can open later
 /pg show me step by step how to search for Tokyo in Weather
 ```
 
-**You see:** a big arrow on one control at a time, with the step written on it. Here it points
-at a Stickies note's **close** button, then its **collapse** button.
+<p align="center"><img src="docs/images/big-arrow.gif" alt="A big orange arrow points at the close button of a Stickies note labelled Step 1: close the note, then at the collapse button labelled Step 2: or collapse it" width="640"></p>
 
-![Demo: a big orange arrow points at the close button of a Stickies note labelled "Step 1: close the note", then at the collapse button labelled "Step 2: or collapse it"](docs/images/big-arrow.gif)
+> 🎯 **A big arrow on one control at a time, with the step written on it.** Here it points at a
+> Stickies note's **close** button, then its **collapse** button.
 
 **Works with:** Apple **Numbers**, **Weather** and **Stickies**. Other apps are not
 supported yet.
