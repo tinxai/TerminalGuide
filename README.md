@@ -18,7 +18,7 @@ It brings the idea of the [PageGuide paper](https://pageguide.github.io/) to the
   <img alt="privacy" src="https://img.shields.io/badge/evidence-stays%20on%20your%20machine-2da44e">
 </p>
 
-## Install
+<h2><img src="docs/images/h-install.png" alt="Install" width="100%"></h2>
 
 You need a Mac or Linux machine with **Python 3.9+** and **Node.js 22.20+**.
 
@@ -75,7 +75,7 @@ use `powerpoint` in place of `skim`. More in the [full guide](docs/full-guide.md
 Click the citation it returns. The passage opens highlighted on its page (see the first
 demo below).
 
-## See it in action
+<h2><img src="docs/images/h-demos.png" alt="See it in action" width="100%"></h2>
 
 Real recordings of PageGuide. Each one starts with what you type.
 
@@ -119,15 +119,19 @@ Real recordings of PageGuide. Each one starts with what you type.
 
 *Several agents in parallel: see who did what, and what you haven't reviewed yet.*
 
-```text
-pg dashboard
+```sh
+pg inbox          # newest evidence from every agent
+pg dashboard      # full-screen live view
+pg conflicts      # did two agents edit the same lines?
 ```
 
 <p align="center"><img src="docs/images/dashboard.gif" alt="The dashboard lists three agents and their new evidence; pressing r marks one as seen and u marks it new again" width="640"></p>
 
 > **One row per agent, with a count of what's new.** `r` marks it seen, `u` marks it new again. (Demo data.)
 
-## Example questions
+Every citation records which agent, repository and branch made it. Details: [the full guide](docs/full-guide.md#running-several-agents-at-once).
+
+<h2><img src="docs/images/h-examples.png" alt="Example questions" width="100%"></h2>
 
 ```text
 /pg read paper.pdf and explain its motivation, citing the passages
@@ -174,19 +178,7 @@ too, but only by screen position for now, and it is not part of the supported-ap
 Chrome hides page buttons from the arrow tool unless you start it with
 `--force-renderer-accessibility`.
 
-## Running several agents at once
-
-Every citation records which agent, repository and branch made it:
-
-```sh
-pg inbox          # newest evidence from every agent
-pg dashboard      # full-screen live view
-pg conflicts      # did two agents edit the same lines?
-```
-
-Details: [the full guide](docs/full-guide.md#running-several-agents-at-once).
-
-## If something doesn't work
+<h2><img src="docs/images/h-fix.png" alt="If something doesn't work" width="100%"></h2>
 
 - **A link shows "site can't be reached" in a browser.** Expected. Open it in your terminal
   as in step 3, or run `pg open LINK`.
@@ -199,14 +191,14 @@ Details: [the full guide](docs/full-guide.md#running-several-agents-at-once).
 
 More fixes: [troubleshooting](docs/troubleshooting.md).
 
-## Update and remove
+<h2><img src="docs/images/h-update.png" alt="Update and remove" width="100%"></h2>
 
 ```sh
 npx skills update      # update
 ./remove.sh            # remove the skill, the pg command and saved evidence
 ```
 
-## More
+<h2><img src="docs/images/h-more.png" alt="More" width="100%"></h2>
 
 - [Full guide](docs/full-guide.md): every feature in detail (databases, slide decks, Skim,
   plans for parallel agents, terminal setup)
