@@ -72,6 +72,23 @@ Click the citation it returns. You should see the passage highlighted on its pag
 
 ![A PDF citation opens on the full page, then zooms to the highlighted passage "Answer not verifiable from the page"](docs/images/pdf-evidence.gif)
 
+## See it in action
+
+**A website.** PageGuide runs a real browser, boxes the evidence with an arrow, and keeps
+the untouched screenshot one key away (`O`). Here it finds "Nevado Mismi" on a Wikipedia page.
+
+![Website evidence: an orange arrow points at the words "Nevado Mismi" on the page; pressing O shows the original screenshot, then N moves to the next match](docs/images/web-evidence.gif)
+
+**A codebase.** Ask it to explain a repo and you get a diagram. Every box is linked to the
+exact lines of code behind it. This is PageGuide explaining its own code.
+
+![A code workspace opens on a source file with callouts; pressing G switches to a diagram of the whole pipeline, with each box linked to source](docs/images/code-diagram.gif)
+
+**Several agents.** The dashboard shows what each agent did and which of its citations you
+have not looked at yet. (Demo data.)
+
+![The dashboard lists three agents and their new evidence; pressing r marks one as seen and u marks it new again](docs/images/dashboard.gif)
+
 ## Example questions
 
 ```text
