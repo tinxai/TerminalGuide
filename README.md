@@ -1,6 +1,12 @@
 # 🍊 PageGuide Terminal: checkable answers from your coding agents, directly in your terminal
 
-PageGuide makes your AI agent **show its evidence**, not just an answer: the highlighted words, the arrow on the page, the exact lines of code. Click a citation, see the source. It also guides you click by click through Mac apps. It runs in your terminal, keeps everything on your machine, and brings the idea of the [PageGuide paper](https://pageguide.github.io/) to the terminal.
+PageGuide makes your AI agent **show its evidence**, not just an answer:
+
+- **See the proof.** The highlighted words, the arrow on the page, the exact lines of code. Click a citation, see the source.
+- **Get guided.** A big arrow walks you click by click through Mac apps.
+- **Stay private.** It runs in your terminal and keeps everything on your machine.
+
+It brings the idea of the [PageGuide paper](https://pageguide.github.io/) to the terminal.
 
 <p align="center"><img src="docs/images/overview.png" alt="PageGuide: answers you can check, in your terminal. Features: PDF highlights in Skim, proof on a website, a codebase as a diagram, a dashboard for many agents, and step-by-step big arrow guides." width="900"></p>
 
