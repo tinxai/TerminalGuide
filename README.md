@@ -70,6 +70,8 @@ Details: [Opening the evidence](docs/full-guide.md#opening-the-evidence).
 
 Click the citation it returns. You should see the passage highlighted on its page.
 
+![A PDF citation opens on the full page, then zooms to the highlighted passage "Answer not verifiable from the page"](docs/images/pdf-evidence.gif)
+
 ## Example questions
 
 ```text
