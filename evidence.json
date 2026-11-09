@@ -1,0 +1,106 @@
+{
+  "source_commit": "d811e1b0549e58c24b0c674258ac0ae16a21ebe1",
+  "captured_at": "2026-11-09T19:28:53.950168+00:00",
+  "files": [
+    {
+      "path": "docs/pr-evidence.md",
+      "patch_sha256": "29fffec0570d46944b72d16bd57088a04dfac6ff927f44bc650485eecbf1f21c",
+      "code_images": [
+        "change-001-1.png",
+        "change-001-2.png",
+        "change-001-3.png",
+        "change-001-4.png",
+        "change-001-5.png",
+        "change-001-6.png",
+        "change-001-7.png",
+        "change-001-8.png",
+        "change-001-9.png"
+      ],
+      "visuals": []
+    },
+    {
+      "path": "skills/pageguide/scripts/pageguide.py",
+      "patch_sha256": "a51fa68b3a54b431e831c00562067bcdd500590dea7a65f101ef650901d90bd9",
+      "code_images": [
+        "change-002-1.png"
+      ],
+      "visuals": []
+    },
+    {
+      "path": "skills/pageguide/scripts/pr_evidence.py",
+      "patch_sha256": "f48ff0f5d446250c3d2696e646aabe19a7b52e424c5468ca17890e7ad9ea3de4",
+      "code_images": [
+        "change-003-1.png",
+        "change-003-2.png",
+        "change-003-3.png",
+        "change-003-4.png",
+        "change-003-5.png",
+        "change-003-6.png",
+        "change-003-7.png",
+        "change-003-8.png",
+        "change-003-9.png",
+        "change-003-10.png"
+      ],
+      "visuals": [
+        {
+          "kind": "diagram",
+          "image": "change-003-visual-0.png",
+          "note": "Source-backed PR evidence architecture. No database changes in this PR: Snapshot files are local file storage, not a database.",
+          "provenance": "Authored architecture; quoted sources match reviewed head. Not a runtime trace."
+        }
+      ]
+    },
+    {
+      "path": "skills/pageguide/scripts/pr_render.py",
+      "patch_sha256": "75acb64a08c15ea9d24c43e06d92e797ec6f1bbdec668b4a36d6cd2a2b6c90ce",
+      "code_images": [
+        "change-004-1.png",
+        "change-004-2.png",
+        "change-004-3.png",
+        "change-004-4.png",
+        "change-004-5.png",
+        "change-004-6.png"
+      ],
+      "visuals": []
+    },
+    {
+      "path": "skills/pageguide/scripts/pr_visuals.py",
+      "patch_sha256": "e20e1a2e0eaa879eb353889abf9f2264ba0458c7e3fdaa46fb742b14f764b3c6",
+      "code_images": [
+        "change-005-1.png",
+        "change-005-2.png",
+        "change-005-3.png",
+        "change-005-4.png"
+      ],
+      "visuals": [
+        {
+          "kind": "pdf-page",
+          "image": "change-005-visual-1.png",
+          "note": "Generated before.pdf fixture demonstrating the PDF arrow renderer; not a changed repository PDF or proof of app behavior.",
+          "provenance": "Caller-supplied related PDF; correspondence to this build is not independently verified."
+        },
+        {
+          "kind": "pdf-page",
+          "image": "change-005-visual-2.png",
+          "note": "Generated after.pdf fixture demonstrating the PDF arrow renderer; not a changed repository PDF or proof of app behavior.",
+          "provenance": "Caller-supplied related PDF; correspondence to this build is not independently verified."
+        }
+      ]
+    },
+    {
+      "path": "tests/test_pr_evidence.py",
+      "patch_sha256": "d7c7c02f4c3ce11e0560f86f2c8b3bfdc68202ce0d54e862d332b6fb4439aafc",
+      "code_images": [
+        "change-006-1.png",
+        "change-006-2.png",
+        "change-006-3.png",
+        "change-006-4.png",
+        "change-006-5.png",
+        "change-006-6.png",
+        "change-006-7.png",
+        "change-006-8.png"
+      ],
+      "visuals": []
+    }
+  ]
+}
