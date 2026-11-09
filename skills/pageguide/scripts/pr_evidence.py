@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
-import textwrap
+from pr_render import code_images
 
 MAX_PATCH = 2 * 1024 * 1024
 
@@ -48,60 +48,51 @@ def changes(root, base, head):
     return result
 
 
-def code_images(patch, output, prefix):
-    """Render every diff line, paginated and wrapped, with an arrow at each change."""
-    from PIL import Image, ImageDraw, ImageFont
-    try:
-        font = ImageFont.truetype('DejaVuSansMono.ttf', 15)
-    except OSError:
-        font = ImageFont.load_default()
-    rows = []
-    for number, line in enumerate(patch.splitlines() or ['No textual diff.'], 1):
-        parts = textwrap.wrap(line.expandtabs(4), width=105, replace_whitespace=False,
-                              drop_whitespace=False) or ['']
-        for index, part in enumerate(parts):
-            rows.append((number if index == 0 else '', part, line[:1]))
-    paths = []
-    for page, start in enumerate(range(0, len(rows), 48), 1):
-        chunk = rows[start:start + 48]
-        image = Image.new('RGB', (1150, 70 + 23 * len(chunk)), '#0f172a')
-        draw = ImageDraw.Draw(image)
-        draw.text((24, 15), f'CODE DIFF EVIDENCE / {prefix} / page {page}', font=font, fill='#fbbf24')
-        for index, (number, text, kind) in enumerate(chunk):
-            y = 52 + index * 23
-            color = '#86efac' if kind == '+' else '#fca5a5' if kind == '-' else '#cbd5e1'
-            draw.text((42, y), f'{str(number):>4}  {text}', font=font, fill=color)
-            if kind in ('+', '-'):
-                draw.line((8, y + 9, 31, y + 9), fill='#fb923c', width=3)
-                draw.polygon([(31, y + 9), (23, y + 3), (23, y + 15)], fill='#fb923c')
-        relative = f'{prefix}-{page}.png'
-        image.save(output / relative)
-        paths.append(relative)
-    return paths
-
-
 def attachments_for(path, head, changed_paths):
     if not path:
         return []
     source = Path(path).resolve()
     data = json.loads(source.read_text())
+    if not isinstance(data, dict):
+        raise ValueError('Attachment manifest must be a JSON object.')
     if data.get('head_sha') != head:
         raise ValueError('Attachment head_sha must equal the resolved head commit (stale evidence refused).')
     items = data.get('items')
     if not isinstance(items, list):
         raise ValueError('Attachment items must be a list.')
     for item in items:
+        if not isinstance(item, dict):
+            raise ValueError('Each attachment must be an object.')
         if item.get('path') not in changed_paths:
             raise ValueError('Attachment path is not in the changed-file list.')
-        if item.get('kind') not in ('app-screenshot', 'real-overlay'):
-            raise ValueError('Attachment kind must be app-screenshot or real-overlay.')
+        if item.get('kind') not in ('app-screenshot', 'real-overlay', 'diagram', 'pdf-page'):
+            raise ValueError('Unknown attachment kind; use app-screenshot, real-overlay, diagram, or pdf-page.')
         if not isinstance(item.get('note'), str) or not item['note'].strip():
             raise ValueError('Each attachment needs a note explaining its observation/limitations.')
-        image = (source.parent / item['image']).resolve()
-        if not image.is_file() or image.stat().st_size > 20 * 1024 * 1024:
-            raise ValueError('Attachment must be an existing image of at most 20 MiB.')
-        item['image'] = str(image)
+        if item['kind'] == 'diagram':
+            item['workspace'] = str((source.parent / item['workspace']).resolve())
+        elif item['kind'] == 'pdf-page':
+            if item.get('version', 'head') not in ('head', 'base'):
+                raise ValueError('PDF version must be head or base (the PR merge base).')
+            if 'pdf' in item:
+                item['pdf'] = str((source.parent / item['pdf']).resolve())
+        else:
+            image = (source.parent / item['image']).resolve()
+            if not image.is_file() or image.stat().st_size > 20 * 1024 * 1024:
+                raise ValueError('Attachment must be an existing image of at most 20 MiB.')
+            item['image'] = str(image)
     return items
+
+
+def code_notes(path, changed_paths):
+    if not path:
+        return {}
+    notes = json.loads(Path(path).read_text()).get('code_notes', {})
+    if not isinstance(notes, dict) or any(
+            key not in changed_paths or not isinstance(value, str) or not value.strip()
+            or len(value) > 280 for key, value in notes.items()):
+        raise ValueError('code_notes must map changed paths to nonempty notes of at most 280 characters.')
+    return notes
 
 
 def app_image(item, output, name):
@@ -147,7 +138,9 @@ def build(repo, base, head, output, attachments=None):
     files = changes(root, merge_base, head_sha)
     if not files:
         raise ValueError('No committed changes between merge base and head. Commit your changes first.')
-    supplied = attachments_for(attachments, head_sha, {item['path'] for item in files})
+    changed_paths = {item['path'] for item in files}
+    supplied = attachments_for(attachments, head_sha, changed_paths)
+    notes = code_notes(attachments, changed_paths)
     output = Path(output).resolve()
     # Never overwrite a previous capture or allow accidental writes over source files.
     output.mkdir(parents=True, exist_ok=False, mode=0o700)
@@ -162,7 +155,10 @@ def build(repo, base, head, output, attachments=None):
         patch_path = output / (prefix + '.diff')
         patch_path.write_text(item['patch'], encoding='utf-8')
         item['patch_file'] = patch_path.name
-        item['code_images'] = code_images(item['patch'], output, prefix)
+        item['code_images'] = code_images(item['patch'], output, prefix, path=item['path'],
+                                          changed_paths=[entry['path'] for entry in files],
+                                          summary=notes.get(item['path']))
+        item['authored_note'] = notes.get(item['path'])
         doc = make_document(str(patch_path), title=f"PR change: {item['path']}")
         doc['annotations'] = [dict(start_line=1, end_line=len(doc['lines']), kind='evidence',
                                    label=f"{item['status']} {item['path']}",
@@ -175,20 +171,34 @@ def build(repo, base, head, output, attachments=None):
         for number, attached in enumerate(supplied):
             if attached['path'] != item['path']:
                 continue
-            visual = app_image(attached, output, f'{prefix}-app-{number}')
-            visual.update(kind=attached['kind'], note=attached['note'],
-                          provenance='User-supplied; commit binding asserted by caller, not independently verified.')
+            name = f'{prefix}-visual-{number}'
+            if attached['kind'] == 'diagram':
+                from pr_visuals import diagram_image
+                visual = diagram_image(attached, root, head_sha, output, name)
+            elif attached['kind'] == 'pdf-page':
+                from pr_visuals import pdf_image
+                visual = pdf_image(attached, root, merge_base, head_sha, item, output, name)
+            else:
+                visual = app_image(attached, output, name)
+            visual.update(kind=attached['kind'], note=attached['note'])
+            visual.setdefault('provenance', 'User-supplied; commit binding asserted by caller, not independently verified.')
             app_doc = dict(doc, annotations=[dict(doc['annotations'][0],
                            label=attached['kind'] + ': ' + item['path'], note=attached['note'])])
             visual['citations'] = save_snapshot(app_doc, screenshot=str(output / visual['image']),
-                                                original_screenshot=str(output / visual['original']))
+                original_screenshot=str(output / visual['original']) if visual.get('original') else None)
             item['attachments'].append(visual)
-            item['behavior_status'] = 'supplied-capture-not-verified'
-        images = ''.join(f'<a href="{image}"><img loading="lazy" src="{image}" alt="Code diff page"></a>'
-                         for image in item['code_images'])
+            if attached['kind'] in ('app-screenshot', 'real-overlay'):
+                item['behavior_status'] = 'supplied-capture-not-verified'
+        pages = [f'<a href="{image}"><img loading="lazy" src="{image}" alt="Code workspace page"></a>'
+                 for image in item['code_images']]
+        images = pages[0]
+        if len(pages) > 1:
+            images += f'<details><summary>All {len(pages)} code pages</summary>' + ''.join(pages[1:]) + '</details>'
         for attached in item['attachments']:
-            images += (f'<p>{html.escape(attached["kind"] + ": " + attached["note"])}</p>'
-                       f'<img loading="lazy" src="{attached["image"]}" alt="Supplied app evidence">')
+            images += (f'<h3>{html.escape(attached["kind"] + " " + attached.get("version", ""))}</h3>'
+                       f'<p>{html.escape(attached["note"])}</p>'
+                       f'<p>{html.escape(attached["provenance"])}</p>'
+                       f'<img loading="lazy" src="{attached["image"]}" alt="Related visual evidence">')
         cards.append(f'<section><h2>{html.escape(item["status"] + " " + item["path"])}</h2>'
                      f'<p>Code: captured · Behavior: {item["behavior_status"]}</p>'
                      f'<a href="{patch_path.name}">Full source diff</a> · '
@@ -197,14 +207,16 @@ def build(repo, base, head, output, attachments=None):
     from collection_model import build_collection
     entries = []
     for item in files:
-        sources = list(item['screenshot_citations'])
+        sources = [(citation, f'code page {page}',
+                    f'{item["status"]} {item["path"]}: code diff captured; behavior {item["behavior_status"]}.')
+                   for page, citation in enumerate(item['screenshot_citations'], 1)]
         for attached in item['attachments']:
-            sources.extend(attached['citations'])
-        for page, citation in enumerate(sources, 1):
+            label = attached['kind'] + ' ' + attached.get('version', '')
+            sources.extend((citation, label, attached['note'] + ' ' + attached['provenance'])
+                           for citation in attached['citations'])
+        for citation, label, claim in sources:
             entries.append(dict(id=f'evidence-{len(entries) + 1}', citation=citation['url'],
-                                label=f'{item["path"]} / evidence {page}',
-                                claim=f'{item["status"]} {item["path"]}: code diff captured; '
-                                      f'behavior {item["behavior_status"]}.'))
+                                label=f'{item["path"]} / {label}', claim=claim))
     manifest['walkthrough_citations'] = []
     for start in range(0, len(entries), 32):
         batch = entries[start:start + 32]
@@ -222,7 +234,7 @@ def build(repo, base, head, output, attachments=None):
         'img{display:block;max-width:100%;margin:16px 0}h2{overflow-wrap:anywhere}</style>'
         f'<h1>PageGuide · PR change evidence</h1><p>{len(files)} changed files · '
         f'{merge_base[:12]} → {head_sha[:12]}</p><p>{html.escape(manifest["scope"])}</p>'
-        '<p>Orange arrows in code images are generated annotations, not live desktop overlays. '
+        '<p>Code panels are static workspace-style exports with source line numbers and annotation arrows, not live desktop overlays. '
         'App captures are labelled separately. Uncommitted changes are excluded.</p>' + ''.join(cards) + '</html>')
     return manifest
 

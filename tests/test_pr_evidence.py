@@ -134,6 +134,103 @@ class PREvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'No committed changes'):
             pr.build(self.root, self.head, self.head, self.output)
 
+    def diagram_attachment(self):
+        workspace = Path(self.temp.name) / 'workspace.json'
+        workspace.write_text(json.dumps(dict(version=1, title='Fixture architecture',
+            root=str(self.root), view='diagram', files=[dict(path='before.py', annotations=[
+                dict(id='answer', start_line=1, end_line=1, label='Answer',
+                     quote='answer = 2', note='Fixture source, not a runtime trace.')])],
+            flow=[dict(id='answer', label='Answer', file='before.py', annotation='answer')], edges=[])))
+        source = Path(self.temp.name) / 'diagram.json'
+        source.write_text(json.dumps(dict(head_sha=self.head, items=[dict(
+            path='before.py', kind='diagram', workspace='workspace.json', note='Fixture architecture.')])) )
+        return source
+
+    def test_source_backed_diagram_uses_existing_renderer(self):
+        result = self.build(self.diagram_attachment())
+        item = next(f for f in result['files'] if f['path'] == 'before.py')
+        visual = item['attachments'][0]
+        self.assertEqual(visual['kind'], 'diagram')
+        self.assertTrue(visual['workspace_citations'])
+        self.assertEqual(item['behavior_status'], 'not-tested')
+        Image.open(self.output / visual['image']).verify()
+
+    def test_diagram_rejects_dirty_source(self):
+        source = self.diagram_attachment()
+        (self.root / 'before.py').write_text('answer = 2\n# dirty\n')
+        with self.assertRaisesRegex(ValueError, 'differs from reviewed head'):
+            self.build(source)
+
+    def test_authored_code_notes(self):
+        source = Path(self.temp.name) / 'notes.json'
+        note = 'Update the answer from one to two.'
+        source.write_text(json.dumps(dict(head_sha=self.head, items=[], code_notes={'before.py': note})))
+        result = self.build(source)
+        item = next(f for f in result['files'] if f['path'] == 'before.py')
+        self.assertEqual(item['authored_note'], note)
+        with Image.open(self.output / item['code_images'][0]) as image:
+            self.assertEqual(image.width, 1600)
+
+    def test_invalid_code_notes_rejected(self):
+        source = Path(self.temp.name) / 'notes.json'
+        source.write_text(json.dumps(dict(head_sha=self.head, items=[], code_notes={'unknown': 'Not a changed file.'})))
+        with self.assertRaisesRegex(ValueError, 'code_notes'):
+            self.build(source)
+        self.assertFalse(self.output.exists())
+
+    def test_diff_rows_use_real_source_numbers(self):
+        from pr_render import diff_rows
+        rows = diff_rows('--- a/x.py\n+++ b/x.py\n@@ -20,2 +30,2 @@\n-old\n+new\n context\n')
+        self.assertEqual(rows[0][3], 'meta')
+        self.assertIn((20, '', 'old', '-'), rows)
+        self.assertIn(('', 30, 'new', '+'), rows)
+        self.assertIn((21, 31, 'context', ' '), rows)
+
+    def test_pdf_before_after_quotes_and_arrows(self):
+        try:
+            import pymupdf as fitz
+        except ImportError:
+            self.skipTest('Optional PyMuPDF required')
+        def pdf(label):
+            with fitz.open() as doc:
+                page = doc.new_page()
+                page.insert_text((80, 120), label)
+                return doc.tobytes()
+        (self.root / 'report.pdf').write_bytes(pdf('Before label'))
+        self.save('base pdf')
+        self.base = pr.commit(self.root, 'HEAD')
+        (self.root / 'report.pdf').write_bytes(pdf('After label'))
+        self.save('head pdf')
+        self.head = pr.commit(self.root, 'HEAD')
+        source = Path(self.temp.name) / 'pdf.json'
+        source.write_text(json.dumps(dict(head_sha=self.head, items=[dict(
+            path='report.pdf', kind='pdf-page', page=1, version=version,
+            quote=quote, note='Fixture PDF, generated for this test.')
+            for version, quote in [('base', 'Before label'), ('head', 'After label')]])))
+        result = self.build(source)
+        item = next(f for f in result['files'] if f['path'] == 'report.pdf')
+        self.assertEqual(item['behavior_status'], 'not-tested')
+        self.assertEqual([a['version'] for a in item['attachments']], ['base', 'head'])
+        for visual in item['attachments']:
+            self.assertTrue(visual['pdf_citations'])
+            self.assertNotEqual((self.output / visual['image']).read_bytes(),
+                                (self.output / visual['original']).read_bytes())
+
+    def test_pdf_quote_must_exist(self):
+        try:
+            import pymupdf as fitz
+        except ImportError:
+            self.skipTest('Optional PyMuPDF required')
+        with fitz.open() as doc:
+            doc.new_page().insert_text((80, 120), 'Actual label')
+            doc.save(Path(self.temp.name) / 'related.pdf')
+        source = Path(self.temp.name) / 'pdf.json'
+        source.write_text(json.dumps(dict(head_sha=self.head, items=[dict(
+            path='before.py', kind='pdf-page', pdf='related.pdf', page=1,
+            quote='Invented label', note='Must fail, not guess a location.')])) )
+        with self.assertRaises(ValueError):
+            self.build(source)
+
     def test_paginated_code(self):
         images = pr.code_images('+line\n' * 100, Path(self.temp.name), 'pages')
         self.assertEqual(len(images), 3)
