@@ -243,6 +243,9 @@ def main(argv=None):
     if argv and argv[0] == "terms":
         from terms import main as terms_main
         return terms_main(argv[1:])
+    if argv and argv[0] == "pr":
+        from pr_evidence import main as pr_main
+        return pr_main(argv[1:])
     if argv and argv[0] == "diff":
         from git_diff import main as diff_main
         return diff_main(argv[1:])
@@ -275,6 +278,7 @@ def main(argv=None):
     sub.add_parser("terms", help="Remember which jargon was already explained, so answers explain only new terms")
     sub.add_parser("inbox", help="List recent evidence from every agent on this machine")
     sub.add_parser("diff", help="Explain a Git working-tree diff, optionally continuously")
+    sub.add_parser("pr", help="Capture committed PR changes as local code and screenshot evidence")
     find = sub.add_parser("find", help="Find literal text in a saved log or source, with line references")
     find.add_argument("query")
     find.add_argument("source", help="File, or - for stdin")
