@@ -192,7 +192,7 @@ pg diff --staged             # explain the staged diff instead (git diff --cache
 pg diff --worktree feature   # point at a linked worktree by branch, folder, or path
 ```
 
-<p align="center"><img src="docs/images/diff-watch.png" alt="A pg diff --watch terminal showing a CHANGES list: each changed file gets a cited bullet ending in an EVIDENCE (Lx-Ly) link with its +N -N counts" width="820"></p>
+<p align="center"><img src="docs/images/diff-watch.gif" alt="Running pg diff --watch: the command is typed, the agent is shown explaining the changes, then a CHANGES list appears one cited bullet per changed file, each ending in an EVIDENCE (Lx-Ly) link with its +N -N counts" width="820"></p>
 
 > **Every bullet ends in a Ctrl-clickable `(Lx-Ly)` evidence link** to the exact lines
 > that back it, with `+N`/`-N` counts. Press `Ctrl-C` to stop.
