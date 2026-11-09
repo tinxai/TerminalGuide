@@ -1,0 +1,122 @@
+{
+  "source_commit": "1b4400de00079cc499733cba55dc008341cd9041",
+  "captured_at": "2026-11-09T20:09:07.596985+00:00",
+  "files": [
+    {
+      "path": "docs/pr-evidence.md",
+      "patch_sha256": "8c52c69599696a6767b7a2a4d8195f6d8edb63c09c751f95347cb163cb83e888",
+      "code_images": [
+        "change-001-1.png",
+        "change-001-2.png",
+        "change-001-3.png",
+        "change-001-4.png",
+        "change-001-5.png",
+        "change-001-6.png",
+        "change-001-7.png",
+        "change-001-8.png",
+        "change-001-9.png",
+        "change-001-10.png"
+      ],
+      "visuals": []
+    },
+    {
+      "path": "skills/pageguide/scripts/pageguide.py",
+      "patch_sha256": "a51fa68b3a54b431e831c00562067bcdd500590dea7a65f101ef650901d90bd9",
+      "code_images": [
+        "change-002-1.png"
+      ],
+      "visuals": []
+    },
+    {
+      "path": "skills/pageguide/scripts/pr_callout.py",
+      "patch_sha256": "5c1cb914b8c18eedb1271e4ef5f643fd514ba230aa1c45ce0c1e5a15eef800c1",
+      "code_images": [
+        "change-003-1.png",
+        "change-003-2.png",
+        "change-003-3.png",
+        "change-003-4.png",
+        "change-003-5.png"
+      ],
+      "visuals": []
+    },
+    {
+      "path": "skills/pageguide/scripts/pr_evidence.py",
+      "patch_sha256": "87ce30c5b7d8a6608a3f48da0a0a3cd4629d919e0e761d978e87622e75b51bdf",
+      "code_images": [
+        "change-004-1.png",
+        "change-004-2.png",
+        "change-004-3.png",
+        "change-004-4.png",
+        "change-004-5.png",
+        "change-004-6.png",
+        "change-004-7.png",
+        "change-004-8.png",
+        "change-004-9.png",
+        "change-004-10.png",
+        "change-004-11.png"
+      ],
+      "visuals": [
+        {
+          "kind": "diagram",
+          "image": "change-004-visual-0.png",
+          "note": "Source-backed PR evidence architecture. No database changes in this PR: Snapshot files are local file storage, not a database.",
+          "provenance": "Authored architecture; quoted sources match reviewed head. Not a runtime trace."
+        }
+      ]
+    },
+    {
+      "path": "skills/pageguide/scripts/pr_render.py",
+      "patch_sha256": "75acb64a08c15ea9d24c43e06d92e797ec6f1bbdec668b4a36d6cd2a2b6c90ce",
+      "code_images": [
+        "change-005-1.png",
+        "change-005-2.png",
+        "change-005-3.png",
+        "change-005-4.png",
+        "change-005-5.png",
+        "change-005-6.png"
+      ],
+      "visuals": []
+    },
+    {
+      "path": "skills/pageguide/scripts/pr_visuals.py",
+      "patch_sha256": "e44cf0159f5caa9e6eec3299a40a64ea5c848f81ec24e48d9faf557cb5e1f42b",
+      "code_images": [
+        "change-006-1.png",
+        "change-006-2.png",
+        "change-006-3.png",
+        "change-006-4.png"
+      ],
+      "visuals": [
+        {
+          "kind": "pdf-page",
+          "image": "change-006-visual-1.png",
+          "note": "Generated before.pdf fixture demonstrating the PDF arrow renderer; not a changed repository PDF or proof of app behavior.",
+          "provenance": "Caller-supplied related PDF; correspondence to this build is not independently verified."
+        },
+        {
+          "kind": "pdf-page",
+          "image": "change-006-visual-2.png",
+          "note": "Generated after.pdf fixture demonstrating the PDF arrow renderer; not a changed repository PDF or proof of app behavior.",
+          "provenance": "Caller-supplied related PDF; correspondence to this build is not independently verified."
+        }
+      ]
+    },
+    {
+      "path": "tests/test_pr_evidence.py",
+      "patch_sha256": "068d89bd1a9011ae6930263c242691076a5ee455547ce5c6d03d6f6eb859a1d3",
+      "code_images": [
+        "change-007-1.png",
+        "change-007-2.png",
+        "change-007-3.png",
+        "change-007-4.png",
+        "change-007-5.png",
+        "change-007-6.png",
+        "change-007-7.png",
+        "change-007-8.png",
+        "change-007-9.png",
+        "change-007-10.png"
+      ],
+      "visuals": []
+    }
+  ]
+}

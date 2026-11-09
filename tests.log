@@ -1,0 +1,49 @@
+test_all_files_have_diff_and_png_and_citations (test_pr_evidence.PREvidenceTests.test_all_files_have_diff_and_png_and_citations) ... ok
+test_authored_code_notes (test_pr_evidence.PREvidenceTests.test_authored_code_notes) ... ok
+test_diagram_rejects_dirty_source (test_pr_evidence.PREvidenceTests.test_diagram_rejects_dirty_source) ... ok
+test_diff_rows_use_real_source_numbers (test_pr_evidence.PREvidenceTests.test_diff_rows_use_real_source_numbers) ... ok
+test_excludes_uncommitted_changes (test_pr_evidence.PREvidenceTests.test_excludes_uncommitted_changes) ... ok
+test_identical_pdf_passages_are_reported_not_presented_as_a_change (test_pr_evidence.PREvidenceTests.test_identical_pdf_passages_are_reported_not_presented_as_a_change) ... ok
+test_invalid_code_notes_rejected (test_pr_evidence.PREvidenceTests.test_invalid_code_notes_rejected) ... ok
+test_labelled_arrow_uses_shared_web_style_without_covering_target (test_pr_evidence.PREvidenceTests.test_labelled_arrow_uses_shared_web_style_without_covering_target) ... ok
+test_merge_base_not_base_tip (test_pr_evidence.PREvidenceTests.test_merge_base_not_base_tip) ... ok
+test_no_changes (test_pr_evidence.PREvidenceTests.test_no_changes) ... ok
+test_paginated_code (test_pr_evidence.PREvidenceTests.test_paginated_code) ... ok
+test_pdf_before_after_quotes_and_arrows (test_pr_evidence.PREvidenceTests.test_pdf_before_after_quotes_and_arrows) ... ok
+test_pdf_quote_must_exist (test_pr_evidence.PREvidenceTests.test_pdf_quote_must_exist) ... ok
+test_real_overlay_is_not_redrawn (test_pr_evidence.PREvidenceTests.test_real_overlay_is_not_redrawn) ... ok
+test_refuses_existing_output (test_pr_evidence.PREvidenceTests.test_refuses_existing_output) ... ok
+test_source_backed_diagram_uses_existing_renderer (test_pr_evidence.PREvidenceTests.test_source_backed_diagram_uses_existing_renderer) ... ok
+test_stale_attachment_rejected_before_output_created (test_pr_evidence.PREvidenceTests.test_stale_attachment_rejected_before_output_created) ... ok
+test_supplied_screenshot_and_original_are_distinct (test_pr_evidence.PREvidenceTests.test_supplied_screenshot_and_original_are_distinct) ... ok
+test_unknown_path_rejected (test_pr_evidence.PREvidenceTests.test_unknown_path_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 19 tests in 92.590s
+
+OK
+usage: pg diff [-h] [--watch] [--once] [--staged] [--worktree NAME]
+               [--debounce DEBOUNCE] [--interval INTERVAL]
+               [--agent {auto,pi,opencode,codex,claude}] [--model MODEL]
+               [--executable EXECUTABLE] [--no-cache] [--no-clear]
+               [--path PATH]
+               [directory]
+pg diff: error: choose either a directory or --worktree, not both
+pageguide: pi is explaining 1 change across 1 file…
+pageguide: pi is explaining 2 changes across 2 files…
+----------------------------------------------------------------------
+Ran 31 tests in 0.367s
+
+OK
+----------------------------------------------------------------------
+Ran 20 tests in 0.089s
+
+OK
+----------------------------------------------------------------------
+Ran 11 tests in 9.459s
+
+OK
+----------------------------------------------------------------------
+Ran 15 tests in 43.514s
+
+OK
