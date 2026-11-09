@@ -211,10 +211,45 @@ class PREvidenceTests(unittest.TestCase):
         item = next(f for f in result['files'] if f['path'] == 'report.pdf')
         self.assertEqual(item['behavior_status'], 'not-tested')
         self.assertEqual([a['version'] for a in item['attachments']], ['base', 'head'])
+        self.assertEqual([a['phase'] for a in item['attachments']], ['BEFORE', 'AFTER'])
+        self.assertNotEqual(item['attachments'][0]['pdf_sha256'], item['attachments'][1]['pdf_sha256'])
+        self.assertEqual(item['pdf_comparison']['status'], 'different-selected-quotes')
+        self.assertEqual(item['pdf_comparison']['before_quote'], 'Before label')
+        self.assertEqual(item['pdf_comparison']['after_quote'], 'After label')
+        self.assertFalse(item['pdf_comparison']['same_pdf'])
         for visual in item['attachments']:
+            self.assertEqual(visual['callout']['style'], 'outlined-labelled-bend')
+            self.assertIn(visual['quote'], visual['callout_label'])
             self.assertTrue(visual['pdf_citations'])
             self.assertNotEqual((self.output / visual['image']).read_bytes(),
                                 (self.output / visual['original']).read_bytes())
+
+    def test_labelled_arrow_uses_shared_web_style_without_covering_target(self):
+        from pr_callout import labeled_callout
+        from web_callout import COLORS
+        image = Image.new('RGB', (1000, 800), 'white')
+        layout = labeled_callout(image, [100, 220, 250, 55], 'AFTER: updated passage')
+        self.assertEqual(layout['appearance']['color'], COLORS['orange'])
+        self.assertEqual(layout['appearance']['shape'], 'bend')
+        self.assertEqual(layout['appearance']['contrast'], '#111111')
+        box, target = layout['label_box'], layout['target']
+        overlaps = (box['x'] < target['x'] + target['width'] and box['x'] + box['width'] > target['x']
+                    and box['y'] < target['y'] + target['height'] and box['y'] + box['height'] > target['y'])
+        self.assertFalse(overlaps)
+
+    def test_identical_pdf_passages_are_reported_not_presented_as_a_change(self):
+        from pr_callout import pdf_panel, pdf_comparison
+        source = Path(self.temp.name) / 'same.png'
+        Image.new('RGB', (1000, 800), 'white').save(source)
+        panels = []
+        for version in ('base', 'head'):
+            visual = pdf_panel(source, source, [100, 220, 250, 55], version, 'Unchanged text',
+                               Path(self.temp.name), version)
+            visual.update(quote='Unchanged text', pdf_sha256='same-fixture-digest')
+            panels.append(visual)
+        result = pdf_comparison(*panels, Path(self.temp.name), 'comparison')
+        self.assertEqual(result['status'], 'same-selected-quote')
+        self.assertTrue(result['same_pdf'])
 
     def test_pdf_quote_must_exist(self):
         try:

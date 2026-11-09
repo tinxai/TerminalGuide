@@ -149,7 +149,9 @@ change runtime coverage from `not-tested`.
 
 For a changed committed PDF, attach a passage from either the head or the PR merge
 base. The exporter reads the exact PDF bytes from Git, checks the quote on the
-specified page, highlights it, and draws an orange target rectangle and arrow.
+specified page, highlights it, and uses the shared web-callout layout: a large
+orange label, black-outlined target, and thick outlined bent arrow. Every full-page
+export has a prominent BEFORE/AFTER header and the exact selected quote.
 
 ```json
 {
@@ -167,6 +169,11 @@ and `version: "head"` with the new quote. Base means the merge base, not the cur
 base-branch tip. Pages are one-based. Missing or ambiguous quotes fail rather than
 guessing; set `occurrence` when deliberately selecting a repeated passage. This
 verifies passage location, not that the passage is newly added or semantically correct.
+When a file has exactly one base and one head passage, a focused comparison image
+shows both selected quotes and their labelled arrows. Identical selected quotes
+are explicitly reported as `same-selected-quote`, not presented as a text change.
+Both full original pages remain available. An optional `callout_label` overrides
+the default `BEFORE: <quote>` / `AFTER: <quote>` sign text.
 
 For code that generates a PDF, use a changed code path and an explicit local
 `pdf` filename. Such PDFs are labelled caller-supplied, not proven to come from
@@ -235,6 +242,7 @@ never treat a rendered code screenshot as proof the app passed a test.
   Only reports with a completed `manifest.json` and `index.html` should be used.
 
 Implementation: `skills/pageguide/scripts/pr_evidence.py`; static code/diagram image
-rendering: `pr_render.py`; optional diagram/PDF adapters: `pr_visuals.py` (all in
+rendering: `pr_render.py`; shared-style PDF callouts/comparisons: `pr_callout.py`;
+optional diagram/PDF adapters: `pr_visuals.py` (all in
 `skills/pageguide/scripts/`). CLI dispatch: `pageguide.py`; tests:
 `tests/test_pr_evidence.py`.

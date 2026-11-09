@@ -1,7 +1,6 @@
 """Optional source-backed diagram and quote-checked PDF exports for PR evidence."""
 import hashlib
 from pathlib import Path
-import shutil
 
 
 def diagram_image(item, root, head, output, name):
@@ -41,7 +40,8 @@ def diagram_image(item, root, head, output, name):
 
 def pdf_image(item, root, base, head, change, output, name):
     from pdf_evidence import cite_pdf
-    from pr_evidence import app_image, git
+    from pr_evidence import git
+    from pr_callout import pdf_panel
     try:
         import pymupdf as fitz
     except ImportError:
@@ -80,10 +80,9 @@ def pdf_image(item, root, base, head, change, output, name):
             width, height = screenshot.size
         x, y = max(0, int(rect.x0 * scale)), max(0, int(rect.y0 * scale))
         right, bottom = min(width, int(rect.x1 * scale) + 2), min(height, int(rect.y1 * scale) + 2)
-    visual = app_image(dict(kind='pdf-page', image=str(directory / 'highlighted.png'),
-                           region=[x, y, right - x, bottom - y]), output, name)
-    # Original toggles to the real unmarked page, not the already-highlighted one.
-    shutil.copyfile(directory / 'original.png', output / visual['original'])
+    visual = pdf_panel(directory / 'highlighted.png', directory / 'original.png',
+                       [x, y, right - x, bottom - y], version, result['matched_quote'],
+                       output, name, label=item.get('callout_label'))
     visual.update(pdf_citations=result['citations'], pdf_sha256=result['sha256'],
                   page=page, version=version, quote=result['matched_quote'],
                   provenance=provenance)

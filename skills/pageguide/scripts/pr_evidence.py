@@ -189,11 +189,25 @@ def build(repo, base, head, output, attachments=None):
             item['attachments'].append(visual)
             if attached['kind'] in ('app-screenshot', 'real-overlay'):
                 item['behavior_status'] = 'supplied-capture-not-verified'
+        before = [a for a in item['attachments'] if a['kind'] == 'pdf-page' and a['version'] == 'base']
+        after = [a for a in item['attachments'] if a['kind'] == 'pdf-page' and a['version'] == 'head']
+        if len(before) == len(after) == 1:
+            from pr_callout import pdf_comparison
+            comparison = pdf_comparison(before[0], after[0], output, prefix + '-pdf-comparison')
+            comparison_doc = dict(doc, annotations=[dict(doc['annotations'][0],
+                label='PDF before/after: ' + item['path'],
+                note='Explicitly selected, quote-checked passages: ' + comparison['status'] + '. Not a semantic PDF diff.')])
+            comparison['citations'] = save_snapshot(comparison_doc, screenshot=str(output / comparison['image']))
+            item['pdf_comparison'] = comparison
         pages = [f'<a href="{image}"><img loading="lazy" src="{image}" alt="Code workspace page"></a>'
                  for image in item['code_images']]
         images = pages[0]
         if len(pages) > 1:
             images += f'<details><summary>All {len(pages)} code pages</summary>' + ''.join(pages[1:]) + '</details>'
+        if item.get('pdf_comparison'):
+            comparison = item['pdf_comparison']
+            images += (f'<h3>PDF before / after: {comparison["status"]}</h3>'
+                       f'<img src="{comparison["image"]}" alt="Quote-checked PDF comparison">')
         for attached in item['attachments']:
             images += (f'<h3>{html.escape(attached["kind"] + " " + attached.get("version", ""))}</h3>'
                        f'<p>{html.escape(attached["note"])}</p>'
@@ -214,6 +228,10 @@ def build(repo, base, head, output, attachments=None):
             label = attached['kind'] + ' ' + attached.get('version', '')
             sources.extend((citation, label, attached['note'] + ' ' + attached['provenance'])
                            for citation in attached['citations'])
+        if item.get('pdf_comparison'):
+            comparison = item['pdf_comparison']
+            sources.extend((citation, 'PDF comparison', comparison['status'] + '; explicitly selected passages, not a semantic PDF diff.')
+                           for citation in comparison['citations'])
         for citation, label, claim in sources:
             entries.append(dict(id=f'evidence-{len(entries) + 1}', citation=citation['url'],
                                 label=f'{item["path"]} / {label}', claim=claim))
