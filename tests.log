@@ -1,0 +1,32 @@
+test_all_files_have_diff_and_png_and_citations (test_pr_evidence.PREvidenceTests.test_all_files_have_diff_and_png_and_citations) ... ok
+test_excludes_uncommitted_changes (test_pr_evidence.PREvidenceTests.test_excludes_uncommitted_changes) ... ok
+test_merge_base_not_base_tip (test_pr_evidence.PREvidenceTests.test_merge_base_not_base_tip) ... ok
+test_no_changes (test_pr_evidence.PREvidenceTests.test_no_changes) ... ok
+test_paginated_code (test_pr_evidence.PREvidenceTests.test_paginated_code) ... ok
+test_real_overlay_is_not_redrawn (test_pr_evidence.PREvidenceTests.test_real_overlay_is_not_redrawn) ... ok
+test_refuses_existing_output (test_pr_evidence.PREvidenceTests.test_refuses_existing_output) ... ok
+test_stale_attachment_rejected_before_output_created (test_pr_evidence.PREvidenceTests.test_stale_attachment_rejected_before_output_created) ... ok
+test_supplied_screenshot_and_original_are_distinct (test_pr_evidence.PREvidenceTests.test_supplied_screenshot_and_original_are_distinct) ... ok
+test_unknown_path_rejected (test_pr_evidence.PREvidenceTests.test_unknown_path_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 54.018s
+
+OK
+usage: pg diff [-h] [--watch] [--once] [--staged] [--worktree NAME]
+               [--debounce DEBOUNCE] [--interval INTERVAL]
+               [--agent {auto,pi,opencode,codex,claude}] [--model MODEL]
+               [--executable EXECUTABLE] [--no-cache] [--no-clear]
+               [--path PATH]
+               [directory]
+pg diff: error: choose either a directory or --worktree, not both
+pageguide: pi is explaining 1 change across 1 file…
+pageguide: pi is explaining 2 changes across 2 files…
+----------------------------------------------------------------------
+Ran 31 tests in 0.309s
+
+OK
+----------------------------------------------------------------------
+Ran 20 tests in 0.092s
+
+OK
