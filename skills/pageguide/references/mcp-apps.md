@@ -1,5 +1,8 @@
 # MCP application task evidence
 
+For setup, supported app demos, MCP/Python examples, real-overlay capture, and an
+implementation file map, see [Live arrow evidence](../../../docs/live-arrow-evidence.md).
+
 Use this workflow whenever a coding agent connects to an application through MCP
 to perform or explain a task. Evidence is captured during the interaction, not
 reconstructed from one final screenshot.

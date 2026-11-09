@@ -139,6 +139,11 @@ Numbers highlights the lowest-revenue row. Calendar replaces only its ten manage
 
 ## Native macOS app evidence tests
 
+See [Live on-screen arrows and evidence](../../docs/live-arrow-evidence.md) for
+setup, supported applications, MCP/Python entry points, and capturing the real
+overlay. Demo screenshot annotations and live `bigarrow` overlays are separate:
+manual demo mode does not automatically launch live arrows.
+
 `native_apps_server.py` exposes standard MCP tools for the supported native apps.
 Every tool performs a small local toy task and returns final text/screenshot
 citations plus three inspectable stages: MCP connection, the relevant app control
@@ -151,7 +156,7 @@ a focused crop; **C** toggles crop/full, **O** shows the untouched original, and
 # Automatic: performs the toy action and records every before/after frame.
 ./tests/test-weather-mcp-evidence.sh
 
-# Manual: returns one safe-step collection and stops at the next human checkpoint.
+# Manual: records a guide target without performing the toy action or launching live arrows.
 PAGEGUIDE_GUIDE_PATH=manual ./tests/test-weather-mcp-evidence.sh
 
 ./tests/test-stickies-mcp-evidence.sh
