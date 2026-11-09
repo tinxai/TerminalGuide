@@ -97,6 +97,8 @@ def main():
     print(f"Installed skill: {skill}\nInstalled CLI: {launcher}")
     if args.image_python: print('Image viewer Python: '+str(Path(args.image_python).expanduser().absolute()))
     print('In Codex, use $pg or select it through /skills. Restart Codex if needed.')
+    print('For visual PRs: ask "$pg prepare a PR for these changes" or run pg pr.')
+    print('Review locally first; publish only after approval with pg pr publish REPORT --approve.')
     print(f"Ensure {launcher.parent} is on PATH. No shell startup files were changed.")
     if args.herdr:
         try:

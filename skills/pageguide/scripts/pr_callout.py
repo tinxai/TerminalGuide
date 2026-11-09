@@ -54,12 +54,12 @@ def labeled_callout(image, region, label):
     return layout
 
 
-def pdf_panel(marked, original, region, version, quote, output, name, label=None):
+def pdf_panel(marked, original, region, version, quote, output, name, label=None, subject='SELECTED PDF PASSAGE'):
     """Preserve full pages, with explicit version chrome and a readable labelled arrow."""
     from PIL import Image, ImageDraw
     from pr_render import font
     phase = 'BEFORE' if version == 'base' else 'AFTER'
-    title = f'{phase} / SELECTED PDF PASSAGE'
+    title = f'{phase} / {subject}'
     with Image.open(marked) as source:
         image = source.convert('RGB')
     layout = labeled_callout(image, region, label or f'{phase}: {quote}')
@@ -87,17 +87,20 @@ def pdf_panel(marked, original, region, version, quote, output, name, label=None
                              tip=layout['tip'], page_offset_y=header))
 
 
-def pdf_comparison(before, after, output, name):
+def pdf_comparison(before, after, output, name, subject='SELECTED TEXT', compare_images=False):
     """Focus on the checked passages and labels, not two nearly identical full pages."""
     from PIL import Image, ImageDraw
     from pr_render import font
     same_quote = before['quote'] == after['quote']
-    status = 'same-selected-quote' if same_quote else 'different-selected-quotes'
-    title = 'NO SELECTED TEXT CHANGE' if same_quote else 'SELECTED TEXT: BEFORE -> AFTER'
+    same_image = before['pdf_sha256'] == after['pdf_sha256']
+    status = ('identical-captures' if same_image else 'different-captures') if compare_images else (
+        'same-selected-quote' if same_quote else 'different-selected-quotes')
+    title = (subject + ': BEFORE -> AFTER') if compare_images or not same_quote else 'NO SELECTED TEXT CHANGE'
     canvas = Image.new('RGB', (1680, 800), '#0f172a')
     draw = ImageDraw.Draw(canvas)
     draw.text((28, 20), title, font=font(30), fill='#e2e8f0')
-    draw.text((28, 65), 'Quote-checked passages / focused crops / not an automatic semantic PDF diff',
+    draw.text((28, 65), 'Caller-supplied UI captures / not independent test verification' if compare_images else
+              'Quote-checked passages / focused crops / not an automatic semantic PDF diff',
               font=font(19), fill='#94a3b8')
     for index, visual in enumerate((before, after)):
         left = 24 + index * 832
@@ -117,8 +120,9 @@ def pdf_comparison(before, after, output, name):
             crop = source.crop((x0, y0, x1, y1)).convert('RGB')
         crop.thumbnail((762, 380), Image.Resampling.LANCZOS)
         canvas.paste(crop, (left + (806 - crop.width) // 2, 315))
-    draw.text((28, 763), 'Same selected quote: inspect other page content separately.' if same_quote else
-              'The two selected quotes differ. Full original pages are retained separately.',
+    draw.text((28, 763), ('Captures are identical.' if same_image else 'Capture pixels differ; inspect the labelled target.')
+              if compare_images else ('Same selected quote: inspect other page content separately.' if same_quote else
+              'The two selected quotes differ. Full original pages are retained separately.'),
               font=font(20), fill='#94a3b8')
     target = output / (name + '.png')
     canvas.save(target)

@@ -1,6 +1,6 @@
 ---
 name: pg
-description: Find evidence in logs, explain jargon, create code walkthroughs and source-linked terminal architecture diagrams, verify local macOS app tasks with separate text and screenshot evidence, and retrieve visual image evidence with PixelRAG or image search. Use for PageGuide requests, code/log explanations, Apple Numbers, Calendar, Voice Memos, CapCut, Stickies, QuickTime Player or Weather tasks, architecture/component/pipeline/flow diagrams, visual questions, and website FIND or GUIDE tasks.
+description: Prepare and publish approval-gated visual pull requests with pg pr, code workspace evidence, before/after architecture/database diagrams and app UI captures. Find evidence in logs, explain jargon, create code walkthroughs and source-linked terminal architecture diagrams, verify local macOS app tasks with separate text and screenshot evidence, and retrieve visual image evidence with PixelRAG or image search. Use for PageGuide requests, code/log explanations, Apple Numbers, Calendar, Voice Memos, CapCut, Stickies, QuickTime Player or Weather tasks, architecture/component/pipeline/flow diagrams, visual questions, and website FIND or GUIDE tasks.
 ---
 
 # PageGuide
@@ -8,6 +8,19 @@ description: Find evidence in logs, explain jargon, create code walkthroughs and
 Help the user locate evidence and understand unfamiliar language while keeping
 the original text visible. Use the bundled Python tool for deterministic search
 and rendering; use your own reasoning for contextual explanations.
+
+## Pull requests: local draft first, publish after approval
+
+When `$pg` / `/pageguide` is invoked and the user asks to create, prepare, open,
+or update a PR for their changes, **read [references/pr.md](references/pr.md) and
+execute that workflow**. Do not just explain the command. Prepare the local PR
+with `pg pr`, code evidence, relevant before/after diagrams and real UI captures
+when available; show the local preview and ask for publication approval. Only
+then use `pg pr publish REPORT --approve` to push evidence and create/update the
+GitHub PR. There is no automatic upload on a request to prepare a draft. Use
+`--no-agent` in agent chat to avoid recursively starting another drafting agent.
+Missing before captures, tests or app access must be reported, never invented.
+The same local-first workflow is available by typing `pg pr` in a terminal.
 
 ## First-time setup
 

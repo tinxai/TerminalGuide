@@ -3,7 +3,46 @@
 Turn committed branch changes into a local PageGuide walkthrough with full diffs,
 workspace-style code screenshots, source-linked architecture/database diagrams,
 quote-checked PDF pages, and explicitly supplied app captures.
-Nothing is uploaded, no PR is created by this command, and no app/test commands run.
+`pg pr` prepares a local draft only. After reviewing it, use the separate
+`pg pr publish REPORT --approve` step to upload evidence and create/update the PR.
+Generation never runs app/test commands automatically.
+
+## Two entry points, two outcomes
+
+**Agent chat:** `$pg create a PR for these changes` activates the installed skill's
+[PR workflow](../skills/pageguide/references/pr.md). The agent inspects the changes,
+authors explanations, prepares relevant source-backed diagrams/captures, and shows
+the local draft. It must ask before publication.
+
+**Terminal:** after installing PageGuide and its launcher, type:
+
+```sh
+pg pr                  # local evidence + draft text from an installed agent
+pg pr --no-agent       # deterministic local-only path; no diff sent to a model
+pg pr --open           # also open the local HTML preview
+```
+
+No output directory is required: a unique directory under `pageguide-output/` is
+chosen. The report includes `draft.md`, `index.html`, and `manifest.json`. The
+installed drafting agent may send the diff to its configured model provider; it
+cannot execute project actions or publish. If no agent is available, a deterministic
+draft is retained. Agent chat uses `--no-agent --description FILE` to avoid recursion.
+Missing Pillow triggers isolated PR dependency setup; you can prepare it explicitly
+with `pg setup --pr --launcher` (no browser download).
+
+After reviewing the text and images, explicitly approve publishing:
+
+```sh
+pg pr publish pageguide-output/REPORT --approve --title 'Describe the change'
+```
+
+Publication requires `gh auth login` and repository write permission. It refuses a
+stale head or tracked uncommitted changes, pushes without force, stores only the
+approved generated images/diffs on a separate evidence branch, and creates or
+updates the feature branch's PR. Existing manual prose is preserved outside the
+managed PageGuide section; `--replace-body` is an explicit full-description replacement.
+`publication.json` records the result and supports reusing unchanged uploaded assets.
+Do not use `--approve` until the user has approved source/screenshot disclosure.
 
 ## Try it
 
@@ -134,8 +173,14 @@ quotes and meaningful relationships, and add a `diagram` attachment:
 }
 ```
 
+Set `version: "base"` and `version: "head"` on two diagram items for the same changed
+file to show before/after. Author stable node IDs across the manifests; the exporter
+highlights added nodes in green, removed nodes in red, changed nodes in yellow,
+and lists added/removed relationships. It reads the selected committed blobs into
+an isolated temporary workspace, never checks out or modifies either version.
+
 The workspace root must match the reviewed repository. Every included source file
-must match the head commit, and every annotation quote must exist in its cited
+is read from the selected reviewed commit, and every annotation quote must exist in its cited
 range. Use `kind: "database"` on actual persistent-store nodes, not on arbitrary
 services. The exporter reuses PageGuide's truecolor diagram renderer and stores
 both a PNG and source-linked workspace citations. Structural verification findings
@@ -144,6 +189,30 @@ are retained; unsupported edges are marked. No schema or database is queried.
 The agent selects when a diagram is useful: the tool does not infer database
 semantics or invent relationships merely from a filename. A diagram does not
 change runtime coverage from `not-tested`.
+
+## App/website UI changes with before/after arrows
+
+For a real UI change, capture the same app state from the old and new versions
+using an authorized test/browser workflow. Do not substitute invented screenshots.
+Add two items for the same changed code file:
+
+```json
+[
+  {"path": "src/export.py", "kind": "app-screenshot", "version": "base",
+   "image": "before.png", "region": [100, 220, 180, 50], "ui_label": "Export",
+   "note": "Describe the actual baseline capture and test limits."},
+  {"path": "src/export.py", "kind": "app-screenshot", "version": "head",
+   "image": "after.png", "region": [100, 220, 250, 50], "ui_label": "Export report",
+   "note": "Describe the actual changed-state capture and test limits."}
+]
+```
+
+Place these in the SHA-bound manifest's `items` array. Pixel bounds identify the
+control, not screen coordinates. The output contains both full captures and a
+focused UI comparison using the shared labelled orange-arrow style. Identical
+capture hashes are explicitly reported. Screenshots are caller-supplied evidence,
+not independent proof that the application passed tests. No baseline capture means
+no before/after claim; include the after-state only and explain what is missing.
 
 ## PDF changes with arrows
 
@@ -227,10 +296,10 @@ never treat a rendered code screenshot as proof the app passed a test.
 
 ## Scope and limitations of this first milestone
 
-- Local Git refs only; GitHub PR URL resolution is not implemented yet. Check out
-  the branch locally and pass its base/head refs.
-- No AI explanation generation: cards show file status, exact diffs, and honest
-  coverage labels rather than inferred behavior claims.
+- Evidence generation uses local Git refs; direct GitHub PR URL resolution is not
+  implemented. Publication uses the current feature branch and approved local report.
+- Optional installed-agent drafting generates reviewable prose only; it does not
+  verify runtime behavior. Use --no-agent to avoid model calls.
 - No automatic tests, semantic PDF diffing, video recording, or app discovery.
   Before/after PDF passages must be explicitly selected; architecture diagrams
   must be authored with the diagram skill rather than inferred automatically.

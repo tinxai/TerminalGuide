@@ -43,6 +43,16 @@ class PREvidenceTests(unittest.TestCase):
         self.save('head')
         self.head = pr.commit(self.root, 'HEAD')
         self.output = Path(self.temp.name) / 'report'
+        # Keep orchestration tests focused: full code rendering is exercised by
+        # the all-files integration and pagination tests; visual adapters remain real.
+        if self._testMethodName not in ('test_all_files_have_diff_and_png_and_citations', 'test_paginated_code'):
+            def quick_code_image(patch, output, prefix, **kwargs):
+                name = prefix + '-1.png'
+                Image.new('RGB', (1600, 24), '#0f172a').save(output / name)
+                return [name]
+            render_patch = patch.object(pr, 'code_images', side_effect=quick_code_image)
+            render_patch.start()
+            self.addCleanup(render_patch.stop)
 
     def git(self, *args):
         return subprocess.run(['git', '-C', str(self.root), *args], check=True, capture_output=True)
@@ -155,11 +165,63 @@ class PREvidenceTests(unittest.TestCase):
         self.assertEqual(item['behavior_status'], 'not-tested')
         Image.open(self.output / visual['image']).verify()
 
-    def test_diagram_rejects_dirty_source(self):
+    def test_diagram_reads_committed_source_without_changing_dirty_checkout(self):
         source = self.diagram_attachment()
         (self.root / 'before.py').write_text('answer = 2\n# dirty\n')
-        with self.assertRaisesRegex(ValueError, 'differs from reviewed head'):
-            self.build(source)
+        result = self.build(source)
+        visual = next(f for f in result['files'] if f['path'] == 'before.py')['attachments'][0]
+        self.assertEqual(visual['source_commit'], self.head)
+        self.assertIn('# dirty', (self.root / 'before.py').read_text())
+
+    def test_before_after_diagrams_identify_added_database(self):
+        (self.root / 'app.py').write_text('def save_report(report):\n    return dict(report)\n')
+        self.save('before storage')
+        self.base = pr.commit(self.root, 'HEAD')
+        before_source = (self.root / 'app.py').read_text()
+        (self.root / 'app.py').write_text('from store import persist\n\ndef save_report(report):\n    return persist(report)\n')
+        (self.root / 'store.py').write_text('import sqlite3\n\ndef persist(report):\n    return sqlite3.connect("reports.db")\n')
+        self.save('add database')
+        self.head = pr.commit(self.root, 'HEAD')
+        files = []
+        for version in ('base', 'head'):
+            paths = ['app.py'] + (['store.py'] if version == 'head' else [])
+            entries, flow = [], []
+            for path in paths:
+                text = before_source if version == 'base' else (self.root / path).read_text()
+                key = 'app' if path == 'app.py' else 'database'
+                entries.append(dict(path=path, annotations=[dict(id=key, start_line=1,
+                    end_line=len(text.splitlines()), quote=text.splitlines()[0], label=key, note='Fixture source.')]))
+                flow.append(dict(id=key, label=key, file=path, annotation=key,
+                                 kind='database' if key == 'database' else 'service'))
+            workspace = Path(self.temp.name) / (version + '-workspace.json')
+            workspace.write_text(json.dumps(dict(version=1, root=str(self.root), title=version,
+                files=entries, flow=flow, edges=[{'from':'app','to':'database','label':'opens store'}]
+                if version == 'head' else [])))
+            files.append(dict(path='app.py', kind='diagram', version=version, workspace=workspace.name, note='Fixture graph.'))
+        source = Path(self.temp.name) / 'diagrams.json'
+        source.write_text(json.dumps(dict(head_sha=self.head, items=files)))
+        result = self.build(source)
+        item = next(f for f in result['files'] if f['path'] == 'app.py')
+        self.assertEqual(item['diagram_comparison']['delta']['added'], ['database'])
+        self.assertEqual(len(item['diagram_comparison']['delta']['added_edges']), 1)
+        self.assertEqual(item['attachments'][0]['source_commit'], self.base)
+        self.assertEqual(item['attachments'][1]['source_commit'], self.head)
+        self.assertEqual(pr.commit(self.root, 'HEAD'), self.head)
+
+    def test_paired_app_captures_have_labelled_ui_comparison(self):
+        source = Path(self.temp.name) / 'ui.json'
+        items = []
+        for version, color, label in [('base', 'white', 'Export'), ('head', 'lightblue', 'Export report')]:
+            image = Path(self.temp.name) / (version + '-ui.png')
+            Image.new('RGB', (1000, 700), color).save(image)
+            items.append(dict(path='before.py', kind='app-screenshot', version=version,
+                image=image.name, region=[100, 220, 240, 55], ui_label=label, note='Synthetic fixture, not an app test.'))
+        source.write_text(json.dumps(dict(head_sha=self.head, items=items)))
+        item = next(f for f in self.build(source)['files'] if f['path'] == 'before.py')
+        self.assertEqual(item['ui_comparison']['status'], 'different-captures')
+        self.assertEqual(item['attachments'][0]['phase'], 'BEFORE')
+        self.assertEqual(item['attachments'][1]['phase'], 'AFTER')
+        self.assertEqual(item['behavior_status'], 'supplied-capture-not-verified')
 
     def test_authored_code_notes(self):
         source = Path(self.temp.name) / 'notes.json'
@@ -265,6 +327,24 @@ class PREvidenceTests(unittest.TestCase):
             quote='Invented label', note='Must fail, not guess a location.')])) )
         with self.assertRaises(ValueError):
             self.build(source)
+
+    def test_terminal_default_prepares_draft_without_publishing(self):
+        import pr_publish
+        with patch.object(pr_publish, 'publish') as publish:
+            self.assertEqual(pr.main(['--repo', str(self.root), '--base', self.base, '--no-agent']), 0)
+        publish.assert_not_called()
+        report = next((self.root / 'pageguide-output').glob('pr-*'))
+        self.assertTrue((report / 'draft.md').is_file())
+        self.assertIn('not published', (report / 'index.html').read_text())
+        self.assertEqual(pr.commit(self.root, 'HEAD'), self.head)
+
+    def test_terminal_agent_only_authors_local_draft(self):
+        with patch('git_diff.explain', return_value='## What changed\nExplain the diff.\n## Setup\nNo setup change.') as explain:
+            self.assertEqual(pr.main(['--repo', str(self.root), '--base', self.base,
+                                     '--output', str(self.output)]), 0)
+        explain.assert_called_once()
+        self.assertIn('Explain the diff', (self.output / 'draft.md').read_text())
+        self.assertIn('do not', explain.call_args.kwargs['system_prompt'].lower())
 
     def test_paginated_code(self):
         images = pr.code_images('+line\n' * 100, Path(self.temp.name), 'pages')

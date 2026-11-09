@@ -244,6 +244,8 @@ def main(argv=None):
         from terms import main as terms_main
         return terms_main(argv[1:])
     if argv and argv[0] == "pr":
+        from setup_env import reexec_in_venv
+        reexec_in_venv('pr')
         from pr_evidence import main as pr_main
         return pr_main(argv[1:])
     if argv and argv[0] == "diff":

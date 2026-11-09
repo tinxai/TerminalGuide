@@ -11,7 +11,7 @@ SKILL = Path(__file__).resolve().parent.parent
 VENV = Path.home() / '.local/share/pageguide-pdf-venv'
 PACKAGES = ['PyMuPDF>=1.24', 'Pillow>=10', 'playwright', 'python-pptx']
 MCP_PACKAGES = ['mcp==1.30.0']
-MODULES = {'pdf': 'pymupdf', 'web': 'playwright'}
+MODULES = {'pdf': 'pymupdf', 'web': 'playwright', 'pr': 'PIL'}
 SIGNATURE = '# PageGuide managed launcher\n'
 GUARD = 'PAGEGUIDE_VENV_REEXEC'
 
@@ -106,6 +106,7 @@ def install_opencode_mcp():
 def main(argv=None):
     parser = argparse.ArgumentParser(prog='pageguide.py setup', description=__doc__)
     parser.add_argument('--check', action='store_true', help='Only report what is installed')
+    parser.add_argument('--pr', action='store_true', help='Install only PR code/PDF rendering dependencies; no browser download')
     parser.add_argument('--no-browser', action='store_true', help='Skip the Chromium download (website tasks)')
     parser.add_argument('--herdr', action='store_true', help='Register Ctrl-click evidence in Herdr')
     parser.add_argument('--launcher', action='store_true', help='Also install the pg command in ~/.local/bin')
@@ -121,6 +122,21 @@ def main(argv=None):
                         help='Force the citation link type; auto (default) uses https except in iTerm2 with the macOS app')
     args = parser.parse_args(argv)
     try:
+        if args.pr:
+            if args.check:
+                ready = venv_python().is_file() and has_module(venv_python(), 'PIL')
+                print('PR evidence: ' + ('ready' if ready else 'not set up'))
+                return 0
+            if not venv_python().is_file() or not has_module(venv_python(), 'pip'):
+                if shutil.which('virtualenv'):
+                    run(['virtualenv', str(VENV)])
+                else:
+                    run([sys.executable, '-m', 'venv', str(VENV)])
+            run([str(venv_python()), '-m', 'pip', 'install', 'Pillow>=10', 'PyMuPDF>=1.24'])
+            if args.launcher:
+                print('Installed ' + str(write_launcher(Path.home() / '.local/bin')))
+            print('PR evidence ready. Run pg pr for a local draft; pg pr publish REPORT --approve to publish.')
+            return 0
         if args.opencode_mcp:
             install_opencode_mcp()
             return 0

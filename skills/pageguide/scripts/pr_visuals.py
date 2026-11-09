@@ -1,26 +1,46 @@
 """Optional source-backed diagram and quote-checked PDF exports for PR evidence."""
 import hashlib
 from pathlib import Path
+import json
+import tempfile
 
 
-def diagram_image(item, root, head, output, name):
+def diagram_image(item, root, head, output, name, base=None):
     from code_diagram_v2 import render, html_page
     from herdr_integration import save_snapshot
-    from pageguide import clean
     from pr_evidence import git
     from pr_render import ansi_image
-    from workspace_model import build_workspace
+    from workspace_model import build_workspace, relative_path
     from workspace_verify import verify_workspace
 
-    doc = build_workspace(item['workspace'])
-    if Path(doc['root']).resolve() != root.resolve():
+    version = item.get('version', 'head')
+    sha = base if version == 'base' else head
+    if not sha:
+        raise ValueError('Base diagram needs the reviewed merge-base commit.')
+    source = Path(item['workspace'])
+    plan = json.loads(source.read_text())
+    if (source.parent / plan.get('root', '.')).resolve() != root.resolve():
         raise ValueError('Diagram workspace root must match the reviewed repository.')
+    if not isinstance(plan.get('files'), list) or not 1 <= len(plan['files']) <= 64:
+        raise ValueError('Diagram requires 1-64 explicit source files.')
+    # Materialize only selected committed blobs, never change the user's checkout.
+    with tempfile.TemporaryDirectory(prefix='pageguide-diagram-') as directory:
+        stage = Path(directory)
+        for file in plan['files']:
+            path = relative_path(file['path'])
+            blob = git(root, 'show', f'{sha}:{path}')
+            if len(blob) > 10 * 1024 * 1024:
+                raise ValueError('Diagram source exceeds 10 MiB.')
+            target = stage / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(blob)
+        staged_plan = dict(plan, root=str(stage))
+        staged = stage / '.workspace.json'
+        staged.write_text(json.dumps(staged_plan))
+        doc = build_workspace(staged)
+    doc.update(root=str(root), path=str(root))
     if not doc['flow']:
         raise ValueError('Diagram requires an authored source-linked flow.')
-    for file in doc['files']:
-        committed = git(root, 'show', f'{head}:{file["path"]}').decode('utf-8', errors='replace')
-        if clean(committed) != file['source']:
-            raise ValueError('Diagram source differs from reviewed head: ' + file['path'])
     # Quotes/anchors are checked by the workspace model. Structural edge findings
     # remain explicit; an authored architecture is not a captured runtime trace.
     findings, summary = verify_workspace(doc)
@@ -29,13 +49,22 @@ def diagram_image(item, root, head, output, name):
                    if entry.get('code') == 'edge-unsupported'}
     suspects = {index for index, edge in enumerate(doc['edges'])
                 if (edge['from'], edge['to']) in unsupported}
-    ansi, _ = render(doc, width=151, root_dir=str(root), suspect=suspects)
+    ansi, metadata = render(doc, width=151, root_dir=str(root), suspect=suspects)
     target = output / (name + '.png')
     ansi_image(ansi, target)
     (output / (name + '.html')).write_text(html_page(doc, root_dir=str(root), suspect=suspects))
+    anchors = {(file['path'], note['id']): '\n'.join(file['lines'][note['start_line'] - 1:note['end_line']])
+               for file in doc['files'] for note in file['annotations']}
+    nodes = {node['id']: dict(label=node['label'], kind=node['kind'], file=node['file'],
+                source_sha256=hashlib.sha256(anchors[(node['file'], node['annotation'])].encode()).hexdigest())
+             for node in doc['flow']}
+    regions = {node['id']: [16 + node['x'] * 10, 24 + node['y'] * 22,
+                           node['width'] * 10, node['height'] * 22] for node in metadata['node_hits']}
     return dict(image=target.name, sha256=hashlib.sha256(target.read_bytes()).hexdigest(),
+                version=version, source_commit=sha, nodes=nodes, node_regions=regions,
+                edges=[dict(edge) for edge in doc['edges']],
                 workspace_citations=citations, structural_summary=summary, findings=findings,
-                provenance='Authored architecture; quoted sources match reviewed head. Not a runtime trace.')
+                provenance=f'Authored architecture; quoted sources read from reviewed {version} commit {sha}. Not a runtime trace.')
 
 
 def pdf_image(item, root, base, head, change, output, name):
