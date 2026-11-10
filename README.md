@@ -23,7 +23,11 @@ It brings the idea of the [PageGuide paper](https://pageguide.github.io/) to the
   <img alt="platform" src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-555">
   <img alt="agents" src="https://img.shields.io/badge/works%20with-Claude%20Code%20%7C%20Codex%20%7C%20OpenCode%20%7C%20Pi-6e40c9">
   <img alt="privacy" src="https://img.shields.io/badge/evidence-stays%20on%20your%20machine-2da44e">
-  <a href="https://discord.gg/F8C4tzCE5q"><img alt="discord" src="https://img.shields.io/badge/discord-join%20the%20community-5865f2"></a>
+</p>
+
+<p align="center">
+  <a href="https://discord.gg/F8C4tzCE5q"><img alt="Discord" src="https://img.shields.io/badge/DISCORD-5865F2?style=for-the-badge&logo=discord&logoColor=white"></a>
+  <a href="https://x.com/tin_ng_qn"><img alt="Creator on X" src="https://img.shields.io/badge/CREATOR%20ON%20X-000000?style=for-the-badge&logo=x&logoColor=white"></a>
 </p>
 
 <h2><img src="docs/images/h-install.png" alt="Install" width="100%"></h2>
@@ -257,6 +261,7 @@ npx skills update      # update
 <h2><img src="docs/images/h-community.png" alt="Community" width="100%"></h2>
 
 Questions, ideas or something to show? **[Join the PageGuide Discord](https://discord.gg/F8C4tzCE5q).**
+Follow the creator on [X](https://x.com/tin_ng_qn).
 
 - **#help:** stuck on install or a feature? Tell us your OS, terminal and agent.
 - **#show-your-setup:** share screenshots of your terminal, Skim or dashboard.
