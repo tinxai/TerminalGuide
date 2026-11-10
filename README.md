@@ -23,6 +23,7 @@ It brings the idea of the [PageGuide paper](https://pageguide.github.io/) to the
   <img alt="platform" src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-555">
   <img alt="agents" src="https://img.shields.io/badge/works%20with-Claude%20Code%20%7C%20Codex%20%7C%20OpenCode%20%7C%20Pi-6e40c9">
   <img alt="privacy" src="https://img.shields.io/badge/evidence-stays%20on%20your%20machine-2da44e">
+  <a href="https://discord.gg/F8C4tzCE5q"><img alt="discord" src="https://img.shields.io/badge/discord-join%20the%20community-5865f2"></a>
 </p>
 
 <h2><img src="docs/images/h-install.png" alt="Install" width="100%"></h2>
@@ -252,6 +253,15 @@ npx skills update      # update
 - [Reference](docs/reference.md), [skill instructions](skills/pageguide/SKILL.md) and
   [examples](examples)
 - Tests: run one file at a time, for example `python3 -m unittest tests.test_pageguide`
+
+<h2><img src="docs/images/h-community.png" alt="Community" width="100%"></h2>
+
+Questions, ideas or something to show? **[Join the PageGuide Discord](https://discord.gg/F8C4tzCE5q).**
+
+- **#help:** stuck on install or a feature? Tell us your OS, terminal and agent.
+- **#show-your-setup:** share screenshots of your terminal, Skim or dashboard.
+- **#feedback, #feature-requests, #bug-reports:** tell us what to build or fix.
+- **#dev-updates and #contributing:** follow releases and help build PageGuide.
 
 <h2><img src="docs/images/h-references.png" alt="References" width="100%"></h2>
 
