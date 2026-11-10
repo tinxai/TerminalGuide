@@ -1,0 +1,37 @@
+pageguide pr publish: Review the local draft first. Publication requires --approve; nothing was uploaded.
+----------------------------------------------------------------------
+Ran 8 tests in 1.300s
+
+OK
+----------------------------------------------------------------------
+Ran 11 tests in 0.156s
+
+OK
+Configured OpenCode to start PageGuide arrows for Numbers, Weather, and Stickies.
+Run /reload in an existing OpenCode session, then check /mcps.
+PR evidence ready. Run pg pr for a local draft; pg pr publish REPORT --approve to publish.
+usage: pg diff [-h] [--watch] [--once] [--staged] [--worktree NAME]
+               [--debounce DEBOUNCE] [--interval INTERVAL]
+               [--agent {auto,pi,opencode,codex,claude}] [--model MODEL]
+               [--executable EXECUTABLE] [--no-cache] [--no-clear]
+               [--path PATH]
+               [directory]
+pg diff: error: choose either a directory or --worktree, not both
+pageguide: pi is explaining 1 change across 1 file…
+pageguide: pi is explaining 2 changes across 2 files…
+----------------------------------------------------------------------
+Ran 31 tests in 1.084s
+
+OK
+----------------------------------------------------------------------
+Ran 20 tests in 0.158s
+
+OK
+----------------------------------------------------------------------
+Ran 11 tests in 23.327s
+
+OK
+----------------------------------------------------------------------
+Ran 15 tests in 87.734s
+
+OK

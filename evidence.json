@@ -1,0 +1,8 @@
+{
+  "feature_head": "ca11cac7e6ef31d1c9151d5190e494db40c3a555",
+  "feature_merge_base": "cfd9a10bfee8b70cd7ce5d433b28082e576f3b8b",
+  "feature_files": 16,
+  "fixture_head": "65570d25a5c2c52bf25cb796ab646373e4642370",
+  "fixture_base": "4c54596d2f39b0c6050e5be6fea01ff7d26883f8",
+  "scope": "Three explicitly labelled demo scenarios; not production database/app changes in this feature repository."
+}

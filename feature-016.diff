@@ -1,0 +1,29 @@
+diff --git a/tests/test_setup_env.py b/tests/test_setup_env.py
+index 2f5cda3..58c6d55 100644
+--- a/tests/test_setup_env.py
++++ b/tests/test_setup_env.py
+@@ -65,6 +65,24 @@ class SetupEnvTests(unittest.TestCase):
+             execv.assert_called_once()
+             os.environ.pop(setup_env.GUARD, None)
+ 
++    def test_pr_setup_does_not_download_browser_or_start_agent(self):
++        python = self.root / 'venv/bin/python'
++        python.parent.mkdir(parents=True)
++        python.write_text('')
++        with patch.object(setup_env, 'VENV', self.root / 'venv'), \
++                patch.object(setup_env, 'has_module', return_value=True), patch.object(setup_env, 'run') as run:
++            self.assertEqual(setup_env.main(['--pr']), 0)
++        run.assert_called_once_with([str(python), '-m', 'pip', 'install', 'Pillow>=10', 'PyMuPDF>=1.24'])
++
++    def test_installed_skill_routes_pr_prompts_to_packaged_workflow(self):
++        skill = (ROOT / 'skills/pageguide/SKILL.md').read_text()
++        workflow = (ROOT / 'skills/pageguide/references/pr.md').read_text()
++        self.assertIn('references/pr.md', skill)
++        self.assertIn('pg pr publish REPORT --approve', skill)
++        self.assertIn('Stop here and ask the user to approve', workflow)
++        for script in ('pr_evidence.py', 'pr_publish.py', 'pr_compare.py', 'pr_callout.py'):
++            self.assertTrue((ROOT / 'skills/pageguide/scripts' / script).is_file())
++
+     def test_opencode_mcp_registers_packaged_three_app_server(self):
+         python = self.root / 'venv/bin/python'
+         python.parent.mkdir(parents=True)

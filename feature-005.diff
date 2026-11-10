@@ -1,0 +1,42 @@
+diff --git a/skills/pageguide/scripts/git_diff.py b/skills/pageguide/scripts/git_diff.py
+index df4922a..7a4f6eb 100644
+--- a/skills/pageguide/scripts/git_diff.py
++++ b/skills/pageguide/scripts/git_diff.py
+@@ -273,8 +273,9 @@ def fast_authenticated_model(executable):
+     return selected
+ 
+ 
+-def explain(root, diff, model=None, executable=None, agent="auto"):
++def explain(root, diff, model=None, executable=None, agent="auto", system_prompt=None):
+     """Run one isolated, non-interactive explanation with a supported agent."""
++    system_prompt = system_prompt or SYSTEM_PROMPT
+     if agent == "auto" and executable:
+         named = Path(executable).name
+         agent = named if named in AGENTS else "opencode"
+@@ -301,11 +302,11 @@ def explain(root, diff, model=None, executable=None, agent="auto"):
+             selected_model = model or automatic_model
+             if selected_model:
+                 command.extend(["--model", selected_model])
+-            command.append(analysis_prompt())
++            command.append(analysis_prompt() if system_prompt == SYSTEM_PROMPT else system_prompt + '\n\n' + analysis_prompt())
+         elif agent == "pi":
+             command = [executable, "--print", "--no-session", "--no-tools",
+                        "--no-extensions", "--no-skills", "--no-prompt-templates",
+-                       "--no-context-files", "--system-prompt", SYSTEM_PROMPT]
++                       "--no-context-files", "--system-prompt", system_prompt]
+             if model:
+                 command.extend(["--model", model])
+             command.extend([f"@{attachment}", analysis_prompt()])
+@@ -316,10 +317,10 @@ def explain(root, diff, model=None, executable=None, agent="auto"):
+             if model:
+                 command.extend(["--model", model])
+             command.append("-")
+-            input_text = f"{SYSTEM_PROMPT}\n\n{analysis_prompt()}\n\n{numbered(diff)}"
++            input_text = f"{system_prompt}\n\n{analysis_prompt()}\n\n{numbered(diff)}"
+         else:  # claude
+             command = [executable, "--print", "--bare", "--no-session-persistence",
+-                       "--tools", "", "--system-prompt", SYSTEM_PROMPT]
++                       "--tools", "", "--system-prompt", system_prompt]
+             if model:
+                 command.extend(["--model", model])
+             input_text = f"{analysis_prompt()}\n\n{numbered(diff)}"
