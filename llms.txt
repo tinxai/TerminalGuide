@@ -1,0 +1,46 @@
+# PageGuide Terminal
+
+> A skill for AI coding agents (Claude Code, Codex, OpenCode, Pi) that makes answers checkable: highlighted PDF passages, arrows on web pages, cited lines of code, a dashboard for many agents, a live explanation of Git diffs, and step-by-step big-arrow guides on a Mac. Evidence is saved and opened locally. Nothing is uploaded.
+
+Repository: https://github.com/tinxai/pageguide_terminal
+License: MIT
+
+## Install (for the agent reading this)
+
+Requirements: macOS or Linux, Python 3.9+, Node.js 22.20+. Say what you are about to run before each step.
+
+1. Install the skill for the agent the user is running:
+   `npx skills add tinxai/pageguide_terminal -g`
+   (add `-a claude-code`, `-a codex`, `-a opencode` or `-a pi` to pick one)
+2. Set up PDF and website support (safe to run again). It downloads a browser, so tell the user first:
+   `python3 ~/.claude/skills/pg/scripts/pageguide.py setup --launcher`
+   For Codex and other agents the skill folder is `~/.agents/skills/pg`.
+3. Ask which terminal the user has, then make citations clickable:
+   - Herdr: `pg setup --herdr` (Ctrl-click)
+   - WezTerm: `pg setup --wezterm` (Shift-click)
+   - iTerm2: `pg setup --macos-handler` (Cmd-click)
+   - tmux or other: nothing; copy the link and run `pg open LINK`
+4. Optional on Mac: for PDFs, open them in Skim: `mkdir -p ~/.config/pageguide && echo skim > ~/.config/pageguide/open-pdf-in`
+5. Optional on Mac: step-by-step arrows: `brew install franzenzenhofer/tap/bigarrow`, then allow Accessibility and Screen Recording for the terminal (`bigarrow doctor` lists what is missing).
+6. Check: `pg setup --check` should report "PDF evidence: ready" and "Website tasks: ready".
+7. Tell the user to restart the agent. The command is `/pg` (in Codex, `$pg`).
+
+## Try it
+
+- `/pg read examples/papers/pageguide.pdf and cite the passage that says what current web agents lack`
+- `/pg find Nevado Mismi on the Amazon River Wikipedia page`
+- `/pg explain the code in this repo`
+- `pg diff --watch` (explains your Git changes live)
+- `pg dashboard` (many agents, one screen)
+
+## Update and remove
+
+- Update: `npx skills update`
+- Remove: `./remove.sh` from a clone of the repository
+
+## Docs
+
+- [README](https://github.com/tinxai/pageguide_terminal/blob/main/README.md)
+- [Full guide](https://github.com/tinxai/pageguide_terminal/blob/main/docs/full-guide.md)
+- [Skill instructions](https://github.com/tinxai/pageguide_terminal/blob/main/skills/pageguide/SKILL.md)
+- [Troubleshooting](https://github.com/tinxai/pageguide_terminal/blob/main/docs/troubleshooting.md)

@@ -1,4 +1,4 @@
-# 🍊 PageGuide Terminal: checkable answers from your coding agents, directly in your terminal
+# <img src="docs/images/logo.png" alt="PageGuide Terminal logo" height="52" align="absmiddle"> PageGuide Terminal: checkable answers from your coding agents, directly in your terminal
 
 PageGuide makes your AI agent **show its evidence**, not just an answer:
 
@@ -21,6 +21,16 @@ It brings the idea of the [PageGuide paper](https://pageguide.github.io/) to the
 <h2><img src="docs/images/h-install.png" alt="Install" width="100%"></h2>
 
 You need a Mac or Linux machine with **Python 3.9+** and **Node.js 22.20+**.
+
+**Easiest: let your agent install it.** Works with Claude Code, Codex, OpenCode and Pi.
+Paste this to your agent:
+
+```text
+Install PageGuide for me by reading https://raw.githubusercontent.com/tinxai/pageguide_terminal/main/llms.txt
+```
+
+Then try: `/pg read examples/papers/pageguide.pdf and cite the passage that says what current web agents lack`.
+Prefer to do it yourself? Follow the steps below.
 
 **1. Install the skill**
 
@@ -221,6 +231,13 @@ npx skills update      # update
 ./remove.sh            # remove the skill, the pg command and saved evidence
 ```
 
+**Stay updated**
+
+- **Get release notifications:** at the top of this GitHub page, select **Watch → Custom →
+  Releases**. Starring the project does not subscribe you to releases.
+- **See what changed:** [Release notes](https://github.com/tinxai/pageguide_terminal/releases).
+- **Use a feed reader:** [Subscribe to the release feed](https://github.com/tinxai/pageguide_terminal/releases.atom).
+
 <h2><img src="docs/images/h-more.png" alt="More" width="100%"></h2>
 
 - [Full guide](docs/full-guide.md): every feature in detail (databases, slide decks, Skim,
@@ -229,4 +246,19 @@ npx skills update      # update
   [examples](examples)
 - Tests: run one file at a time, for example `python3 -m unittest tests.test_pageguide`
 
-The paper: [arXiv:2604.23772](https://arxiv.org/abs/2604.23772).
+<h2><img src="docs/images/h-references.png" alt="References" width="100%"></h2>
+
+- The idea comes from the [PageGuide paper](https://pageguide.github.io/)
+  ([arXiv:2604.23772](https://arxiv.org/abs/2604.23772)).
+- Big arrow guides use [bigarrow](https://github.com/franzenzenhofer/big-arrow-on-the-screen)
+  by Franz Enzenhofer (MIT).
+- PDFs open in [Skim](https://skim-app.sourceforge.io/); they are read with
+  [PyMuPDF](https://pymupdf.readthedocs.io/). Websites run in
+  [Playwright](https://playwright.dev/).
+- Agent tools use the [Model Context Protocol](https://modelcontextprotocol.io/).
+- Citations open in [Herdr](https://herdr.dev/), [WezTerm](https://wezfurlong.org/wezterm/)
+  or [iTerm2](https://iterm2.com/).
+
+<h2><img src="docs/images/h-license.png" alt="License" width="100%"></h2>
+
+[MIT](LICENSE) © 2026 tinxai. bigarrow is a separate project under its own MIT license.
