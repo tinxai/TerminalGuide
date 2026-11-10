@@ -1,0 +1,88 @@
+diff --git a/skills/pageguide/scripts/evidence_index.py b/skills/pageguide/scripts/evidence_index.py
+index bc45bcb..6e366c1 100644
+--- a/skills/pageguide/scripts/evidence_index.py
++++ b/skills/pageguide/scripts/evidence_index.py
+@@ -1,5 +1,7 @@
+ """Who made each citation: a small index beside the snapshots, and the inbox that lists it."""
+ import argparse
++from contextlib import contextmanager
++from contextvars import ContextVar
+ from datetime import datetime, timedelta, timezone
+ import json
+ import os
+@@ -11,6 +13,7 @@ import time
+ 
+ MAX_LINE = 20000
+ LISTED = 50  # citations kept per entry
++_BATCH_ORIGIN = ContextVar('pageguide_batch_origin', default=None)
+ 
+ 
+ def index_path():
+@@ -104,12 +107,31 @@ def walk_agents(info, pid, depth):
+     return None, None
+ 
+ 
++def proc_info(pid, proc_root='/proc'):
++    """Read Linux parent/command metadata directly, avoiding a ps process per ancestor."""
++    if not sys.platform.startswith('linux'):
++        return None
++    try:
++        root = Path(proc_root) / str(int(pid))
++        stat = (root / 'stat').read_text()
++        # comm is parenthesized and can contain spaces or ')' characters.
++        fields = stat[stat.rfind(')') + 2:].split()
++        command = (root / 'cmdline').read_bytes().replace(b'\0', b' ').decode('utf-8', 'replace').strip()
++        if not command:
++            return None
++        return int(fields[1]), command_agent(command)
++    except (OSError, ValueError, IndexError):
++        return None
++
++
+ def ancestor_agent_process(pid=None, depth=12):
+     """(name, pid) of the nearest parent process that is a known agent; (None, None) if unsure.
+ 
+-    Tries libproc first (works inside the Codex sandbox), then ps."""
++    Tries libproc first, then native Linux /proc with ps only as a fallback."""
+     pid = pid or os.getpid()
+-    for info in (libproc_info, ps_info):
++    def native_or_ps(process):
++        return proc_info(process) or ps_info(process)
++    for info in (libproc_info, native_or_ps):
+         name, found = walk_agents(info, pid, depth)
+         if name:
+             return name, found
+@@ -167,20 +189,31 @@ def git_info(cwd):
+ def origin(cwd=None, env=None):
+     env = os.environ if env is None else env
+     cwd = cwd or os.getcwd()
+-    agent = agent_name(env)
+     near, near_pid = ancestor_agent_process()
++    agent = agent_name(env, ancestor=lambda: near)
+     data = dict(agent=agent, agent_pid=near_pid if near == agent else None,
+                 session=session_id(env, agent), label=(env.get('PAGEGUIDE_LABEL') or '').strip()[:60],
+                 cwd=str(cwd), **git_info(cwd))
+     return {k: v for k, v in data.items() if v}
+ 
+ 
++@contextmanager
++def batch_origin(cwd=None):
++    """One provenance lookup for a batch; restore context even on cancellation."""
++    cached = _BATCH_ORIGIN.get()
++    token = _BATCH_ORIGIN.set(cached if cached is not None else origin(cwd))
++    try:
++        yield
++    finally:
++        _BATCH_ORIGIN.reset(token)
++
++
+ def record(identifier, doc, citations, cwd=None):
+     """Append one line; failing to index must never stop a citation being saved."""
+     try:
+         entry = dict(id=identifier, time=datetime.now(timezone.utc).isoformat(),
+                      kind=doc.get('kind') or 'source', title=str(doc.get('title') or doc.get('path') or '')[:200],
+-                     origin=origin(cwd),
++                     origin=dict(_BATCH_ORIGIN.get()) if _BATCH_ORIGIN.get() is not None else origin(cwd),
+                      citations=[dict(number=c['number'], label=str(c['label'])[:120], url=c['url'])
+                                 for c in citations[:LISTED]])
+         line = json.dumps(entry, ensure_ascii=True)
