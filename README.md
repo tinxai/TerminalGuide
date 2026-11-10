@@ -1,4 +1,11 @@
-# <img src="docs/images/logo.png" alt="PageGuide Terminal logo" height="52" align="absmiddle"> PageGuide Terminal: checkable answers from your coding agents, directly in your terminal
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.png">
+    <img src="docs/images/hero-light.png" alt="PageGuide Terminal" width="720">
+  </picture>
+</h1>
+
+<p align="center"><b>Checkable answers from your coding agents, directly in your terminal.</b></p>
 
 PageGuide makes your AI agent **show its evidence**, not just an answer:
 
