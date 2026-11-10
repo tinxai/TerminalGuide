@@ -328,6 +328,43 @@ class PREvidenceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.build(source)
 
+    def test_report_batches_provenance_and_reports_each_stage(self):
+        messages = []
+        with patch('evidence_index.origin', return_value={'agent':'test'}) as origin:
+            result = pr.build(self.root, self.base, 'HEAD', self.output, progress=messages.append)
+        self.assertEqual(origin.call_count, 1)
+        self.assertTrue(any('Reading Git metadata' in m for m in messages))
+        for item in result['files']:
+            self.assertTrue(any('Rendering ' + item['path'] in m for m in messages))
+        self.assertTrue(any('Saving code page' in m for m in messages))
+        self.assertTrue(any('Building terminal collection' in m for m in messages))
+
+    def test_ctrl_c_is_clean_and_does_not_publish(self):
+        from io import StringIO
+        with patch.object(pr, 'build', side_effect=KeyboardInterrupt), patch('sys.stderr', new=StringIO()) as err:
+            code = pr.main(['--repo', str(self.root), '--base', self.base, '--output', str(self.output), '--no-agent'])
+        self.assertEqual(code, 130)
+        self.assertIn('Cancelled', err.getvalue())
+        self.assertIn('Nothing was pushed', err.getvalue())
+        self.assertNotIn('Traceback', err.getvalue())
+
+    def test_agent_timeout_keeps_a_usable_local_draft(self):
+        with patch('git_diff.explain', side_effect=subprocess.TimeoutExpired('agent', 1)):
+            code = pr.main(['--repo', str(self.root), '--base', self.base,
+                            '--output', str(self.output), '--agent-timeout', '1'])
+        self.assertEqual(code, 0)
+        self.assertTrue((self.output / 'draft.md').is_file())
+        manifest = json.loads((self.output / 'manifest.json').read_text())
+        self.assertEqual(manifest['draft_author'], 'deterministic fallback')
+
+    def test_interrupting_agent_keeps_offline_report(self):
+        from io import StringIO
+        with patch('git_diff.explain', side_effect=KeyboardInterrupt), patch('sys.stderr', new=StringIO()) as err:
+            code = pr.main(['--repo', str(self.root), '--base', self.base, '--output', str(self.output)])
+        self.assertEqual(code, 130)
+        self.assertTrue((self.output / 'draft.md').is_file())
+        self.assertIn('Completed local draft retained', err.getvalue())
+
     def test_terminal_default_prepares_draft_without_publishing(self):
         import pr_publish
         with patch.object(pr_publish, 'publish') as publish:

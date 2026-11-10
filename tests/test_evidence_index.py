@@ -68,10 +68,12 @@ class AgentDetectionTests(unittest.TestCase):
             from types import SimpleNamespace
             return SimpleNamespace(stdout=chain.get(cmd[-1], ''))
         with patch('subprocess.run', fake), patch('os.getpid', return_value=100), \
-             patch.object(index, 'libproc_info', return_value=None):  # force the ps fallback
+             patch.object(index, 'libproc_info', return_value=None), \
+             patch.object(index, 'proc_info', return_value=None):  # force the ps fallback
             self.assertEqual(index.ancestor_agent(), 'codex')
         with patch('subprocess.run', fake), patch('os.getpid', return_value=70), \
-             patch.object(index, 'libproc_info', return_value=None):
+             patch.object(index, 'libproc_info', return_value=None), \
+             patch.object(index, 'proc_info', return_value=None):
             self.assertIsNone(index.ancestor_agent())
 
     def test_libproc_is_tried_first_so_it_works_where_ps_is_blocked(self):
@@ -83,8 +85,25 @@ class AgentDetectionTests(unittest.TestCase):
     def test_ps_is_the_fallback_when_libproc_finds_no_agent(self):
         with patch.object(index, 'libproc_info', return_value=(1, None)), \
              patch.object(index, 'ps_info', side_effect={10: (9, None), 9: (1, 'pi')}.get), \
-             patch('os.getpid', return_value=10):
+             patch('os.getpid', return_value=10), patch.object(index, 'proc_info', return_value=None):
             self.assertEqual(index.ancestor_agent_process(), ('pi', 9))
+
+    def test_linux_proc_avoids_ps_for_a_readable_process_chain(self):
+        tree = {10: (9, None), 9: (8, None), 8: (1, 'pi')}
+        with patch.object(index, 'libproc_info', return_value=None), \
+                patch.object(index, 'proc_info', side_effect=tree.get), patch.object(index, 'ps_info') as ps:
+            self.assertEqual(index.ancestor_agent_process(pid=10), ('pi', 8))
+        ps.assert_not_called()
+
+    @unittest.skipUnless(sys.platform.startswith('linux'), '/proc is Linux only')
+    def test_proc_stat_command_can_contain_spaces_and_parentheses(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / '123'
+            root.mkdir()
+            (root / 'stat').write_text('123 (odd ) command) S 42 0 0 0')
+            (root / 'cmdline').write_bytes(b'node\0/usr/bin/pi\0--print\0')
+            self.assertEqual(index.proc_info(123, temp), (42, 'pi'))
+            self.assertIsNone(index.proc_info(456, temp))
 
     def test_the_walk_stops_at_init_and_on_missing_processes(self):
         self.assertEqual(index.walk_agents(lambda pid: (1, None), 5, 12), (None, None))
@@ -129,6 +148,25 @@ class IndexTests(unittest.TestCase):
     def save(self, **env):
         with patch.dict(os.environ, env):
             return integration.save_snapshot(self.doc)
+
+    def test_batch_provenance_is_collected_once_and_not_reused_afterward(self):
+        with patch.object(index, 'origin', side_effect=[{'agent':'pi','label':'batch'}, {'agent':'codex','label':'next'}]) as origin:
+            with index.batch_origin(self.root):
+                self.save()
+                self.save()
+            self.assertEqual(origin.call_count, 1)
+            self.save()
+            self.assertEqual(origin.call_count, 2)
+        self.assertEqual([e['origin']['label'] for e in index.entries()], ['next','batch','batch'])
+
+    def test_cancelled_batch_restores_provenance_context(self):
+        with patch.object(index, 'origin', side_effect=[{'agent':'pi'}, {'agent':'codex'}]) as origin:
+            with self.assertRaises(KeyboardInterrupt):
+                with index.batch_origin(self.root):
+                    raise KeyboardInterrupt
+            self.save()
+            self.assertEqual(origin.call_count, 2)
+        self.assertEqual(index.entries()[0]['origin']['agent'], 'codex')
 
     def test_save_records_who_made_it(self):
         urls = self.save(PAGEGUIDE_AGENT='codex', PAGEGUIDE_LABEL='retry-fix')

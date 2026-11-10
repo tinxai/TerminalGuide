@@ -79,6 +79,12 @@ to run apps, push, or create a PR. Terminal mode cannot invent uncaptured UI sta
 or source-authored diagrams; provide them with --attachments or ask the agent chat
 workflow to prepare them with authorization.
 
+Generation reports elapsed-time progress; a large branch may take a minute or
+more to render. The local preview/offline draft is available before agent drafting,
+which has a 90-second default timeout (`--agent-timeout SECONDS`). Ctrl+C cancels
+cleanly and preserves completed local output. Do not mistake slow rendering for
+an unsupported command; inspect the progress stage.
+
 `pg pr --open` opens the local HTML. It never publishes merely because a report
 was opened. Use the separate `pg pr publish REPORT --approve` command after review.
 Code rendering needs Pillow; the first run can install PR rendering dependencies

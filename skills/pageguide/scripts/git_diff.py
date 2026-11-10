@@ -273,7 +273,7 @@ def fast_authenticated_model(executable):
     return selected
 
 
-def explain(root, diff, model=None, executable=None, agent="auto", system_prompt=None):
+def explain(root, diff, model=None, executable=None, agent="auto", system_prompt=None, timeout=None):
     """Run one isolated, non-interactive explanation with a supported agent."""
     system_prompt = system_prompt or SYSTEM_PROMPT
     if agent == "auto" and executable:
@@ -324,13 +324,14 @@ def explain(root, diff, model=None, executable=None, agent="auto", system_prompt
             if model:
                 command.extend(["--model", model])
             input_text = f"{analysis_prompt()}\n\n{numbered(diff)}"
+        options = {'timeout': timeout} if timeout is not None else {}
         result = subprocess.run(command, cwd=temp_path, input=input_text,
-                                capture_output=True, text=True)
+                                capture_output=True, text=True, **options)
         if result.returncode and automatic_model:
             model_index = command.index("--model")
             del command[model_index:model_index + 2]
             result = subprocess.run(command, cwd=temp_path, input=input_text,
-                                    capture_output=True, text=True)
+                                    capture_output=True, text=True, **options)
         if result.returncode:
             raise ValueError(result.stderr.strip() or result.stdout.strip() or
                              f"{agent} analysis failed.")

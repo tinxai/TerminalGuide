@@ -30,6 +30,15 @@ draft is retained. Agent chat uses `--no-agent --description FILE` to avoid recu
 Missing Pillow triggers isolated PR dependency setup; you can prepare it explicitly
 with `pg setup --pr --launcher` (no browser download).
 
+Generation prints elapsed-time progress for each file, screenshot page and terminal
+collection. Large branches can take a minute or more to render; this is not an
+instant command. Snapshot provenance is resolved once per report, with native
+Linux process inspection instead of repeated `ps` calls. Agent drafting is limited
+to 90 seconds by default (`--agent-timeout SECONDS` changes it); a usable offline
+draft and preview exist before the model call. `--no-agent` skips only that model
+step, not evidence rendering. Ctrl+C cancels cleanly and reports whether a complete
+local draft or only partial artifacts were retained. Nothing is uploaded by cancellation.
+
 After reviewing the text and images, explicitly approve publishing:
 
 ```sh

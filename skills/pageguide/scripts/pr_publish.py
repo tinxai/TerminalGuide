@@ -189,6 +189,9 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         result = publish(args.report, args.title, args.remote, args.base, args.approve, args.replace_body)
+    except KeyboardInterrupt:
+        print('\npageguide pr publish: Interrupted. Some uploads may have completed; check publication.json and the repository before retrying.', file=sys.stderr)
+        return 130
     except (ValueError, OSError, KeyError) as error:
         print('pageguide pr publish: ' + str(error), file=sys.stderr)
         return 1
