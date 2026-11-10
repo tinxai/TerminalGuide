@@ -17,12 +17,19 @@ There are two entry points and the same two outcomes:
 1. Inspect Git status, branch and requested base. Do not silently discard changes,
    switch branches, commit, or push. Explain that evidence covers committed
    merge-base-to-head changes; ask before committing uncommitted work.
-2. Read the changed source. Write a clear Markdown description: **What changed**,
-   **Why this helps**, **Setup and use**, and **Not verified**. Avoid guessed setup
-   commands and test claims. Save it outside tracked source, e.g. in pageguide-output/.
-3. Choose evidence by the real change:
-   - **Code:** every file gets code workspace images automatically; add concise
-     file explanations through code_notes in the capture manifest.
+2. **Assess first, before screenshots.** Read [pr-triage.md](pr-triage.md) and use
+   ATAM-informed PR triage: group related edits by behavioral/architectural outcome,
+   identify quality attributes and scenarios, and explain technical risk with exact
+   source anchors. Business importance must come from explicit stakeholder input;
+   otherwise mark it unknown. This is not a full ATAM evaluation. Write a pinned
+   triage JSON and a Markdown description: **What changed**, **Why this helps**,
+   **Setup and use**, **Not verified**. Never use line count as importance.
+3. Choose a small evidence set for those assessed outcomes:
+   - **Code:** at most three focused excerpts in total by default, usually one per
+     logical outcome. All other files retain full textual diffs. No routine docs,
+     configuration, or exhaustive line-by-line screenshots. Cached unchanged
+     excerpts are reused. Keep all significant risks in the assessment even when
+     the image budget is exhausted.
    - **Adding/changing database or architecture:** read `diagram.md` and
      `workspaces.md`. Author separate **base** and **head** workspaces with exact
      quotes from the corresponding commits. Keep stable component IDs across
@@ -41,13 +48,16 @@ There are two entry points and the same two outcomes:
    ```sh
    python3 SKILL_DIR/scripts/pageguide.py pr --repo /path/to/project \
      --base origin/main --head HEAD --no-agent \
-     --description /path/to/description.md \
+     --description /path/to/description.md --triage /path/to/triage.json \
      --attachments /path/to/captures.json \
      --output /path/to/project/pageguide-output/pr-review
    ```
 
-   Omit attachments when no extra captures/notes are available. `--no-agent`
-   avoids spawning another model while you are already the authoring agent.
+   Omit attachments when no extra captures/notes are available. Supply
+   `--requirements /path/to/requirements.json` only for actual stakeholder ratings
+   referenced by the triage. `--no-agent` avoids recursive drafting. Review
+   triage.json and the complete file inventory, not just selected images. A missing
+   requested diagram/UI capture must be labelled missing, not fabricated.
 5. Inspect representative images, especially arrow endpoints and before/after
    identity. Return the HTML path, draft path and 1–3 main PageGuide citations.
    **Stop here and ask the user to approve publication.** Preparing a PR is not
@@ -71,18 +81,25 @@ There are two entry points and the same two outcomes:
 ## Terminal behavior
 
 `pg pr` chooses a new local report directory automatically. It attempts to draft
-text using an installed Pi/OpenCode/Codex/Claude agent in an isolated no-tool/read-only
-summarization workflow. The diff may be sent to that agent's configured model
+an ATAM-informed structured assessment using an installed Pi/OpenCode/Codex/Claude
+agent in an isolated no-tool/read-only workflow **before rendering**. Its exact
+source quotes are checked; unsupported priorities are not accepted as business input. The diff may be sent to that agent's configured model
 provider; `pg pr --no-agent` is the offline deterministic path. Missing agent/auth
 falls back to the local evidence report. It does not give the summarizer authority
 to run apps, push, or create a PR. Terminal mode cannot invent uncaptured UI states
 or source-authored diagrams; provide them with --attachments or ask the agent chat
 workflow to prepare them with authorization.
 
-Generation reports elapsed-time progress; a large branch may take a minute or
-more to render. The local preview/offline draft is available before agent drafting,
-which has a 90-second default timeout (`--agent-timeout SECONDS`). Ctrl+C cancels
-cleanly and preserves completed local output. Do not mistake slow rendering for
+A preliminary text-only planning draft is available before the model call, which
+has a 90-second default timeout (`--agent-timeout SECONDS`). On model failure the
+renderer uses conservative source-signal candidates, explicitly marked unassessed,
+with a maximum of three code previews. `--max-code-previews 0` is a text review;
+`--full-code-evidence` is an explicit, potentially expensive legacy opt-in, never
+an automatic recommendation. Ctrl+C preserves partial planning output, but it
+cannot be published until generation completes. Unchanged pixels/notes/styles
+are cached. Validated assessments are reused for the same commit, requirements,
+agent and prompt, avoiding another model call on unchanged reruns. `--refresh`
+bypasses both assessment and code image caches. Do not mistake slow rendering for
 an unsupported command; inspect the progress stage.
 
 `pg pr --open` opens the local HTML. It never publishes merely because a report

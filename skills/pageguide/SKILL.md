@@ -13,8 +13,11 @@ and rendering; use your own reasoning for contextual explanations.
 
 When `$pg` / `/pageguide` is invoked and the user asks to create, prepare, open,
 or update a PR for their changes, **read [references/pr.md](references/pr.md) and
-execute that workflow**. Do not just explain the command. Prepare the local PR
-with `pg pr`, code evidence, relevant before/after diagrams and real UI captures
+execute that workflow**. Do not just explain the command. First identify important
+behavioral/architectural outcomes using [ATAM-informed triage](references/pr-triage.md).
+Keep stakeholder importance unknown without explicit input; ground risk judgments
+in checked source. Then prepare `pg pr` with a few focused code previews (default
+budget three), relevant before/after diagrams and real UI captures
 when available; show the local preview and ask for publication approval. Only
 then use `pg pr publish REPORT --approve` to push evidence and create/update the
 GitHub PR. There is no automatic upload on a request to prepare a draft. Use

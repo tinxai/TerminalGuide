@@ -1,4 +1,4 @@
-# PR change evidence: first preview
+# Curated PR evidence with ATAM-informed triage
 
 Turn committed branch changes into a local PageGuide walkthrough with full diffs,
 workspace-style code screenshots, source-linked architecture/database diagrams,
@@ -6,6 +6,40 @@ quote-checked PDF pages, and explicitly supplied app captures.
 `pg pr` prepares a local draft only. After reviewing it, use the separate
 `pg pr publish REPORT --approve` step to upload evidence and create/update the PR.
 Generation never runs app/test commands automatically.
+
+## Assess first; do not screenshot every diff
+
+The default is a curated review, not an image archive. **ATAM-informed PR triage**
+first identifies logical architectural/behavioral outcomes, quality-attribute
+scenarios, business importance and technical risk. This is a lightweight adaptation
+of [SEI ATAM](https://www.sei.cmu.edu/library/atam-method-for-architecture-evaluation/),
+not a full stakeholder-led ATAM evaluation or a standard screenshot score.
+
+- Group related implementation, caller, schema and test edits by outcome.
+- Business importance is **unknown** unless explicit stakeholder ratings are
+  supplied with `--requirements FILE`; risk is an authored judgment with rationale.
+- Check every group's file paths and exact source quotes before accepting it.
+- Select at most **three focused code images in total**, generally one per outcome.
+- Prefer supplied before/after diagrams or UI captures instead of redundant code images.
+- Keep every file's full textual diff and all assessed risks, even without an image.
+- Show missing captures and unassessed scenarios explicitly; never fabricate them.
+
+`triage.json` records the assessment, source anchors, selection rationale and gaps.
+[Assessment schema and full methodology](../skills/pageguide/references/pr-triage.md).
+
+```sh
+pg pr --max-code-previews 0             # text review + any supplied diagrams/UI
+pg pr --triage triage.json --no-agent   # use a source-checked authored assessment
+pg pr --refresh                        # reassess and bypass pixel cache
+pg pr --full-code-evidence              # expensive exhaustive export, explicit opt-in only
+```
+
+Unchanged focused previews are cached by diff, explanation, focus, tree and renderer
+version. Validated agent assessments are reused only for the same commit, diff,
+requirements, agent and prompt, with source anchors checked again. Cache reuse
+never reuses stale commit provenance; citations are freshly
+bound to the reviewed head. Docs/configuration and metadata-only changes normally
+need only text diffs. Importance is not determined by lines changed.
 
 ## Two entry points, two outcomes
 
@@ -17,7 +51,7 @@ the local draft. It must ask before publication.
 **Terminal:** after installing PageGuide and its launcher, type:
 
 ```sh
-pg pr                  # local evidence + draft text from an installed agent
+pg pr                  # assess logical changes first; then render curated evidence
 pg pr --no-agent       # deterministic local-only path; no diff sent to a model
 pg pr --open           # also open the local HTML preview
 ```
@@ -26,7 +60,9 @@ No output directory is required: a unique directory under `pageguide-output/` is
 chosen. The report includes `draft.md`, `index.html`, and `manifest.json`. The
 installed drafting agent may send the diff to its configured model provider; it
 cannot execute project actions or publish. If no agent is available, a deterministic
-draft is retained. Agent chat uses `--no-agent --description FILE` to avoid recursion.
+draft is retained with conservative source-signal candidates, not an asserted
+architectural evaluation. Agent chat uses `--no-agent --description FILE --triage FILE`
+to supply its authored assessment without spawning a second agent.
 Missing Pillow triggers isolated PR dependency setup; you can prepare it explicitly
 with `pg setup --pr --launcher` (no browser download).
 
@@ -34,8 +70,9 @@ Generation prints elapsed-time progress for each file, screenshot page and termi
 collection. Large branches can take a minute or more to render; this is not an
 instant command. Snapshot provenance is resolved once per report, with native
 Linux process inspection instead of repeated `ps` calls. Agent drafting is limited
-to 90 seconds by default (`--agent-timeout SECONDS` changes it); a usable offline
-draft and preview exist before the model call. `--no-agent` skips only that model
+to 90 seconds by default (`--agent-timeout SECONDS` changes it); a preliminary
+text-only planning draft exists before the model call. Image selection/rendering
+happens afterward. Planning drafts cannot be published until generation completes. `--no-agent` skips only that model
 step, not evidence rendering. Ctrl+C cancels cleanly and reports whether a complete
 local draft or only partial artifacts were retained. Nothing is uploaded by cancellation.
 
@@ -102,9 +139,10 @@ Code: captured · Behavior: supplied-capture-not-verified
 [code image] [supplied app screenshot + orange target arrow]
 ```
 
-Every changed file has a card, including deleted, renamed, and binary files. Binary
-cards show Git's metadata/notice, not a fabricated visual diff. Long text diffs are
-wrapped and paginated; patches over 2 MiB are refused instead of silently truncated.
+Every changed file appears in the inventory, including deleted, renamed and binary
+files. Only selected outcomes get visual cards; binary metadata is never fabricated
+as visual behavior. Full textual diffs remain available. Patches over 2 MiB are
+refused instead of silently truncated. Exhaustive pagination is opt-in only.
 Code images use a static three-pane layout: changed-file tree, syntax-accented
 source with real old/new line numbers, and a bordered annotation card connected
 to the changed code. Additions/removals have green/red backgrounds. Blue code
@@ -289,9 +327,11 @@ verified claim. Without a note, the card reports the page's added/removed counts
 ## Prompt your agent
 
 ```text
-/pageguide Create local PR evidence for this branch against origin/main using
-pg pr. Account for every changed file and show workspace-style code screenshots
-with file trees and annotation cards. Write concise code_notes for important files.
+$pg Prepare local PR evidence for this branch against origin/main.
+First use ATAM-informed triage to identify the significant architectural outcomes,
+quality attributes, scenarios and risks. Keep business importance unknown unless
+I supply priorities. Retain every file's full diff, but choose no more than three
+focused code previews. Write concise explanations for selected outcomes.
 For architecture/database changes, use the PageGuide diagram skill to author
 source-linked diagrams. For PDF changes, attach quote-checked before/after pages
 with arrows when available. Do not invent diagrams, quotes, or successful tests.
@@ -319,6 +359,7 @@ never treat a rendered code screenshot as proof the app passed a test.
 - If generation fails after starting, a partial directory/snapshots may remain.
   Only reports with a completed `manifest.json` and `index.html` should be used.
 
+Assessment/selection/cache: `skills/pageguide/scripts/pr_triage.py`.
 Implementation: `skills/pageguide/scripts/pr_evidence.py`; static code/diagram image
 rendering: `pr_render.py`; shared-style PDF callouts/comparisons: `pr_callout.py`;
 optional diagram/PDF adapters: `pr_visuals.py` (all in

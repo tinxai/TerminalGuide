@@ -24,7 +24,8 @@ class PREvidenceTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name) / 'repo'
         self.root.mkdir()
-        self.state = patch.dict(os.environ, {'XDG_STATE_HOME': str(Path(self.temp.name) / 'state')})
+        self.state = patch.dict(os.environ, {'XDG_STATE_HOME': str(Path(self.temp.name) / 'state'),
+                                           'XDG_CACHE_HOME': str(Path(self.temp.name) / 'cache')})
         self.state.start()
         self.addCleanup(self.state.stop)
         self.git('init', '-q')
@@ -65,7 +66,7 @@ class PREvidenceTests(unittest.TestCase):
         return pr.build(self.root, self.base, 'HEAD', self.output, attachments)
 
     def test_all_files_have_diff_and_png_and_citations(self):
-        result = self.build()
+        result = pr.build(self.root, self.base, 'HEAD', self.output, full_code=True)
         self.assertEqual(len(result['files']), 5)
         self.assertEqual({f['status'][0] for f in result['files']}, {'A', 'M', 'D', 'R'})
         for item in result['files']:
@@ -328,6 +329,43 @@ class PREvidenceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.build(source)
 
+    def test_default_curates_images_but_retains_every_diff(self):
+        (self.root / 'README.md').write_text('Documentation line\n' * 2000)
+        self.save('large documentation change')
+        result = self.build()
+        self.assertLessEqual(sum(len(f['code_images']) for f in result['files']), 3)
+        doc = next(f for f in result['files'] if f['path'] == 'README.md')
+        self.assertEqual(doc['code_images'], [])
+        for item in result['files']:
+            self.assertTrue((self.output / item['patch_file']).exists())
+            self.assertTrue(item['code_citations'])
+        self.assertIn('ATAM-informed', (self.output / 'index.html').read_text())
+        self.assertIn('Complete changed-file inventory', (self.output / 'draft.md').read_text())
+        self.assertEqual(result['status'], 'ready')
+
+    def test_assessment_happens_before_image_rendering(self):
+        from pr_triage import fallback, render_preview
+        order = []
+        def assess(files, head):
+            order.append('assess')
+            self.assertTrue((self.output / 'draft.md').exists())
+            self.assertEqual(json.loads((self.output / 'manifest.json').read_text())['status'], 'planning')
+            return fallback(files)
+        def render(*args, **kwargs):
+            order.append('render')
+            return render_preview(*args, **kwargs)
+        with patch('pr_triage.render_preview', side_effect=render):
+            pr.build(self.root, self.base, 'HEAD', self.output, assessor=assess)
+        self.assertEqual(order[0], 'assess')
+        self.assertIn('render', order)
+
+    def test_zero_budget_is_a_complete_text_review(self):
+        result = pr.build(self.root, self.base, 'HEAD', self.output, max_code_previews=0)
+        self.assertFalse(any(f['code_images'] for f in result['files']))
+        self.assertTrue(result['walkthrough_citations'])
+        self.assertTrue((self.output / 'draft.md').is_file())
+        self.assertEqual(result['status'], 'ready')
+
     def test_report_batches_provenance_and_reports_each_stage(self):
         messages = []
         with patch('evidence_index.origin', return_value={'agent':'test'}) as origin:
@@ -335,7 +373,7 @@ class PREvidenceTests(unittest.TestCase):
         self.assertEqual(origin.call_count, 1)
         self.assertTrue(any('Reading Git metadata' in m for m in messages))
         for item in result['files']:
-            self.assertTrue(any('Rendering ' + item['path'] in m for m in messages))
+            self.assertTrue(any('Recording full diff: ' + item['path'] in m for m in messages))
         self.assertTrue(any('Saving code page' in m for m in messages))
         self.assertTrue(any('Building terminal collection' in m for m in messages))
 
@@ -355,7 +393,8 @@ class PREvidenceTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertTrue((self.output / 'draft.md').is_file())
         manifest = json.loads((self.output / 'manifest.json').read_text())
-        self.assertEqual(manifest['draft_author'], 'deterministic fallback')
+        self.assertIn('fallback', manifest['draft_author'])
+        self.assertIn('unavailable', manifest['triage']['warning'])
 
     def test_interrupting_agent_keeps_offline_report(self):
         from io import StringIO
@@ -363,7 +402,8 @@ class PREvidenceTests(unittest.TestCase):
             code = pr.main(['--repo', str(self.root), '--base', self.base, '--output', str(self.output)])
         self.assertEqual(code, 130)
         self.assertTrue((self.output / 'draft.md').is_file())
-        self.assertIn('Completed local draft retained', err.getvalue())
+        self.assertIn('Preliminary planning draft retained', err.getvalue())
+        self.assertEqual(json.loads((self.output / 'manifest.json').read_text())['status'], 'planning')
 
     def test_terminal_default_prepares_draft_without_publishing(self):
         import pr_publish
@@ -376,7 +416,10 @@ class PREvidenceTests(unittest.TestCase):
         self.assertEqual(pr.commit(self.root, 'HEAD'), self.head)
 
     def test_terminal_agent_only_authors_local_draft(self):
-        with patch('git_diff.explain', return_value='## What changed\nExplain the diff.\n## Setup\nNo setup change.') as explain:
+        from pr_triage import fallback
+        plan = fallback(pr.changes(self.root, self.base, self.head))
+        plan['overview'] = '## What changed\nExplain the diff.\n## Setup\nNo setup change.'
+        with patch('git_diff.explain', return_value=json.dumps(plan)) as explain:
             self.assertEqual(pr.main(['--repo', str(self.root), '--base', self.base,
                                      '--output', str(self.output)]), 0)
         explain.assert_called_once()

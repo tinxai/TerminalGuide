@@ -54,13 +54,23 @@ def body(manifest, asset_url='', description=''):
         return asset_url + quote(name) + ('?raw=true' if asset_url and name.endswith('.png') else '')
     lines = [description.strip() or '# Visual change review\n\nReview the committed changes and explicit evidence below.',
              '', f'**Source commit:** `{manifest["head_sha"]}` · **{len(manifest["files"])} changed files**',
-             '', '## PageGuide evidence', '',
+             '']
+    if manifest.get('triage'):
+        from pr_triage import markdown_summary
+        lines += [markdown_summary(manifest['triage']), '']
+    lines += ['## Selected PageGuide evidence', '',
              'Code images are static source evidence. Diagrams are authored source-backed explanations. '
              'UI captures are caller-supplied, not independent test verification.', '']
-    for item in manifest['files']:
-        lines += ['### ' + item['path'], '', item.get('authored_note') or 'Committed source change.', '',
-                  f'Runtime coverage: **{item["behavior_status"]}** · [Full diff]({url(item["patch_file"])})', '',
-                  f'![Code workspace]({url(item["code_images"][0])})', '']
+    groups = manifest.get('triage', {}).get('groups', [])
+    ranked_files = sorted(manifest['files'], key=lambda item: next(
+        (i for i, group in enumerate(groups) if item['path'] in group['files']), len(groups)))
+    for item in ranked_files:
+        if not item['code_images'] and not item['attachments']:
+            continue
+        lines += ['### ' + item['path'], '', item.get('authored_note') or 'Selected visual evidence.', '',
+                  f'Runtime coverage: **{item["behavior_status"]}** · [Full diff]({url(item["patch_file"])})', '']
+        if item['code_images']:
+            lines += [f'![Focused code evidence]({url(item["code_images"][0])})', '']
         if len(item['code_images']) > 1:
             lines += ['<details><summary>Remaining code pages</summary>', '']
             for image in item['code_images'][1:]:
@@ -80,7 +90,13 @@ def body(manifest, asset_url='', description=''):
                 lines += ['**' + visual['kind'] + ' ' + visual.get('version', '') + '** — ' + visual['note'], '',
                           visual['provenance'], '', f'![Visual evidence]({url(visual["image"])})', '']
             lines += ['</details>', '']
-    lines += ['## Scope', '', 'Only committed merge-base-to-head changes are included. '
+    lines += ['## Complete changed-file inventory', '',
+              '| File | Code evidence | Full source |', '| --- | --- | --- |']
+    for item in manifest['files']:
+        lines += ['| ' + item['path'].replace('|', '/') + ' | '
+                  + item.get('code_evidence_status', 'source diff') + ' | [Full diff]('
+                  + url(item['patch_file']) + ') |']
+    lines += ['', '## Scope', '', 'Only committed merge-base-to-head changes are included. '
               'No app actions or tests were run by report generation. Missing captures remain not tested. '
               'Publishing requires explicit approval. Regenerate after changing commits.', '']
     return '\n'.join(lines)
@@ -102,6 +118,8 @@ def publish(report, title=None, remote='origin', base='main', approve=False, rep
         raise ValueError('Review the local draft first. Publication requires --approve; nothing was uploaded.')
     report = Path(report).resolve()
     manifest = json.loads((report / 'manifest.json').read_text())
+    if manifest.get('status', 'ready') != 'ready':
+        raise ValueError('This report is still planning/incomplete. Finish evidence generation and review it before publication.')
     root = Path(manifest['repo'])
     current = run(['git', 'rev-parse', 'HEAD'], cwd=root)
     if current != manifest['head_sha']:

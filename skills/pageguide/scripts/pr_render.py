@@ -49,26 +49,45 @@ def syntax(draw, xy, text, face, default=FG):
         x += draw.textlength(token, font=face)
 
 
-def code_images(patch, output, prefix, path=None, changed_paths=None, summary=None):
-    """Full diff, paginated; three panes and an annotation-to-code connector."""
+def code_images(patch, output, prefix, path=None, changed_paths=None, summary=None,
+                focus_quote=None, max_pages=None):
+    """Three panes; optionally one focused excerpt rather than an exhaustive diff."""
     from PIL import Image, ImageDraw
     path = path or prefix
     paths = changed_paths or [path]
+    source_rows = diff_rows(patch)
+    focus_at = None
+    if max_pages is not None:
+        if max_pages < 1:
+            raise ValueError('max_pages must be positive.')
+        match = next((i for i, row in enumerate(source_rows) if focus_quote and focus_quote in row[2]), None)
+        if match is None:
+            match = next((i for i, row in enumerate(source_rows) if row[3] in ('+', '-')), 0)
+        left = max(0, match - 8)
+        source_rows = source_rows[left:match + 22]
+        focus_at = match - left
     rows = []
-    for old, new, text, kind in diff_rows(patch):
+    wrapped_focus = 0
+    for row_index, (old, new, text, kind) in enumerate(source_rows):
+        if row_index == focus_at:
+            wrapped_focus = len(rows)
         for part_index, part in enumerate(textwrap.wrap(text.expandtabs(4), width=76,
                 replace_whitespace=False, drop_whitespace=False) or ['']):
             rows.append((old if part_index == 0 else '', new if part_index == 0 else '', part, kind))
+    if max_pages is not None:
+        rows = rows[max(0, wrapped_focus - 8):wrapped_focus + 28]
     rows = rows or [('', '', 'No textual diff.', 'meta')]
     result = []
     face, small = font(16), font(14)
     for page, start in enumerate(range(0, len(rows), 36), 1):
+        if max_pages is not None and page > max_pages:
+            break
         chunk = rows[start:start + 36]
         height = max(640, 164 + len(chunk) * 25)
         image = Image.new('RGB', (1600, height), BG)
         draw = ImageDraw.Draw(image)
         draw.text((22, 18), 'PAGEGUIDE / PR CHANGE WORKSPACE', font=font(19), fill=FG)
-        draw.text((22, 50), f'STATIC EXPORT  |  source numbers: old / new  |  page {page}', font=small, fill=MUTED)
+        draw.text((22, 50), (f'FOCUSED EXCERPT / full diff linked  |  source numbers: old / new' if max_pages else f'STATIC EXPORT  |  source numbers: old / new  |  page {page}'), font=small, fill=MUTED)
         draw.text((22, 80), textwrap.shorten(path, width=145, placeholder='...'), font=face, fill=ACCENT)
         for x in (260, 1180):
             draw.line((x, 115, x, height - 20), fill='#293449', width=1)
@@ -96,7 +115,9 @@ def code_images(patch, output, prefix, path=None, changed_paths=None, summary=No
             draw.text((22, height - 35), 'Tree viewport / current file', font=small, fill=MUTED)
         draw.text((279, 119), 'OLD   NEW   SOURCE / DIFF', font=small, fill=MUTED)
         draw.text((1200, 119), 'ANNOTATIONS', font=small, fill=MUTED)
-        selected = next((i for i, row in enumerate(chunk) if row[3] in ('+', '-')), 0)
+        selected = next((i for i, row in enumerate(chunk) if focus_quote and focus_quote[:48] in row[2]), None)
+        if selected is None:
+            selected = next((i for i, row in enumerate(chunk) if row[3] in ('+', '-')), 0)
         for index, (old, new, text, kind) in enumerate(chunk):
             y = 153 + index * 25
             if kind in ('+', '-'):

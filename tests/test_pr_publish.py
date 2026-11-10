@@ -56,6 +56,15 @@ class PRPublishTests(unittest.TestCase):
         run.assert_not_called()
         gh.assert_not_called()
 
+    def test_unfinished_assessment_cannot_be_published_even_with_approval(self):
+        self.manifest['status'] = 'planning'
+        self.save_manifest()
+        with patch.object(pub, 'run') as run, patch.object(pub, 'gh') as gh:
+            with self.assertRaisesRegex(ValueError, 'planning/incomplete'):
+                pub.publish(self.report, approve=True)
+        run.assert_not_called()
+        gh.assert_not_called()
+
     def test_stale_head_rejected_before_network(self):
         self.manifest['head_sha'] = '0' * 40
         self.save_manifest()
